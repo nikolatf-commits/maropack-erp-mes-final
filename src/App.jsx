@@ -2291,6 +2291,9 @@ function MainAppContent() {
                                 // i da se ništa ne pomeša.
                                 const tip = (kal.tip || 'folija');
                                 const strana = tip === 'kesa' ? 'kalk_kesa' : tip === 'spulna' ? 'kalk_spulna' : tip === 'tabak' ? 'kalk_tabak' : tip === 'polucrevo' ? 'kalk_polucrevo' : 'kalk_folija';
+                                // Oslobodi zaostali bloat (lista templejt-kalkulacija) da PUN zapis
+                                // kalkulacije (sa dizajnom) sigurno stane — ne okljaštren kvotom.
+                                try { localStorage.removeItem('maropack_template_kalkulacije'); } catch (e) { }
                                 lsSetSafe('editKalkulacija', { ...kal, tip });
                                 if (tip === 'tabak') lsSetSafe('maropack_edit_kalk_tabak', kal);
                                 if (tip === 'polucrevo') lsSetSafe('maropack_edit_kalk_polucrevo', kal);
@@ -2370,6 +2373,7 @@ function MainAppContent() {
                                 // Prvo upiši (ceo zapis + tačan tip), pa navigiraj — bez mešanja.
                                 const tip = (kal.tip || 'folija');
                                 const strana = tip === 'kesa' ? 'kalk_kesa' : tip === 'spulna' ? 'kalk_spulna' : tip === 'tabak' ? 'kalk_tabak' : tip === 'polucrevo' ? 'kalk_polucrevo' : 'kalk_folija';
+                                try { localStorage.removeItem('maropack_template_kalkulacije'); } catch (e) { }
                                 lsSetSafe('editKalkulacija', { ...kal, tip });
                                 if (tip === 'tabak') lsSetSafe('maropack_edit_kalk_tabak', kal);
                                 if (tip === 'polucrevo') lsSetSafe('maropack_edit_kalk_polucrevo', kal);

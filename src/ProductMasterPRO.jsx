@@ -662,8 +662,21 @@ export default function ProductMasterPRO({ db, setDb, setPage, msg }) {
 
     function openTemplateFromProduct(product = selected) {
         if (!product) return;
-        const template = buildTemplateFromProduct(product);
-        lsSetSafePM("maropack_pending_template_edit", { product_id: product.id, template });
+        // SKALABILNO (2000+ proizvoda): kroz localStorage NE prosleđujemo ceo templejt
+        // (dizajn-slike pune kvotu i gube se). Prosleđujemo SAMO referencu na proizvod;
+        // Template Engine povlači PUN zapis (sa dizajnom) iz Product Master baze po ID-u.
+        const ref = {
+            product_id: product.db_id || (typeof product.id === "number" ? product.id : null),
+            product_id_any: product.id,
+            template_id: product.template_id || null,
+            product_master_id: product.product_master_id || null,
+        };
+        const ok = lsSetSafePM("maropack_pending_template_edit", ref);
+        // Krajnji fallback: ako čak i mala referenca ne prođe, očisti bloat i pokušaj ponovo.
+        if (!ok) {
+            try { localStorage.removeItem("maropack_template_kalkulacije"); } catch (e) { }
+            try { localStorage.setItem("maropack_pending_template_edit", JSON.stringify(ref)); } catch (e) { }
+        }
         msg && msg("Template je pripremljen za otvaranje iz Baze proizvoda");
         zabeleziIstoriju(product, "Otvoren template", product.naziv);
         setPage && setPage("template_engine");

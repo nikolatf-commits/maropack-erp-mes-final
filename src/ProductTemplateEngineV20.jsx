@@ -3495,8 +3495,61 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                 const raw = localStorage.getItem("maropack_pending_template_edit");
                 if (!raw) return;
                 const payload = JSON.parse(raw);
-                const tpl = payload?.template;
-                if (!tpl || typeof tpl !== "object") return;
+                let tpl = payload?.template;
+
+                // SKALABILNO (2000+ proizvoda): hand-off iz Baze nosi SAMO referencu (product_id/
+                // template_id), bez velikog objekta. Pun templejt sa SVIM podacima (dizajn, štampa,
+                // perforacija, slojevi…) povlačimo OVDE iz Product Master baze po ID-u — tako se ništa
+                // ne gubi kroz localStorage kvotu i radi bez obzira na broj proizvoda.
+                if (!tpl || typeof tpl !== "object") {
+                    const pid = Number(payload?.product_id ?? payload?.product_db_id);
+                    const pidAny = payload?.product_id_any;
+                    const tid = payload?.template_id;
+                    const pmid = payload?.product_master_id;
+                    let prod = null;
+                    try {
+                        if (Number.isInteger(pid) && pid > 0) {
+                            const { data } = await supabase.from("proizvodi").select("*").eq("id", pid).single();
+                            prod = data || null;
+                        }
+                        if (!prod && Number.isInteger(Number(pidAny)) && Number(pidAny) > 0) {
+                            const { data } = await supabase.from("proizvodi").select("*").eq("id", Number(pidAny)).single();
+                            prod = data || null;
+                        }
+                        if (!prod && tid) {
+                            const { data } = await supabase.from("proizvodi").select("*").eq("template_id", tid).order("id", { ascending: true }).limit(1);
+                            prod = (data && data[0]) || null;
+                        }
+                        if (!prod && pmid) {
+                            const { data } = await supabase.from("proizvodi").select("*").eq("product_master_id", pmid).order("id", { ascending: true }).limit(1);
+                            prod = (data && data[0]) || null;
+                        }
+                    } catch (eFetch) { /* padamo na poruku ispod */ }
+                    if (prod) {
+                        // Pun templejt u bazi stoji u (redom): data → template → res.template → standardi.record.data
+                        const d = prod.data || prod.template
+                            || (prod.res && (prod.res.template || prod.res.templejt))
+                            || (prod.standardi && prod.standardi.record && prod.standardi.record.data)
+                            || null;
+                        if (d && typeof d === "object") {
+                            tpl = {
+                                ...d,
+                                db_id: prod.id,
+                                template_id: prod.template_id || d.template_id || ("TPL-" + prod.id),
+                                template_version: prod.template_version || prod.verzija || d.template_version || "V1",
+                                template_locked: true,
+                                type: d.type || prod.tip,
+                                naziv: d.naziv || prod.naziv,
+                                kupac: d.kupac || prod.kupac,
+                            };
+                        }
+                    }
+                }
+                if (!tpl || typeof tpl !== "object") {
+                    try { localStorage.removeItem("maropack_pending_template_edit"); } catch (e) { }
+                    msg && msg("Template nije pronađen u Product Master bazi", "err");
+                    return;
+                }
                 const t = clone(tpl);
                 const tip = t.type || form?.type || "folija";
 
