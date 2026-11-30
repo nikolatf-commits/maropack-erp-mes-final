@@ -1937,7 +1937,7 @@ function MainAppContent() {
     // Kartice koje radnik (i kad vidi meni) NE sme da vidi — AI asistent i Sistem (admin/sistem).
     const SAKRIJ_ZA_RADNIKA = /ai|asisten|agent|sistem|system|pode[šs]|settings|admin/i;
     const jeRadnik = userProfile?.uloga === "radnik";
-    const navGroups = dozvolaRegex
+    let navGroups = dozvolaRegex
         // granularni pristup po email-u → dozvoljene grupe (Baza proizvoda, Proizvodnja, Magacin)
         // + eventualne pojedinačne „extra" kartice (grupa se tada svede SAMO na te kartice).
         ? navGroupsAll.map(function (g) {
@@ -1955,6 +1955,18 @@ function MainAppContent() {
             ? navGroupsAll.filter(function (g) { return !SAKRIJ_ZA_RADNIKA.test(String(g.label || "") + " " + String(g.key || "")); })
             // svi ostali (admin/manager/…) → pun meni
             : navGroupsAll;
+    // „Template moraju SVI korisnici da otvaraju i rade u njemu" — garantuj Templejt (+ Bazu proizvoda)
+    // svakom korisniku, bez obzira na ulogu/filtriranje iznad (osim čistog magacionera koji je u
+    // mobilnom režimu bez menija — njemu se ne dira magacin prikaz).
+    if (!navGroups.some((g) => (g.items || []).some((it) => it.k === "template_engine"))) {
+        navGroups = [
+            ...navGroups,
+            { key: "templejt", label: "Templejt", icon: "🧩", items: [
+                { k: "baza_proizvoda_pro", l: "Baza proizvoda PRO", i: "📦" },
+                { k: "template_engine", l: "Template Engine", i: "🧩" },
+            ] },
+        ];
+    }
     // Dozvoljene kartice (stranice) za ovog korisnika — iz vidljivog menija.
     const dozvoljeneKartice = (function () { const s = new Set(); navGroups.forEach(function (g) { (g.items || []).forEach(function (it) { s.add(it.k); }); }); return s; })();
     const prvaKartica = (navGroups[0] && navGroups[0].items && navGroups[0].items[0] && navGroups[0].items[0].k) || "nalozi";

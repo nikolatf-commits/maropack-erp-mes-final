@@ -3860,7 +3860,10 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
         const magNorm = String(operater?.ime || "").trim().toLowerCase()
             .replace(/đ/g, "dj").replace(/č|ć/g, "c").replace(/š/g, "s").replace(/ž/g, "z")
             .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-        const magAllowed = ["djordje", "dorde", "bosko", "dejan"].some((n) => magNorm.includes(n));
+        const magEmail = String(operater?.email || "").trim().toLowerCase();
+        // „Materijal za naloge" (zeleni prozor) vide imenovani magacioneri I svi magacionerski nalozi
+        // (magacin1/2/3@... — po imenu ili mejlu koji sadrži „magacin").
+        const magAllowed = ["djordje", "dorde", "bosko", "dejan", "magacin"].some((n) => magNorm.includes(n) || magEmail.includes(n));
         if (activeTab === "materijal_naloge") {
             if (!magAllowed) { setActiveTab("rolne"); return null; }
             return <MaterijalZaNaloge operater={operater} msg={msg} onBack={() => setActiveTab("rolne")} />;

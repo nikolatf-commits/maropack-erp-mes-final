@@ -629,6 +629,22 @@ const defaultForm = {
 };
 
 function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
+// Ukloni velike base64 slike (data:...) iz objekta pre upisa u localStorage — kalkulacija ih ne
+// koristi, a prepune localStorage kvotu (greška „setItem ... exceeded the quota"). Original u bazi ostaje ceo.
+function stripBigData(v) {
+    if (typeof v === "string") return (v.length > 1500 && /^data:/i.test(v)) ? "" : v;
+    if (Array.isArray(v)) return v.map(stripBigData);
+    if (v && typeof v === "object") { const o = {}; for (const k in v) o[k] = stripBigData(v[k]); return o; }
+    return v;
+}
+// Siguran upis u localStorage: ako pukne kvota, probaj bez velikih slika, pa oslobodi zaostale ključeve.
+function lsSetSafe(key, obj) {
+    try { localStorage.setItem(key, JSON.stringify(obj)); return true; } catch (e) { }
+    try { localStorage.setItem(key, JSON.stringify(stripBigData(obj))); return true; } catch (e) { }
+    try { localStorage.removeItem("maropack_template_kalkulacije"); } catch (e) { }
+    try { localStorage.setItem(key, JSON.stringify(stripBigData(obj))); return true; } catch (e) { }
+    return false;
+}
 
 // ── OBRNUTI SMER: kalkulacija → templejt ───────────────────────────────────
 // Kalkulacija upiše payload (oblikovan kao delimična templejt-forma) u localStorage,
@@ -3696,9 +3712,11 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
         // VAŽNO: obriši zaostali "editKalkulacija" ključ — inače bi stara (sačuvana) kalkulacija
         // preotela prefill iz templejta (kalkulator učita nju umesto dimenzija iz templejta → falta 50, dužina 0).
         localStorage.removeItem("editKalkulacija");
-        const existing = JSON.parse(localStorage.getItem("maropack_template_kalkulacije") || "[]");
-        localStorage.setItem("maropack_template_kalkulacije", JSON.stringify([kal, ...existing]));
-        localStorage.setItem("maropack_pending_template_calculation", JSON.stringify(kal));
+        const kalSlim = stripBigData(kal);   // bez base64 slika — za localStorage (kalkulacija ih ne treba)
+        let existing = [];
+        try { existing = JSON.parse(localStorage.getItem("maropack_template_kalkulacije") || "[]"); } catch (e) { existing = []; }
+        lsSetSafe("maropack_template_kalkulacije", [kalSlim, ...existing].slice(0, 20)); // drži samo poslednjih 20
+        lsSetSafe("maropack_pending_template_calculation", kalSlim);
         if (setDb) setDb(prev => ({ ...prev, kalkulacije: [kal, ...(prev?.kalkulacije || [])] }));
         // u bazu: tabela kalkulacije (slojevi iz templejta -> materijali_struktura, ceo form -> data)
         try {
@@ -3720,7 +3738,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
             }]).select();
             if (error) throw error;
             const novId = data && data[0] && data[0].id;
-            if (novId) localStorage.setItem("maropack_pending_template_calculation", JSON.stringify({ ...kal, kalkulacija_id: novId, db_id: novId }));
+            if (novId) lsSetSafe("maropack_pending_template_calculation", { ...kalSlim, kalkulacija_id: novId, db_id: novId });
             msg && msg("Kalkulacija sačuvana u bazu i otvorena u kalkulatoru");
         } catch (e) {
             msg && msg("Kalkulacija nije sačuvana u bazu: " + (e?.message || e), "err");

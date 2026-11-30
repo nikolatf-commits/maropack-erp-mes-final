@@ -681,7 +681,13 @@ export default function ProductMasterPRO({ db, setDb, setPage, msg }) {
             // Ranije se upisivao i "editKalkulacija" (bez top-level dimenzija) → kalkulacija je išla edit-putanjom
             // i ostavljala dužinu 0 / faltu 50. Zato ga sada BRIŠEMO i upisujemo samo pending template.
             localStorage.removeItem("editKalkulacija");
-            localStorage.setItem("maropack_pending_template_calculation", JSON.stringify(nextKal));
+            // Siguran upis — ukloni velike base64 slike ako prekorači localStorage kvotu (kalkulacija ih ne treba).
+            (function (key, obj) {
+                const strip = (v) => typeof v === "string" ? (v.length > 1500 && /^data:/i.test(v) ? "" : v) : Array.isArray(v) ? v.map(strip) : (v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, strip(x)])) : v);
+                try { localStorage.setItem(key, JSON.stringify(obj)); return; } catch (e) { }
+                try { localStorage.setItem(key, JSON.stringify(strip(obj))); return; } catch (e) { }
+                try { localStorage.removeItem("maropack_template_kalkulacije"); localStorage.setItem(key, JSON.stringify(strip(obj))); } catch (e) { }
+            })("maropack_pending_template_calculation", nextKal);
             if (setDb && data?.[0]) setDb(prev => ({ ...prev, kalkulacije: [data[0], ...(prev?.kalkulacije || [])] }));
             const targetPage = kal.tip === "kesa" ? "kalk_kesa" : kal.tip === "spulna" ? "kalk_spulna" : "kalk_folija";
             msg && msg("Kalkulacija je kreirana iz sačuvanog template-a i sačuvana u bazu");
