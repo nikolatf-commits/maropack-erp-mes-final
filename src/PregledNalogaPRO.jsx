@@ -122,7 +122,7 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
     // ── ZAMENA OŠTEĆENE ROLNE (admin) ──
     const [zamStara, setZamStara] = useState(null);  // izbor-stavka koja se menja
     const [zamKand, setZamKand] = useState([]);
-    const [zamSel, setZamSel] = useState(null);
+    const [zamSelIds, setZamSelIds] = useState([]);   // VIŠE izabranih zamenskih rolni (redosled = prioritet)
     const [zamBusy, setZamBusy] = useState(false);
     const [zamLoad, setZamLoad] = useState(false);
     const [zamOpen, setZamOpen] = useState(false);
@@ -624,22 +624,42 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
         return (Array.isArray(arr) ? arr : []).filter((x) => x && x.rolna_id != null && _znum(x.alocirano_m) > 0);
     }, [matOp]);
 
+    // Slobodni metri rolne + raspodela po izabranim rolnama (svaka cela, poslednja koliko nedostaje).
+    const _zslob = (r) => Math.max(0, _znum(r.metraza_ost ?? r.metraza) - _znum(r.rezervisano));
+    function zamRaspodela(ids) {
+        const potrebno = Math.round(_znum(zamStara && zamStara.alocirano_m));
+        let preostalo = potrebno; const allocById = {};
+        (ids || []).forEach((id) => {
+            const r = zamKand.find((x) => String(x.id) === String(id)); if (!r) return;
+            const a = Math.min(Math.max(0, Math.round(_zslob(r))), Math.max(0, preostalo));
+            allocById[id] = a; preostalo -= a;
+        });
+        return { potrebno, pokriveno: potrebno - Math.max(0, preostalo), manjak: Math.max(0, preostalo), allocById };
+    }
+    function zamToggle(id) {
+        setZamSelIds((prev) => prev.some((x) => String(x) === String(id))
+            ? prev.filter((x) => String(x) !== String(id))
+            : [...prev, id]);   // dodaje na kraj → redosled = prioritet punjenja
+    }
     async function otvoriZamenu(stavka) {
-        setZamStara(stavka); setZamSel(null); setZamKand([]); setZamOpen(true); setZamLoad(true); setZamBlokiraj(true); setZamDijag("");
+        setZamStara(stavka); setZamSelIds([]); setZamKand([]); setZamOpen(true); setZamLoad(true); setZamBlokiraj(true); setZamDijag("");
         try {
             const { data } = await supabase.from("magacin")
                 .select("*").limit(3000);
             const kand = nadjiZamenske(data || [], stavka, { ideal: _znum(stavka.format_ciljna) || 0, trebaM: _znum(stavka.alocirano_m) });
             setZamKand(kand);
-            setZamSel(kand.length ? kand[0].id : null);
+            // Predlog: automatski izaberi rolne redom dok se metraža ne pokrije.
+            let pre = Math.round(_znum(stavka.alocirano_m)); const pred = [];
+            for (const r of kand) { if (pre <= 0) break; const a = Math.min(Math.max(0, Math.round(_zslob(r))), pre); if (a <= 0) continue; pred.push(r.id); pre -= a; }
+            setZamSelIds(pred);
             setZamDijag(kand.length ? "" : (zamenaDijag(data || [], stavka, { ideal: _znum(stavka.format_ciljna) || 0 }).tekst));
         } catch (e) { alert("Ne mogu da učitam zamenske rolne: " + (e?.message || e)); }
         setZamLoad(false);
     }
     async function potvrdiZamenu() {
-        if (!zamStara || !zamSel) return;
-        const nova = zamKand.find((x) => String(x.id) === String(zamSel));
-        if (!nova) return;
+        if (!zamStara || !zamSelIds.length) return;
+        const nove = zamSelIds.map((id) => zamKand.find((x) => String(x.id) === String(id))).filter(Boolean);
+        if (!nove.length) return;
         setZamBusy(true);
         try {
             await zameniRolnu({
@@ -649,10 +669,10 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
                 proizvodNaziv: osnovniNalog.proizvod || osnovniNalog.naziv || (matOp && matOp.naziv) || "",
                 ideal: _znum(zamStara.format_ciljna) || _znum(zamStara.sirina) || 0,
                 staraStavka: zamStara,
-                nova,
+                nove,
                 blokiraj: zamBlokiraj,
             });
-            setZamOpen(false); setZamStara(null); setZamKand([]); setZamSel(null);
+            setZamOpen(false); setZamStara(null); setZamKand([]); setZamSelIds([]);
             setRefreshTick((t) => t + 1);
         } catch (e) { alert("Greška pri zameni: " + (e?.message || e)); }
         setZamBusy(false);
@@ -751,29 +771,43 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
                                 Nema odgovarajuće zamenske rolne na stanju. Ništa nije promenjeno.
                                 {zamDijag ? <div style={{ fontWeight: 700, fontSize: 11.5, color: "#7f1d1d", marginTop: 6 }}>{zamDijag}</div> : null}
                             </div>
-                        ) : (
+                        ) : (() => {
+                            const rasp = zamRaspodela(zamSelIds);
+                            const pokrio = rasp.pokriveno >= rasp.potrebno - 1;
+                            return (
                             <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-                                <div style={{ fontSize: 11, fontWeight: 900, color: "#64748b", textTransform: "uppercase", letterSpacing: .5 }}>Predlog (prva je najbolja) — izaberi</div>
-                                {zamKand.slice(0, 20).map((r, i) => {
-                                    const sel = String(zamSel) === String(r.id);
+                                <div style={{ fontSize: 11, fontWeight: 900, color: "#64748b", textTransform: "uppercase", letterSpacing: .5 }}>Izaberi jednu ili više rolni (pune se redom dok se metraža ne pokrije)</div>
+                                <div style={{ borderRadius: 10, padding: "9px 12px", background: pokrio ? "#f0fdf4" : "#fff7ed", border: "1px solid " + (pokrio ? "#86efac" : "#fed7aa"), fontSize: 12.5, fontWeight: 900, color: pokrio ? "#15803d" : "#b45309" }}>
+                                    {pokrio ? "✓ " : "⚠ "}Pokriveno <b>{_zfmt(rasp.pokriveno)} m</b> / potrebno <b>{_zfmt(rasp.potrebno)} m</b>{rasp.manjak > 0 ? <span> · nedostaje {_zfmt(rasp.manjak)} m — izaberi još rolni</span> : null}
+                                </div>
+                                {zamKand.slice(0, 30).map((r, i) => {
+                                    const sel = zamSelIds.some((x) => String(x) === String(r.id));
                                     const slob = Math.max(0, _znum(r.metraza_ost ?? r.metraza) - _znum(r.rezervisano));
+                                    const alloc = rasp.allocById[r.id] || 0;
                                     return (
-                                        <div key={r.id} onClick={() => setZamSel(r.id)}
+                                        <div key={r.id} onClick={() => zamToggle(r.id)}
                                             style={{ border: "2px solid " + (sel ? "#16a34a" : "#e2e8f0"), background: sel ? "#f0fdf4" : "#fff", borderRadius: 11, padding: "10px 12px", cursor: "pointer" }}>
                                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                                                <div style={{ fontWeight: 900, fontSize: 13.5 }}>{sel ? "✓ " : ""}{r.br_rolne || r.qr_code || "—"}{i === 0 && <span style={{ marginLeft: 7, fontSize: 10, fontWeight: 900, color: "#15803d", background: "#dcfce7", borderRadius: 999, padding: "2px 8px" }}>predlog</span>}</div>
-                                                <div style={{ fontSize: 12, fontWeight: 900, color: "#0f766e" }}>{_zfmt(slob)} m</div>
+                                                <div style={{ fontWeight: 900, fontSize: 13.5 }}>{sel ? "☑ " : "☐ "}{r.br_rolne || r.qr_code || "—"}{sel && alloc > 0 ? <span style={{ marginLeft: 7, fontSize: 10.5, fontWeight: 900, color: "#0f766e", background: "#ccfbf1", borderRadius: 999, padding: "2px 8px" }}>uzima {_zfmt(alloc)} m</span> : null}{i === 0 && !sel ? <span style={{ marginLeft: 7, fontSize: 10, fontWeight: 900, color: "#15803d", background: "#dcfce7", borderRadius: 999, padding: "2px 8px" }}>predlog</span> : null}</div>
+                                                <div style={{ fontSize: 12, fontWeight: 900, color: "#0f766e" }}>slobodno {_zfmt(slob)} m</div>
                                             </div>
                                             <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 2 }}>{(r.vrsta || "")}{r.oznaka_materijala ? " · " + r.oznaka_materijala : ""}{r.deb ? " · " + r.deb + "µ" : ""} · š {r.sirina || "—"} mm · 📍 {r.lokacija || r.palet || "—"}{r.lot ? " · LOT " + r.lot : ""}</div>
+                                            {r.napomena ? <div style={{ fontSize: 11.5, color: "#b45309", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 7, padding: "4px 7px", marginTop: 4, fontWeight: 700, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>📝 {r.napomena}</div> : null}
                                         </div>
                                     );
                                 })}
+                                <div style={{ display: "flex", gap: 8, marginTop: 14, justifyContent: "flex-end" }}>
+                                    <button disabled={zamBusy} onClick={() => setZamOpen(false)} style={{ padding: "10px 16px", borderRadius: 10, border: "1.5px solid #cbd5e1", background: "#fff", color: "#475569", fontWeight: 900, cursor: "pointer" }}>Otkaži</button>
+                                    <button disabled={zamBusy || !zamSelIds.length || !pokrio} onClick={potvrdiZamenu} style={{ padding: "10px 16px", borderRadius: 10, border: "none", background: (zamBusy || !zamSelIds.length || !pokrio) ? "#cbd5e1" : "#16a34a", color: "#fff", fontWeight: 900, cursor: "pointer" }}>{zamBusy ? "Menjam…" : (zamSelIds.length > 1 ? "✓ Zameni (" + zamSelIds.length + " rolne)" : "✓ Zameni rolnu")}</button>
+                                </div>
+                            </div>
+                            );
+                        })()}
+                        {(zamLoad || zamKand.length === 0) && (
+                            <div style={{ display: "flex", gap: 8, marginTop: 14, justifyContent: "flex-end" }}>
+                                <button disabled={zamBusy} onClick={() => setZamOpen(false)} style={{ padding: "10px 16px", borderRadius: 10, border: "1.5px solid #cbd5e1", background: "#fff", color: "#475569", fontWeight: 900, cursor: "pointer" }}>Zatvori</button>
                             </div>
                         )}
-                        <div style={{ display: "flex", gap: 8, marginTop: 14, justifyContent: "flex-end" }}>
-                            <button disabled={zamBusy} onClick={() => setZamOpen(false)} style={{ padding: "10px 16px", borderRadius: 10, border: "1.5px solid #cbd5e1", background: "#fff", color: "#475569", fontWeight: 900, cursor: "pointer" }}>Otkaži</button>
-                            <button disabled={zamBusy || !zamSel || zamKand.length === 0} onClick={potvrdiZamenu} style={{ padding: "10px 16px", borderRadius: 10, border: "none", background: (zamBusy || !zamSel || zamKand.length === 0) ? "#cbd5e1" : "#16a34a", color: "#fff", fontWeight: 900, cursor: "pointer" }}>{zamBusy ? "Menjam…" : "✓ Zameni rolnu"}</button>
-                        </div>
                     </div>
                 </div>
             )}

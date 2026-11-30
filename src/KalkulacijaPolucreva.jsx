@@ -78,6 +78,8 @@ export default function KalkulacijaPolucreva({ setPage }) {
     const [imaVar, setImaVar] = useState(false);
     const [imaFalta, setImaFalta] = useState(false);
     const [falta, setFalta] = useState(0);             // mm
+    const [imaKlapna, setImaKlapna] = useState(false); // klapna sa strane (dodatak na ravnu foliju)
+    const [klapna, setKlapna] = useState(0);           // mm — širina klapne sa strane
 
     // Materijali (slojevi)
     const [materijali, setMaterijali] = useState([{ tip: 'OPP', debljina: '40', tezina: 36.4, cena: 2.9 }]);
@@ -115,7 +117,7 @@ export default function KalkulacijaPolucreva({ setPage }) {
             setSetupMasina(n(p.setupMasina));
             setSirina(n(k.sirina ?? p.sirina));
             setSirinaMaterijala(n(p.sirinaMaterijala ?? k.sirina_materijala));
-            setImaVar(!!p.imaVar); setImaFalta(!!p.imaFalta); setFalta(n(p.falta));
+            setImaVar(!!p.imaVar); setImaFalta(!!p.imaFalta); setFalta(n(p.falta)); setImaKlapna(!!p.imaKlapna); setKlapna(n(p.klapna));
             if (Array.isArray(k.materijali) && k.materijali.length) setMaterijali(k.materijali.map((m) => ({ ...m, vrsta: m.vrsta || m.tip || 'OPP', tip: m.tip || m.vrsta || 'OPP', debljina: String(m.debljina ?? ''), tezina: n(m.tezina ?? m.gm2 ?? m.tezinaGm2 ?? m.gsm), cena: n(m.cena ?? m.cena_kg) })));
             const u = (k.rezultati && k.rezultati._ulaz) || {};
             if (u.opts) setOpts({ perforacija: false, var: false, pakHrana: false, ...u.opts });
@@ -148,7 +150,7 @@ export default function KalkulacijaPolucreva({ setPage }) {
             if (n(pc.skart)) setSkart(n(pc.skart));
             setSirina(n(pc.sirina));
             setSirinaMaterijala(n(pc.sirinaMaterijala) || n(tpl.idealnaSirinaMaterijala));
-            setImaVar(!!pc.imaVar); setImaFalta(!!pc.imaFalta); setFalta(n(pc.falta));
+            setImaVar(!!pc.imaVar); setImaFalta(!!pc.imaFalta); setFalta(n(pc.falta)); setImaKlapna(!!pc.imaKlapna); setKlapna(n(pc.klapna));
             const layers = (Array.isArray(pc.layers) && pc.layers.length) ? pc.layers : (Array.isArray(kal.materijali) && kal.materijali.length ? kal.materijali : []);
             if (layers.length) setMaterijali(layers.map((l) => ({
                 tip: l.vrsta || l.material || l.tip || 'OPP',
@@ -172,7 +174,8 @@ export default function KalkulacijaPolucreva({ setPage }) {
     useEffect(() => {
         const W = n(sirina), WM = n(sirinaMaterijala);
         const faltaMm = imaFalta ? n(falta) : 0;
-        const flat = W > 0 ? (2 * W + faltaMm) : 0;        // mm — ravna folija (jedna traka)
+        const klapnaMm = imaKlapna ? n(klapna) : 0;        // klapna sa strane → proširuje ravnu foliju
+        const flat = W > 0 ? (2 * W + faltaMm + klapnaMm) : 0;  // mm — ravna folija (jedna traka)
 
         let sumTez = 0, sumCena = 0, br = 0;
         materijali.forEach((m) => { const t = n(m.tezina ?? m.gm2 ?? m.tezinaGm2 ?? m.gsm ?? m.gramatura); if (t > 0) { sumTez += t; sumCena += n(m.cena ?? m.cena_kg); br++; } });
@@ -219,7 +222,55 @@ export default function KalkulacijaPolucreva({ setPage }) {
             cenaPoKg: kgPoMSkart > 0 ? konacnaPoM / kgPoMSkart : 0,
             izrMarza,
         });
-    }, [sirina, sirinaMaterijala, imaVar, imaFalta, falta, kolicina, jedinica, skart, marza, setupMasina, materijali, opts, perfCena, varCena, crevoCena, kasCena, trCena, zeljCena]);
+    }, [sirina, sirinaMaterijala, imaVar, imaFalta, falta, imaKlapna, klapna, kolicina, jedinica, skart, marza, setupMasina, materijali, opts, perfCena, varCena, crevoCena, kasCena, trCena, zeljCena]);
+
+    // ── SAČUVAJ KAO TEMPLEJT (kalkulacija → templejt) ──
+    function sacuvajKaoTemplejt() {
+        try {
+            const layers = (materijali || []).map((m) => ({
+                material: [m.vrsta || m.tip, m.oznaka || m.oznaka_materijala, m.debljina].filter(Boolean).join(' ') || (m.tip || 'OPP'),
+                vrsta: m.vrsta || m.tip || '',
+                pod_vrsta: m.pod_vrsta || m.podvrsta || '',
+                oznaka_materijala: m.oznaka || m.oznaka_materijala || '',
+                oznaka: m.oznaka || m.oznaka_materijala || '',
+                proizvodjac: m.proizvodjac || m.proizvođač || m.dobavljac || '',
+                debljina: String(m.debljina ?? ''),
+                gm2: String(m.tezina ?? m.gm2 ?? ''),
+                tezina: String(m.tezina ?? m.gm2 ?? ''),
+                cena: String(m.cena ?? m.cena_kg ?? ''),
+                sirina: String(m.sirina ?? sirinaMaterijala ?? ''),
+            }));
+            const form = {
+                type: 'polucrevo',
+                naziv, kupac,
+                polucrevo: {
+                    naziv,
+                    kolicina: String(kolicina || ''),
+                    jedinicaUnosa: jedinica || 'm',
+                    skart: String(skart ?? ''),
+                    marza: String(marza ?? ''),
+                    sirina: String(sirina || ''),
+                    sirinaMaterijala: String(sirinaMaterijala || ''),
+                    imaVar: !!imaVar,
+                    imaFalta: !!imaFalta,
+                    falta: String(falta ?? ''),
+                    imaKlapna: !!imaKlapna,
+                    klapna: String(klapna ?? ''),
+                    // SVE opcije iz kalkulacije → templejt
+                    perforacija: (opts && opts.perforacija) ? {} : null,
+                    pakHrana: !!(opts && opts.pakHrana),
+                    napomena: napomena || '',
+                    layers,
+                },
+            };
+            localStorage.setItem('maropack_pending_template_edit', JSON.stringify({ template: form, fromCalc: true }));
+            if (typeof setPage === 'function') { setPage('template_engine'); }
+            else { alert('✅ Podaci su spremljeni za templejt. Otvori tab „Templejt" — automatski će se učitati.'); }
+        } catch (err) {
+            console.error('Greška (templejt):', err);
+            alert('❌ Greška pri slanju u templejt: ' + (err?.message || err));
+        }
+    }
 
     // ── ČUVANJE (kalkulacije_kese, tip='polucrevo') ──
     async function sacuvaj() {
@@ -241,7 +292,7 @@ export default function KalkulacijaPolucreva({ setPage }) {
                 polucrevo: {
                     naziv, kolicina: n(kolicina), jedinicaUnosa: jedinica, skart: n(skart), marza: n(marza),
                     setup_masina: n(setupMasina), sirina: n(sirina), sirinaMaterijala: n(sirinaMaterijala),
-                    imaVar, imaFalta, falta: n(falta), layers: materijali, options: opts, pakovanje: napomena || '',
+                    imaVar, imaFalta, falta: n(falta), imaKlapna, klapna: n(klapna), layers: materijali, options: opts, pakovanje: napomena || '',
                 },
                 idealnaSirinaMaterijala: n(sirinaMaterijala),
                 materijali, materijali_struktura, rezultati: rez, created_at: new Date().toISOString(),
@@ -269,7 +320,7 @@ export default function KalkulacijaPolucreva({ setPage }) {
                     _ulaz: {
                         opts,
                         cene: { perfCena, varCena, crevoCena, kasCena, trCena },
-                        polja: { naziv, kupac, oznakaUpita, kolicina, jedinica, skart, marza, setupMasina, datumIsp, zeljCena, sirina, sirinaMaterijala, imaVar, imaFalta, falta, napomena },
+                        polja: { naziv, kupac, oznakaUpita, kolicina, jedinica, skart, marza, setupMasina, datumIsp, zeljCena, sirina, sirinaMaterijala, imaVar, imaFalta, falta, imaKlapna, klapna, napomena },
                         materijali,
                     },
                 },
@@ -363,6 +414,7 @@ export default function KalkulacijaPolucreva({ setPage }) {
                             <F label="Širina polucreva (mm)" value={sirina} onChange={setSirina} type="number" />
                             <F label="Širina materijala — matična (mm)" value={sirinaMaterijala} onChange={setSirinaMaterijala} type="number" />
                             {imaFalta ? <F label="Falta / dno (mm)" value={falta} onChange={setFalta} type="number" /> : null}
+                            {imaKlapna ? <F label="Klapna sa strane (mm)" value={klapna} onChange={setKlapna} type="number" /> : null}
                         </div>
                         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 10 }}>
                             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: 800, fontSize: 13, cursor: 'pointer' }}>
@@ -371,9 +423,12 @@ export default function KalkulacijaPolucreva({ setPage }) {
                             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: 800, fontSize: 13, cursor: 'pointer' }}>
                                 <input type="checkbox" checked={imaFalta} onChange={(e) => setImaFalta(e.target.checked)} /> Falta / dno
                             </label>
+                            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: 800, fontSize: 13, cursor: 'pointer' }}>
+                                <input type="checkbox" checked={imaKlapna} onChange={(e) => setImaKlapna(e.target.checked)} /> Klapna sa strane
+                            </label>
                         </div>
                         <div style={{ marginTop: 10, fontSize: 12, color: '#475569', background: '#f8fafc', border: '1px dashed #cbd5e1', borderRadius: 8, padding: '7px 10px' }}>
-                            📐 Ravna folija (traka): <b style={{ color: GREEN_D }}>{fmt(rez.flat)}</b> mm (2× širina{imaFalta ? ' + falta' : ''}) &nbsp;·&nbsp; Traka iz matične: <b>{rez.N || 1}</b>
+                            📐 Ravna folija (traka): <b style={{ color: GREEN_D }}>{fmt(rez.flat)}</b> mm (2× širina{imaFalta ? ' + falta' : ''}{imaKlapna ? ' + klapna' : ''}) &nbsp;·&nbsp; Traka iz matične: <b>{rez.N || 1}</b>
                             {n(rez.otpadMm) > 0 ? <span style={{ color: '#b91c1c' }}> &nbsp;·&nbsp; bočni otpad <b>{fmt(rez.otpadMm)}</b> mm</span> : null}
                         </div>
                     </div>
@@ -441,6 +496,7 @@ export default function KalkulacijaPolucreva({ setPage }) {
                         <F label="Željena cena (€/m)" value={zeljCena} onChange={setZeljCena} type="number" />
                         <div style={{ marginTop: 10, fontSize: 13, color: '#475569' }}>Izvedena marža: <b style={{ color: n(rez.izrMarza) >= n(marza) ? '#15803d' : '#b45309' }}>{fmt(rez.izrMarza)}%</b></div>
                         <button onClick={sacuvaj} style={{ marginTop: 16, width: '100%', background: `linear-gradient(135deg,${GREEN},${GREEN_D})`, color: '#fff', border: 'none', borderRadius: 11, padding: '13px', fontWeight: 900, fontSize: 15, cursor: 'pointer', boxShadow: '0 6px 16px rgba(36,70,184,.3)' }}>💾 {editId ? 'Sačuvaj izmene' : 'Sačuvaj kalkulaciju'}</button>
+                        <button onClick={sacuvajKaoTemplejt} title="Prebaci ove podatke u Templejt (Product Template Engine)" style={{ marginTop: 8, width: '100%', background: 'linear-gradient(135deg, #0d9488, #0f766e)', color: 'white', border: 'none', borderRadius: 11, padding: '12px', fontWeight: 800, fontSize: 14, cursor: 'pointer', boxShadow: '0 4px 12px rgba(13,148,136,.35)' }}>📋 Sačuvaj kao templejt</button>
                         {typeof setPage === 'function' ? <button onClick={() => setPage('kalkulacije_lista')} style={{ marginTop: 8, width: '100%', background: '#fff', color: '#475569', border: '1.5px solid #cbd5e1', borderRadius: 11, padding: '10px', fontWeight: 800, fontSize: 13, cursor: 'pointer' }}>← Lista kalkulacija</button> : null}
                     </div>
                 </div>

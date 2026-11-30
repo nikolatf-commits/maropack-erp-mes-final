@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { supabase } from './supabase.js';
 import { useAuth } from './auth/AuthProvider';
 import MaterialLayersTablePRO from './components/MaterialLayersTablePRO.jsx';
+import AIPomoc from "./modules/AIPomoc.jsx";
 
 // =====================================================================
 // KalkulacijaTabaka — kalkulacija cene za TABAK (ravan list).
@@ -250,13 +251,17 @@ export default function KalkulacijaTabaka({ setPage }) {
         // MAŠINSKI TROŠAK (vreme rada × cena mašine po satu). Takt = tabaka/min, ban = tabaka po taktu,
         // koeficijent = iskorišćenje (0–1). Efektivni učinak = takt × ban × koef (tabaka/min).
         //   vreme (min) = količina ÷ efektivni učinak ;  trošak = (vreme/60) × cena mašine/sat.
-        // Ulazi u OSNOVNU vrednost → marža se računa i na mašinski trošak (setup ostaje posle marže).
+        // Mašinski trošak (po 1000 kom) ulazi u osnovnu → marža ide na ceo zbir (osnovna + mašinski).
         const taktN = n(taktM), banMN = Math.max(1, n(banM)), koefN = n(koefIsk);
         const ucinakMin = taktN * banMN * koefN;                       // tabaka/min (efektivno)
-        const masVremeMin = ucinakMin > 0 ? (kol / ucinakMin) : 0;     // min za ceo nalog
-        const masVremeH = masVremeMin / 60;                            // sati za ceo nalog
-        const masUkupno = masVremeH * n(cenaMasSat);                   // € ukupno za ceo nalog
-        const masPer1000 = kol > 0 ? (masUkupno * 1000 / kol) : 0;     // € / 1000 kom
+        // PRORAČUN PO 1000 KOM (ne po celom nalogu): vreme za 1000 kom → × cena/sat.
+        const vremePer1000 = ucinakMin > 0 ? (1000 / ucinakMin) : 0;   // min za 1000 kom
+        const jed1000Sat = (ucinakMin * 60) / 1000;                    // koliko × 1000 kom mašina uradi za sat
+        // Trošak po 1000 kom = cena/sat ÷ (broj hiljada koje se urade za sat).
+        const masPer1000 = jed1000Sat > 0 ? (n(cenaMasSat) / jed1000Sat) : 0; // € / 1000 kom
+        const masVremeMin = ucinakMin > 0 ? (kol / ucinakMin) : 0;     // min za ceo nalog (samo prikaz)
+        const masVremeH = masVremeMin / 60;                            // sati za ceo nalog (samo prikaz)
+        const masUkupno = masPer1000 * (kol / 1000);                   // € ukupno (iz vrednosti po 1000)
 
         const osnovna = cenaMatKom + opcijeTr + kasTr + trTr + masPer1000;
         const konacna = osnovna * (1 + n(marza) / 100) + setupPer1000;
@@ -271,7 +276,7 @@ export default function KalkulacijaTabaka({ setPage }) {
         setRez({
             materijal: cenaMatKom, opcije: opcijeTr, kasiranje: kasTr, transport: trTr,
             setup1000: setupPer1000, setupUkupno,
-            masVremeMin, masVremeH, masUkupno, masPer1000, ucinakMin,
+            masVremeMin, masVremeH, masUkupno, masPer1000, ucinakMin, vremePer1000, jed1000Sat,
             osnovna, konacna, vrednostOsn, vrednostKon,
             tezJedne: tezKg1000, ukKg, perKom, ban, otpadMm, korak, poprecno, idealnaS: WM,
             cenaPoKgSaMarza: tezKg1000 > 0 ? konacna / tezKg1000 : 0,
@@ -279,6 +284,55 @@ export default function KalkulacijaTabaka({ setPage }) {
             izrMarza,
         });
     }, [sirina, duzina, sirinaMaterijala, kolicina, skart, marza, setupMasina, taktM, banM, koefIsk, cenaMasSat, materijali, opts, perfCena, zumbeCena, presCena, kasCena, trCena, zeljCena]);
+
+    // ── SAČUVAJ KAO TEMPLEJT (kalkulacija → templejt) ──
+    function sacuvajKaoTemplejt() {
+        try {
+            const layers = (materijali || []).map((m) => ({
+                material: [m.vrsta || m.tip, m.oznaka || m.oznaka_materijala, m.debljina].filter(Boolean).join(' ') || (m.tip || 'OPP'),
+                vrsta: m.vrsta || m.tip || '',
+                pod_vrsta: m.pod_vrsta || m.podvrsta || '',
+                oznaka_materijala: m.oznaka || m.oznaka_materijala || '',
+                oznaka: m.oznaka || m.oznaka_materijala || '',
+                proizvodjac: m.proizvodjac || m.proizvođač || m.dobavljac || '',
+                debljina: String(m.debljina ?? ''),
+                gm2: String(m.tezina ?? m.gm2 ?? ''),
+                tezina: String(m.tezina ?? m.gm2 ?? ''),
+                cena: String(m.cena ?? m.cena_kg ?? ''),
+                sirina: String(m.sirina ?? sirinaMaterijala ?? ''),
+            }));
+            const form = {
+                type: 'tabak',
+                naziv, kupac,
+                tabak: {
+                    naziv,
+                    kolicina: String(kolicina || ''),
+                    skart: String(skart ?? ''),
+                    marza: String(marza ?? ''),
+                    sirina: String(sirina || ''),
+                    duzina: String(duzina || ''),
+                    sirinaMaterijala: String(sirinaMaterijala || ''),
+                    takt: String(taktM ?? ''),
+                    ban: String(banM ?? ''),
+                    koef_isk: String(koefIsk ?? ''),
+                    cena_mas_sat: String(cenaMasSat ?? ''),
+                    // SVE opcije iz kalkulacije → templejt (čekirano = uključeno; editor detalje puni operater)
+                    presavijanje: !!(opts && opts.presavijanje),
+                    perforacija: (opts && opts.perforacija) ? {} : null,
+                    rupe: (opts && opts.zumbe) ? {} : null,
+                    pakHrana: !!(opts && opts.pakHrana),
+                    napomena: napomena || '',
+                    layers,
+                },
+            };
+            localStorage.setItem('maropack_pending_template_edit', JSON.stringify({ template: form, fromCalc: true }));
+            if (typeof setPage === 'function') { setPage('template_engine'); }
+            else { alert('✅ Podaci su spremljeni za templejt. Otvori tab „Templejt" — automatski će se učitati.'); }
+        } catch (err) {
+            console.error('Greška (templejt):', err);
+            alert('❌ Greška pri slanju u templejt: ' + (err?.message || err));
+        }
+    }
 
     // ── ČUVANJE (kalkulacije_kese, tip='tabak') ──
     async function sacuvaj() {
@@ -375,6 +429,15 @@ export default function KalkulacijaTabaka({ setPage }) {
 
     return (
         <div style={S.wrap}>
+            <AIPomoc ekran="Kalkulacija tabaka" kontekst={() => ({
+                naziv, kupac, oznaka_upita: oznakaUpita, sirina, duzina, sirina_materijala: sirinaMaterijala, kolicina, skart, marza, materijali,
+                masinski_trosak: {
+                    takt_tabaka_min: taktM, ban_tabaka_po_taktu: banM, koeficijent_iskoriscenja: koefIsk, cena_masine_eur_sat: cenaMasSat,
+                    objasnjenje: "Mašinski trošak = cena_masine_eur_sat ÷ (takt × ban × koef × 60 / 1000) = €/1000 kom. Tj. cena/sat podeljena koliko hiljada kom mašina uradi za sat. Ulazi u osnovnu cenu, pa marža ide na ceo zbir.",
+                    ucinak_tabaka_min: rez.ucinakMin, tabaka_na_sat: Math.round((rez.ucinakMin || 0) * 60), eur_po_1000: rez.masPer1000, eur_ukupno: rez.masUkupno,
+                },
+                rezultat: rez,
+            })} />
             <div style={S.hdr}>
                 <div>
                     <div style={{ fontSize: 19, fontWeight: 950, display: 'flex', alignItems: 'center', gap: 8 }}>📄 Kalkulacija tabaka</div>
@@ -415,9 +478,9 @@ export default function KalkulacijaTabaka({ setPage }) {
                             <F label="Cena mašine (€/sat)" value={cenaMasSat} onChange={setCenaMasSat} type="number" />
                         </div>
                         <div style={{ fontSize: 11.5, color: GREEN_D, fontWeight: 800, marginTop: 8, lineHeight: 1.6 }}>
-                            Efektivni učinak: <b>{(rez.ucinakMin || 0).toFixed(1)} tabaka/min</b> · Vreme naloga: <b>{(rez.masVremeMin || 0).toFixed(1)} min ({(rez.masVremeH || 0).toFixed(2)} h)</b>
-                            <br />Mašinski trošak: <b>{(rez.masPer1000 || 0).toFixed(3)} €/1000 kom</b> · ukupno za {Number(n(kolicina) || 0).toLocaleString('sr-RS')} kom: <b>{(rez.masUkupno || 0).toFixed(2)} €</b>
-                            <div style={{ color: '#64748b', fontWeight: 600, marginTop: 2 }}>Formula: količina ÷ (takt × ban × koef) = vreme (min); ÷ 60 × cena/sat = trošak. Ulazi u osnovnu vrednost → marža se računa i na mašinski trošak.</div>
+                            Učinak: <b>{(rez.ucinakMin || 0).toFixed(1)} tabaka/min</b> = <b>{((rez.ucinakMin || 0) * 60).toLocaleString('sr-RS', { maximumFractionDigits: 0 })} tabaka/h</b>
+                            <br />Mašinski trošak = cena/sat ÷ tabaka/h = <b>{n(cenaMasSat).toFixed(0)} € ÷ {((rez.ucinakMin || 0) * 60).toLocaleString('sr-RS', { maximumFractionDigits: 0 })}</b> = <b>{((rez.masPer1000 || 0) / 1000).toFixed(4)} €/kom</b> = <b>{(rez.masPer1000 || 0).toFixed(2)} €/1000 kom</b> <span style={{ color: '#64748b', fontWeight: 600 }}>(ceo nalog {(rez.masUkupno || 0).toFixed(2)} €)</span>
+                            <div style={{ color: '#64748b', fontWeight: 600, marginTop: 2 }}>Mašinski trošak (po 1000 kom) se dodaje na osnovnu cenu, pa marža ide na ceo zbir (osnovna + mašinski).</div>
                         </div>
                     </div>
 
@@ -494,6 +557,7 @@ export default function KalkulacijaTabaka({ setPage }) {
                         <F label="Željena cena (€/1000)" value={zeljCena} onChange={setZeljCena} type="number" />
                         <div style={{ marginTop: 10, fontSize: 13, color: '#475569' }}>Izvedena marža: <b style={{ color: n(rez.izrMarza) >= n(marza) ? '#15803d' : '#b45309' }}>{fmt(rez.izrMarza)}%</b></div>
                         <button onClick={sacuvaj} style={{ marginTop: 16, width: '100%', background: `linear-gradient(135deg,${GREEN},${GREEN_D})`, color: '#fff', border: 'none', borderRadius: 11, padding: '13px', fontWeight: 900, fontSize: 15, cursor: 'pointer', boxShadow: '0 6px 16px rgba(5,150,105,.3)' }}>💾 {editId ? 'Sačuvaj izmene' : 'Sačuvaj kalkulaciju'}</button>
+                        <button onClick={sacuvajKaoTemplejt} title="Prebaci ove podatke u Templejt (Product Template Engine)" style={{ marginTop: 8, width: '100%', background: 'linear-gradient(135deg, #0d9488, #0f766e)', color: 'white', border: 'none', borderRadius: 11, padding: '12px', fontWeight: 800, fontSize: 14, cursor: 'pointer', boxShadow: '0 4px 12px rgba(13,148,136,.35)' }}>📋 Sačuvaj kao templejt</button>
                         {typeof setPage === 'function' ? <button onClick={() => setPage('kalkulacije_lista')} style={{ marginTop: 8, width: '100%', background: '#fff', color: '#475569', border: '1.5px solid #cbd5e1', borderRadius: 11, padding: '10px', fontWeight: 800, fontSize: 13, cursor: 'pointer' }}>← Lista kalkulacija</button> : null}
                     </div>
                 </div>

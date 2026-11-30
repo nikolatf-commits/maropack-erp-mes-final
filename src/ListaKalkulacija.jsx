@@ -46,7 +46,8 @@ export default function ListaKalkulacija({ setPage, onOtvoriKalkulaciju, onKreir
             const sveKalkulacije = [
                 ...lokalneTemplateKalkulacije.map(k => ({ ...k, iz_template: true })),
                 ...(folije.data || []).map(k => ({ ...k, tip: 'folija' })),
-                ...(kese.data || []).map(k => ({ ...k, tip: 'kesa' })),
+                // kalkulacije_kese sadrži kese, TABAK i POLUCREVO (tip u redu) — ne forsiraj 'kesa'.
+                ...(kese.data || []).map(k => ({ ...k, tip: k.tip || 'kesa' })),
                 ...(spulne.data || []).map(k => ({ ...k, tip: 'spulna' }))
             ];
 
@@ -76,10 +77,10 @@ export default function ListaKalkulacija({ setPage, onOtvoriKalkulaciju, onKreir
                 return;
             }
 
-            // Odaberi pravu tabelu
+            // Odaberi pravu tabelu (tabak i polucrevo žive u kalkulacije_kese)
             const tabela = kal.tip === 'folija' ? 'kalkulacije_folije' :
-                kal.tip === 'kesa' ? 'kalkulacije_kese' :
-                    'kalkulacije_spulne';
+                kal.tip === 'spulna' ? 'kalkulacije_spulne' :
+                    'kalkulacije_kese';
 
             if (kal.id == null) { alert('Ne mogu da obrišem — kalkulacija nema ID.'); return; }
 
@@ -113,10 +114,10 @@ export default function ListaKalkulacija({ setPage, onOtvoriKalkulaciju, onKreir
 
     async function duplirajKalkulaciju(kal) {
         try {
-            // Odaberi pravu tabelu
+            // Odaberi pravu tabelu (tabak i polucrevo žive u kalkulacije_kese)
             const tabela = kal.tip === 'folija' ? 'kalkulacije_folije' :
-                kal.tip === 'kesa' ? 'kalkulacije_kese' :
-                    'kalkulacije_spulne';
+                kal.tip === 'spulna' ? 'kalkulacije_spulne' :
+                    'kalkulacije_kese';
 
             // Kopiraj sve podatke sem id i created_at
             const { id, created_at, updated_at, ...ostalo } = kal;
@@ -271,6 +272,14 @@ export default function ListaKalkulacija({ setPage, onOtvoriKalkulaciju, onKreir
                     <div style={statLabel}>Špulna</div>
                     <div style={statValue}>{kalkulacije.filter(k => k.tip === 'spulna').length}</div>
                 </div>
+                <div style={statCard('#0ea5e9')}>
+                    <div style={statLabel}>Tabak</div>
+                    <div style={statValue}>{kalkulacije.filter(k => k.tip === 'tabak').length}</div>
+                </div>
+                <div style={statCard('#ec4899')}>
+                    <div style={statLabel}>Polucrevo</div>
+                    <div style={statValue}>{kalkulacije.filter(k => k.tip === 'polucrevo').length}</div>
+                </div>
             </div>
 
             {/* FILTERI */}
@@ -313,6 +322,8 @@ export default function ListaKalkulacija({ setPage, onOtvoriKalkulaciju, onKreir
                         <option value="folija">🧮 Folija</option>
                         <option value="kesa">🛍️ Kesa</option>
                         <option value="spulna">🎞️ Špulna</option>
+                        <option value="tabak">📄 Tabak</option>
+                        <option value="polucrevo">➰ Polucrevo</option>
                     </select>
 
                     {/* Sortiranje */}
@@ -398,7 +409,7 @@ export default function ListaKalkulacija({ setPage, onOtvoriKalkulaciju, onKreir
                                 <div style={{ flex: 1 }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
                                         <span style={{ fontSize: 24 }}>
-                                            {kal.tip === 'folija' ? '🧮' : kal.tip === 'kesa' ? '🛍️' : '🎞️'}
+                                            {kal.tip === 'folija' ? '🧮' : kal.tip === 'kesa' ? '🛍️' : kal.tip === 'tabak' ? '📄' : kal.tip === 'polucrevo' ? '➰' : '🎞️'}
                                         </span>
                                         <div>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>

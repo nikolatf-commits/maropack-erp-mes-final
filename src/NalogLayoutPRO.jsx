@@ -137,11 +137,12 @@ function buildD(nalog) {
         const prz = pc.rezanje || {};
         const sir = num(pc.sirina);
         const falta = pc.imaFalta ? num(pc.falta) : 0;
-        const flat = sir > 0 ? (2 * sir + falta) : 0;
+        const klapna = pc.imaKlapna ? num(pc.klapna) : 0;
+        const flat = sir > 0 ? (2 * sir + falta + klapna) : 0;
         const WM = num(prz.sirinaMaterijala) || num(pc.sirinaMaterijala) || num(t.idealnaSirinaMaterijala) || 0;
         const rucnoN = Math.floor(num(prz.brojTrakaOverride));
         const N = rucnoN > 0 ? rucnoN : (WM > 0 && flat > 0 ? Math.max(1, Math.floor(WM / flat)) : 1);
-        return { sir, falta, flat, WM, N, jed: String(pc.jedinicaUnosa || "m").toLowerCase(), kol: num(pc.kolicina), skart: num(pc.skart) || 5 };
+        return { sir, falta, klapna, imaKlapna: !!pc.imaKlapna, flat, WM, N, jed: String(pc.jedinicaUnosa || "m").toLowerCase(), kol: num(pc.kolicina), skart: num(pc.skart) || 5 };
     })() : null;
     // Poručena količina + JEDINICA (m / kom / kg). Konverzija u metre GOTOVE trake ide niže,
     // kad su poznati broj traka (N), korak i g/m². Ranije se sirovih 1000 (npr. kg) uzimalo
@@ -351,6 +352,7 @@ function buildD(nalog) {
         // POLUCREVO — podaci za rezanje (var/otvor) i pravljenje creva
         polucrevo: jePolucrevo ? {
             sir: pcM ? pcM.sir : 0, flat: pcM ? pcM.flat : 0, falta: pcM ? pcM.falta : 0,
+            klapna: pcM ? pcM.klapna : 0, imaKlapna: !!polucrevo.imaKlapna,
             imaVar: !!polucrevo.imaVar, imaFalta: !!polucrevo.imaFalta,
             suprotnaIvica: (polucrevo.rezanje && polucrevo.rezanje.suprotnaIvica) || (polucrevo.imaVar ? "var" : "otvor"),
             pravljenjeCreva: polucrevo.pravljenjeCreva || {},
@@ -1363,9 +1365,9 @@ function pPravljenjeCreva(D) {
     return pageWrap(D, hd(D, '➰', 'NALOG ZA PRAVLJENJE CREVA', c, 'crevo') + '<div class="body">' +
         identBlock(D.kupac, D.tipLabel, D.proizvod, spojMaterijala(D.LAY)) +
         statT +
-        '<div class="ulaz"><b>Ulaz:</b> ravna folija širine ' + (P.flat || '—') + ' mm (2× širina polucreva' + (P.imaFalta ? ' + falta' : '') + ') → presavija se po dužini u polucrevo ' + (P.sir || '—') + ' mm.</div>' +
-        '<div class="sec">' + secH(1, c, 'Raspored traka iz matične + presek creva', 'iz templejta') + '<div class="fig"><div class="cap">Ravna traka 2× širina · presavijanje (centar) · ivica ' + (jeVar ? 'var' : 'otvor') + (P.imaFalta ? ' · falta' : '') + '</div>' + polucrevoSkicaSVG({ sirina: P.sir, flat: P.flat, WM: D.sirinaMat, N: D.N, otpad: Math.max(0, (D.sirinaMat || 0) - (D.N || 1) * (P.flat || 0)), dizajn: D.dizajn, imaStampu: !!(D.dizajn && (D.dizajn.url || D.dizajn.slika)), perforacija: D.imaPerforaciju ? D.perf : null, imaVar: !!P.imaVar, imaFalta: !!P.imaFalta, falta: P.falta, suprotnaIvica: P.suprotnaIvica, maxWidth: 680 }) + '</div></div>' +
-        '<div class="sec">' + secH(2, c, 'Plan', '') + '<div class="info">' + infoC('Širina polucreva', (P.sir || '—') + ' mm') + infoC('Ravna folija', (P.flat || '—') + ' mm') + infoC('Zatvaranje', jeVar ? 'Uzdužni var' : 'Otvor (presavijanje)') + (P.imaFalta ? infoC('Falta / dno', P.falta + ' mm') : '') + (pc.masina ? infoC('Mašina', esc(pc.masina)) : '') + (pc.varPozicija ? infoC('Var (pozicija/param.)', esc(pc.varPozicija)) : '') + '</div></div>' +
+        '<div class="ulaz"><b>Ulaz:</b> ravna folija širine ' + (P.flat || '—') + ' mm (2× širina polucreva' + (P.imaFalta ? ' + falta' : '') + (P.imaKlapna ? ' + klapna' : '') + ') → presavija se po dužini u polucrevo ' + (P.sir || '—') + ' mm.</div>' +
+        '<div class="sec">' + secH(1, c, 'Raspored traka iz matične + presek creva', 'iz templejta') + '<div class="fig"><div class="cap">Ravna traka 2× širina · presavijanje (centar) · ivica ' + (jeVar ? 'var' : 'otvor') + (P.imaFalta ? ' · falta' : '') + (P.imaKlapna ? ' · klapna' : '') + '</div>' + polucrevoSkicaSVG({ sirina: P.sir, flat: P.flat, WM: D.sirinaMat, N: D.N, otpad: Math.max(0, (D.sirinaMat || 0) - (D.N || 1) * (P.flat || 0)), dizajn: D.dizajn, imaStampu: !!(D.dizajn && (D.dizajn.url || D.dizajn.slika)), perforacija: D.imaPerforaciju ? D.perf : null, imaVar: !!P.imaVar, imaFalta: !!P.imaFalta, falta: P.falta, imaKlapna: !!P.imaKlapna, klapna: P.klapna, suprotnaIvica: P.suprotnaIvica, maxWidth: 680 }) + '</div></div>' +
+        '<div class="sec">' + secH(2, c, 'Plan', '') + '<div class="info">' + infoC('Širina polucreva', (P.sir || '—') + ' mm') + infoC('Ravna folija', (P.flat || '—') + ' mm') + infoC('Zatvaranje', jeVar ? 'Uzdužni var' : 'Otvor (presavijanje)') + (P.imaFalta ? infoC('Falta / dno', P.falta + ' mm') : '') + (P.imaKlapna ? infoC('Klapna (sa strane)', P.klapna + ' mm') : '') + (pc.masina ? infoC('Mašina', esc(pc.masina)) : '') + (pc.varPozicija ? infoC('Var (pozicija/param.)', esc(pc.varPozicija)) : '') + '</div></div>' +
         '<div class="sec">' + secH(3, c, 'Zatvaranje', '') + doradaHtml + (pc.napomena ? '<div style="font-size:12px;color:#334155;margin-top:4px">' + esc(pc.napomena) + '</div>' : '') + '</div>' +
         foot('Operater creva', 'Kontrola kvaliteta', 'U magacin gotovih') + '</div>', 'Strana · pravljenje creva');
 }

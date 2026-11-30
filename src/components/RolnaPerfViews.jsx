@@ -269,7 +269,8 @@ export function polucrevoSkicaSVG(opts) {
     opts = opts || {};
     const sir = num(opts.sirina) || 1;
     const falta = opts.imaFalta ? num(opts.falta) : 0;
-    const flat = num(opts.flat) || (2 * sir + falta);
+    const klapna = opts.imaKlapna ? num(opts.klapna) : 0;
+    const flat = num(opts.flat) || (2 * sir + falta + klapna);
     const WM = num(opts.WM) || flat;
     const N = Math.max(1, Math.floor(opts.N != null ? num(opts.N) : (WM > 0 && flat > 0 ? Math.floor(WM / flat) : 1)));
     const otpad = Math.max(0, opts.otpad != null ? num(opts.otpad) : Math.round(WM - N * flat));
@@ -317,6 +318,21 @@ export function polucrevoSkicaSVG(opts) {
     if (otW > 1) {
         s += `<rect x="${x}" y="${topY}" width="${otW}" height="${colsH}" fill="#fee2e2" stroke="#dc2626" stroke-width="1"/>`;
         if (otW > 14) s += `<text x="${x + otW / 2}" y="${topY + colsH / 2}" text-anchor="middle" font-size="9" font-weight="800" fill="#b91c1c" transform="rotate(-90 ${x + otW / 2} ${topY + colsH / 2})">OTPAD ${otpad}</text>`;
+    }
+    // FALTA i KLAPNA kao zasebni (obojeni) pojasevi na PRVOJ ravnoj traci, uz desnu ivicu.
+    if ((falta > 0 || klapna > 0) && colW > 8) {
+        let zx = X0 + colW;                         // desna ivica prve trake
+        if (klapna > 0) {
+            const kw = klapna * sx;
+            s += `<rect x="${zx - kw}" y="${topY}" width="${kw}" height="${colsH}" fill="#f59e0b" fill-opacity=".40" stroke="#b45309" stroke-width="1"/>`;
+            if (kw > 11) s += `<text x="${zx - kw / 2}" y="${topY + colsH / 2}" text-anchor="middle" font-size="9" font-weight="800" fill="#b45309" transform="rotate(-90 ${zx - kw / 2} ${topY + colsH / 2})">KLAPNA ${klapna}</text>`;
+            zx -= kw;
+        }
+        if (falta > 0) {
+            const fw = falta * sx;
+            s += `<rect x="${zx - fw}" y="${topY}" width="${fw}" height="${colsH}" fill="#10b981" fill-opacity=".34" stroke="#047857" stroke-width="1"/>`;
+            if (fw > 11) s += `<text x="${zx - fw / 2}" y="${topY + colsH / 2}" text-anchor="middle" font-size="9" font-weight="800" fill="#047857" transform="rotate(-90 ${zx - fw / 2} ${topY + colsH / 2})">FALTA ${falta}</text>`;
+        }
     }
     s += dimH(X0, X1, topY - 16, WM + " mm (matična)", "#2446b8");
     if (colW > 26) s += dimH(X0, X0 + colW, topY - 34, flat + " mm (ravna traka)", "#0891b2");

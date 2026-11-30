@@ -98,6 +98,7 @@ export default function MaterijalZaNaloge({ operater, onBack, msg }) {
     const [saving, setSaving] = useState(false);
     const [alocMap, setAlocMap] = useState({});   // rollId -> alocirano_m (iz ledgera)
     const [stavkaMap, setStavkaMap] = useState({}); // rollId -> stavka (ledger red)
+    const [kritMap, setKritMap] = useState({ byId: {}, bySloj: {} }); // TEMPLATE kriterijum (iz izabrane_rolne) po rolni/sloju
     const [izdato, setIzdato] = useState({});     // rollId -> izdato_m (uneto)
     const [mode, setMode] = useState("spremi");   // "spremi" | "izdaj"
     const [lokacija, setLokacija] = useState("");          // lokacija spremanja rolni
@@ -109,7 +110,7 @@ export default function MaterijalZaNaloge({ operater, onBack, msg }) {
     const [zamR, setZamR] = useState(null);        // rolna koja se menja (r)
     const [zamStara, setZamStara] = useState(null); // izgrađena "staraStavka"
     const [zamKand, setZamKand] = useState([]);     // kandidati (zamenske rolne)
-    const [zamSel, setZamSel] = useState(null);     // izabrana zamenska rolna (id)
+    const [zamSelIds, setZamSelIds] = useState([]); // VIŠE izabranih zamenskih rolni (redosled = prioritet)
     const [zamBusy, setZamBusy] = useState(false);
     const [zamLoad, setZamLoad] = useState(false);
     const [zamBlokiraj, setZamBlokiraj] = useState(true);   // stara rolna: true → blokirana (oštećena); false → vrati na stanje
@@ -452,6 +453,24 @@ export default function MaterijalZaNaloge({ operater, onBack, msg }) {
                     }
                 });
             }
+            // TEMPLATE kriterijum (materijal/pod_vrsta/oznaka/proizvodjac/debljina) iz izbor-stavki —
+            // da zamena rolne radi „po materijalu iz templejta, ne po izabranoj rolni (snapshot)".
+            const kById = {}, kBySloj = {};
+            (Array.isArray(izabraneArr) ? izabraneArr : []).forEach((x) => {
+                if (!x) return;
+                const krit = {
+                    materijal: x.materijal || x.vrsta || "",
+                    pod_vrsta: x.pod_vrsta || "",
+                    oznaka: x.oznaka || "",
+                    proizvodjac: x.proizvodjac || "",
+                    debljina: x.debljina || "",
+                    format_ciljna: Number(x.format_ciljna) || null,
+                };
+                if (x.rolna_id != null) kById[String(x.rolna_id)] = krit;
+                const sl = Number(x.sloj) || 1;
+                if (!kBySloj[sl]) kBySloj[sl] = krit;
+            });
+            setKritMap({ byId: kById, bySloj: kBySloj });
             // Primeni mape i kad nalog ima SAMO ručne rolne (ids prazno) — da se vidi „planirano".
             setAlocMap(aMap); setStavkaMap(sMap);
             if (merge) {
@@ -474,41 +493,60 @@ export default function MaterijalZaNaloge({ operater, onBack, msg }) {
     }
 
     // ── ZAMENA OŠTEĆENE ROLNE ─────────────────────────────────────────────
+    const _zslob = (r) => Math.max(0, num(r.metraza_ost ?? r.metraza) - num(r.rezervisano));
+    function zamRaspodela(ids) {
+        const potrebno = Math.round(num(zamStara && zamStara.alocirano_m));
+        let preostalo = potrebno; const allocById = {};
+        (ids || []).forEach((id) => {
+            const r = zamKand.find((x) => String(x.id) === String(id)); if (!r) return;
+            const a = Math.min(Math.max(0, Math.round(_zslob(r))), Math.max(0, preostalo));
+            allocById[id] = a; preostalo -= a;
+        });
+        return { potrebno, pokriveno: potrebno - Math.max(0, preostalo), manjak: Math.max(0, preostalo), allocById };
+    }
+    function zamToggle(id) {
+        setZamSelIds((prev) => prev.some((x) => String(x) === String(id))
+            ? prev.filter((x) => String(x) !== String(id))
+            : [...prev, id]);
+    }
     async function otvoriZamenu(r) {
         const st = stavkaMap[r.id] || {};
+        const sloj = Number(st.sloj) || Number(r.sloj) || 1;
+        // KRITERIJUM ISKLJUČIVO IZ TEMPLEJTA (izbor-stavka), ne iz snapshot-a izabrane rolne.
+        const krit = (kritMap.byId && kritMap.byId[String(r.id)]) || (kritMap.bySloj && kritMap.bySloj[sloj]) || {};
         const staraStavka = {
             rolna_id: r.id,
             br_rolne: r.br_rolne || r.qr_code || null,
-            sloj: Number(st.sloj) || Number(r.sloj) || 1,
+            sloj,
             alocirano_m: num(st.alocirano_m) || alocRolne(r),
-            materijal: st.vrsta || r.vrsta || "",
-            snap_vrsta: st.vrsta || r.vrsta || "",
-            snap_pod_vrsta: st.pod_vrsta || r.pod_vrsta || "",
-            snap_oznaka: st.oznaka || r.oznaka_materijala || "",
-            debljina: st.debljina || r.deb || "",
-            snap_debljina: num(st.debljina || r.deb) || null,
-            proizvodjac: st.proizvodjac || "",
-            snap_dobavljac: st.dobavljac || r.dobavljac || r.proizvodjac || "",
-            format_ciljna: num(st.idealna_sirina) || null,
+            materijal: krit.materijal || "",
+            pod_vrsta: krit.pod_vrsta || "",
+            oznaka: krit.oznaka || "",
+            proizvodjac: krit.proizvodjac || "",
+            debljina: krit.debljina || "",
+            format_ciljna: Number(krit.format_ciljna) || num(st.idealna_sirina) || null,
             sirina: num(r.sirina) || null,
             redni_rolne: 1,
             materijali_nalog_id: st.materijali_nalog_id || null,
         };
-        setZamR(r); setZamStara(staraStavka); setZamSel(null); setZamKand([]); setZamLoad(true); setZamBlokiraj(true); setZamDijag("");
+        setZamR(r); setZamStara(staraStavka); setZamSelIds([]); setZamKand([]); setZamLoad(true); setZamBlokiraj(true); setZamDijag("");
         try {
             const { data } = await supabase.from("magacin")
                 .select("*").limit(3000);
             const kand = nadjiZamenske(data || [], staraStavka, { ideal: num(staraStavka.format_ciljna) || 0, trebaM: staraStavka.alocirano_m });
             setZamKand(kand);
-            setZamSel(kand.length ? kand[0].id : null);
+            // Predlog: automatski izaberi rolne redom dok se metraža ne pokrije.
+            let pre = Math.round(num(staraStavka.alocirano_m)); const pred = [];
+            for (const rr of kand) { if (pre <= 0) break; const a = Math.min(Math.max(0, Math.round(_zslob(rr))), pre); if (a <= 0) continue; pred.push(rr.id); pre -= a; }
+            setZamSelIds(pred);
             setZamDijag(kand.length ? "" : (zamenaDijag(data || [], staraStavka, { ideal: num(staraStavka.format_ciljna) || 0 }).tekst));
         } catch (e) { msg && msg("Ne mogu da učitam zamenske rolne: " + (e?.message || e), "err"); }
         setZamLoad(false);
     }
     async function potvrdiZamenu() {
-        if (!zamStara || !zamSel || !open) return;
-        const nova = zamKand.find((x) => String(x.id) === String(zamSel));
-        if (!nova) { msg && msg("Izaberi zamensku rolnu.", "err"); return; }
+        if (!zamStara || !zamSelIds.length || !open) return;
+        const nove = zamSelIds.map((id) => zamKand.find((x) => String(x.id) === String(id))).filter(Boolean);
+        if (!nove.length) { msg && msg("Izaberi zamensku rolnu.", "err"); return; }
         const nalogRef = String((open.master && open.master.broj_naloga) || (open.op && open.op.broj_naloga) || "").replace(/-(MATERIJAL|MAT)$/i, "").trim();
         setZamBusy(true);
         try {
@@ -519,11 +557,11 @@ export default function MaterijalZaNaloge({ operater, onBack, msg }) {
                 proizvodNaziv: (open.master && (open.master.proizvod || open.master.naziv)) || "",
                 ideal: zamStara.format_ciljna || zamStara.sirina || 0,
                 staraStavka: zamStara,
-                nova,
+                nove,
                 blokiraj: zamBlokiraj,
             });
-            msg && msg("✓ Rolna zamenjena: " + (zamStara.br_rolne || "") + " → " + (nova.br_rolne || ""), "ok");
-            setZamR(null); setZamStara(null); setZamKand([]); setZamSel(null);
+            msg && msg("✓ Rolna zamenjena: " + (zamStara.br_rolne || "") + " → " + nove.map((x) => x.br_rolne || x.id).join(", "), "ok");
+            setZamR(null); setZamStara(null); setZamKand([]); setZamSelIds([]);
             await ucitajDetalje(open, false);
         } catch (e) { msg && msg("Greška pri zameni: " + (e?.message || e), "err"); }
         setZamBusy(false);
@@ -700,6 +738,7 @@ export default function MaterijalZaNaloge({ operater, onBack, msg }) {
                                     {r.rucni
                                         ? <div style={{ fontSize: 11, color: "#b45309", marginTop: 2, fontWeight: 700 }}>✍ Ručni unos — pronađi rolnu po broju (nije rezervisana iz magacina) · š {r.sirina || "—"} mm · <b style={{ color: "#0f766e" }}>planirano {fmt(aloc)} m</b></div>
                                         : <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 1 }}>📍 {r.lokacija || "—"} · š {r.sirina || "—"} mm · na rolni {fmt(ostatak)} m · <b style={{ color: "#0f766e" }}>planirano {fmt(aloc)} m</b></div>}
+                                    {r.napomena ? <div style={{ fontSize: 11.5, color: "#b45309", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 7, padding: "4px 7px", marginTop: 4, fontWeight: 700, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>📝 {r.napomena}</div> : null}
                                 </div>
                                 <span style={pill(on ? "#dcfce7" : "#fef3c7", on ? "#15803d" : "#a16207")}>{vecIzdato[r.id] ? "✓ izdato ranije" : (on ? "✓ skenirano" : "⏳ skeniraj")}</span>
                             </div>
@@ -754,8 +793,8 @@ export default function MaterijalZaNaloge({ operater, onBack, msg }) {
                         <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: "18px 18px 0 0", width: "100%", maxWidth: 560, maxHeight: "88vh", overflowY: "auto", padding: 16 }}>
                             <div style={{ fontWeight: 950, fontSize: 17, color: "#b91c1c" }}>🔁 Zameni oštećenu rolnu</div>
                             <div style={{ fontSize: 13, color: "#475569", marginTop: 4, marginBottom: 10 }}>
-                                Stara: <b>{(zamStara && zamStara.br_rolne) || "—"}</b> · {(zamStara && zamStara.snap_vrsta) || ""}{zamStara && zamStara.snap_debljina ? " · " + zamStara.snap_debljina + "µ" : ""} · š {(zamStara && zamStara.sirina) || "—"} mm · planirano <b style={{ color: "#0f766e" }}>{fmt((zamStara && zamStara.alocirano_m) || 0)} m</b>
-                                <div style={{ color: "#94a3b8", marginTop: 2 }}>Nova rolna preuzima iste metre. Za staru rolnu izaberi gde ide:</div>
+                                Stara: <b>{(zamStara && zamStara.br_rolne) || "—"}</b> · {(zamStara && zamStara.materijal) || ""}{zamStara && zamStara.pod_vrsta ? " " + zamStara.pod_vrsta : ""}{zamStara && zamStara.debljina ? " · " + zamStara.debljina + "µ" : ""} · š {(zamStara && zamStara.sirina) || "—"} mm · planirano <b style={{ color: "#0f766e" }}>{fmt((zamStara && zamStara.alocirano_m) || 0)} m</b>
+                                <div style={{ color: "#94a3b8", marginTop: 2 }}>Kriterijum je iz templejta materijala. Nove rolne pokrivaju planiranu metražu (svaka cela, poslednja koliko nedostaje). Za staru rolnu izaberi gde ide:</div>
                             </div>
                             {/* IZBOR: gde ide STARA rolna (blokirana vs nazad na stanje) */}
                             <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
@@ -770,32 +809,46 @@ export default function MaterijalZaNaloge({ operater, onBack, msg }) {
                                     Nema odgovarajuće zamenske rolne na stanju. Ništa nije promenjeno.
                                     {zamDijag ? <div style={{ fontWeight: 700, fontSize: 11.5, color: "#7f1d1d", marginTop: 6 }}>{zamDijag}</div> : null}
                                 </div>
-                            ) : (
+                            ) : (() => {
+                                const rasp = zamRaspodela(zamSelIds);
+                                const pokrio = rasp.pokriveno >= rasp.potrebno - 1;
+                                return (
                                 <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-                                    <div style={{ fontSize: 11, fontWeight: 900, color: "#64748b", textTransform: "uppercase", letterSpacing: .5 }}>Predlog (prva je najbolja) — izaberi</div>
-                                    {zamKand.slice(0, 20).map((r, i) => {
-                                        const sel = String(zamSel) === String(r.id);
+                                    <div style={{ fontSize: 11, fontWeight: 900, color: "#64748b", textTransform: "uppercase", letterSpacing: .5 }}>Izaberi jednu ili više rolni (pune se redom dok se metraža ne pokrije)</div>
+                                    <div style={{ borderRadius: 10, padding: "9px 12px", background: pokrio ? "#f0fdf4" : "#fff7ed", border: "1px solid " + (pokrio ? "#86efac" : "#fed7aa"), fontSize: 12.5, fontWeight: 900, color: pokrio ? "#15803d" : "#b45309" }}>
+                                        {pokrio ? "✓ " : "⚠ "}Pokriveno <b>{fmt(rasp.pokriveno)} m</b> / potrebno <b>{fmt(rasp.potrebno)} m</b>{rasp.manjak > 0 ? <span> · nedostaje {fmt(rasp.manjak)} m — izaberi još rolni</span> : null}
+                                    </div>
+                                    {zamKand.slice(0, 30).map((r, i) => {
+                                        const sel = zamSelIds.some((x) => String(x) === String(r.id));
                                         const slob = Math.max(0, num(r.metraza_ost ?? r.metraza) - num(r.rezervisano));
+                                        const alloc = rasp.allocById[r.id] || 0;
                                         return (
-                                            <div key={r.id} onClick={() => setZamSel(r.id)}
+                                            <div key={r.id} onClick={() => zamToggle(r.id)}
                                                 style={{ border: "2px solid " + (sel ? "#16a34a" : "#e2e8f0"), background: sel ? "#f0fdf4" : "#fff", borderRadius: 11, padding: "10px 12px", cursor: "pointer" }}>
                                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                                                    <div style={{ fontWeight: 900, fontSize: 13.5 }}>{sel ? "✓ " : ""}{r.br_rolne || r.qr_code || "—"}{i === 0 && <span style={{ ...pill("#dcfce7", "#15803d"), marginLeft: 7 }}>predlog</span>}</div>
-                                                    <div style={{ fontSize: 12, fontWeight: 900, color: "#0f766e" }}>{fmt(slob)} m</div>
+                                                    <div style={{ fontWeight: 900, fontSize: 13.5 }}>{sel ? "☑ " : "☐ "}{r.br_rolne || r.qr_code || "—"}{sel && alloc > 0 ? <span style={{ ...pill("#ccfbf1", "#0f766e"), marginLeft: 7 }}>uzima {fmt(alloc)} m</span> : null}{i === 0 && !sel ? <span style={{ ...pill("#dcfce7", "#15803d"), marginLeft: 7 }}>predlog</span> : null}</div>
+                                                    <div style={{ fontSize: 12, fontWeight: 900, color: "#0f766e" }}>slobodno {fmt(slob)} m</div>
                                                 </div>
                                                 <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 2 }}>{(r.vrsta || "")}{r.oznaka_materijala ? " · " + r.oznaka_materijala : ""}{r.deb ? " · " + r.deb + "µ" : ""} · š {r.sirina || "—"} mm · 📍 {r.lokacija || r.palet || "—"}{r.lot ? " · LOT " + r.lot : ""}</div>
+                                                {r.napomena ? <div style={{ fontSize: 11.5, color: "#b45309", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 7, padding: "4px 7px", marginTop: 4, fontWeight: 700, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>📝 {r.napomena}</div> : null}
                                             </div>
                                         );
                                     })}
+                                    <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+                                        <button disabled={zamBusy} onClick={() => { setZamR(null); setZamStara(null); setZamKand([]); setZamSelIds([]); }}
+                                            style={{ ...btn, background: "#fff", color: "#475569", border: "1.5px solid #cbd5e1" }}>Otkaži</button>
+                                        <button disabled={zamBusy || !zamSelIds.length || !pokrio} onClick={potvrdiZamenu}
+                                            style={{ ...btn, background: (zamBusy || !zamSelIds.length || !pokrio) ? "#cbd5e1" : "#16a34a", color: "#fff" }}>{zamBusy ? "Menjam…" : (zamSelIds.length > 1 ? "✓ Zameni (" + zamSelIds.length + " rolne)" : "✓ Zameni rolnu")}</button>
+                                    </div>
+                                </div>
+                                );
+                            })()}
+                            {(zamLoad || zamKand.length === 0) && (
+                                <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+                                    <button disabled={zamBusy} onClick={() => { setZamR(null); setZamStara(null); setZamKand([]); setZamSelIds([]); }}
+                                        style={{ ...btn, background: "#fff", color: "#475569", border: "1.5px solid #cbd5e1" }}>Zatvori</button>
                                 </div>
                             )}
-
-                            <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
-                                <button disabled={zamBusy} onClick={() => { setZamR(null); setZamStara(null); setZamKand([]); setZamSel(null); }}
-                                    style={{ ...btn, background: "#fff", color: "#475569", border: "1.5px solid #cbd5e1" }}>Otkaži</button>
-                                <button disabled={zamBusy || !zamSel || zamKand.length === 0} onClick={potvrdiZamenu}
-                                    style={{ ...btn, background: (zamBusy || !zamSel || zamKand.length === 0) ? "#cbd5e1" : "#16a34a", color: "#fff" }}>{zamBusy ? "Menjam…" : "✓ Zameni rolnu"}</button>
-                            </div>
                         </div>
                     </div>
                 )}

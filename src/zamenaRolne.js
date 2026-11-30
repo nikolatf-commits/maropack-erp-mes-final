@@ -41,18 +41,20 @@ const rolnaOznaka = (r) => prvi(r.oznaka_materijala, r.oznaka, r.grade, r.snap_o
 //   • POD-VRSTA— rolna mora imati TAČNO tu pod-vrstu.
 //   • OZNAKA   — rolna mora imati TAČNO tu oznaku.
 //   • PROIZVOĐAČ — rolna mora imati TAČNO tog proizvođača.
-// Prednost imaju SLOJ-vrednosti (materijal/oznaka/debljina/proizvodjac/pod_vrsta); snapshot
-// oštećene rolne služi samo kao rezerva kad stavka nema sloj-vrednost.
+// Kriterijum se uzima ISKLJUČIVO iz templejt-sloja (materijal/pod_vrsta/oznaka/proizvodjac/
+// debljina — kako je uneto pri kreiranju naloga). Snapshot KONKRETNE izabrane rolne (npr. FXCB)
+// se NIKAD ne koristi kao kriterijum — zamena radi „po materijalu iz templejta, ne po rolni".
+// Polje koje u templejtu NIJE uneto (prazno) se ne filtrira.
 function istiMaterijal(r, stara) {
-    const base = String(stara.materijal || stara.snap_vrsta || stara.vrsta || "").trim().split(" ")[0].toUpperCase();
-    if (base && !String(r.vrsta || r.tip || "").toUpperCase().startsWith(base)) return false;                 // VRSTA
-    const deb = num(stara.debljina || stara.snap_debljina);
+    const base = String(stara.materijal || "").trim().split(" ")[0].toUpperCase();
+    if (base && !String(r.vrsta || r.tip || "").toUpperCase().startsWith(base)) return false;                 // VRSTA (iz templejta)
+    const deb = num(stara.debljina);
     if (deb) { const rd = num(r.deb || r.debljina); if (!(rd > 0 && Math.abs(rd - deb) <= 3)) return false; } // DEBLJINA ±3µ
-    const ozn = String(stara.oznaka || stara.snap_oznaka || "").trim();
+    const ozn = String(stara.oznaka || "").trim();
     if (ozn) { const ro = String(rolnaOznaka(r)).trim(); if (!(ro && txtEq(ro, ozn))) return false; }         // OZNAKA
-    const podv = String(stara.pod_vrsta || stara.snap_pod_vrsta || "").trim();
+    const podv = String(stara.pod_vrsta || "").trim();
     if (podv) { const rp = String(rolnaPodVrsta(r)).trim(); if (!(rp && txtEq(rp, podv))) return false; }     // POD-VRSTA
-    const proiz = String(stara.proizvodjac || stara.snap_dobavljac || "").trim();
+    const proiz = String(stara.proizvodjac || "").trim();
     if (proiz) { const rpr = String(r.dobavljac || r.proizvodjac || r.snap_dobavljac || "").trim(); if (!(rpr && txtEq(rpr, proiz))) return false; } // PROIZVOĐAČ
     return true;
 }
@@ -99,11 +101,11 @@ export function zamenaDijag(sveRolne, stara, opts = {}) {
     const ideal = num(opts.ideal) || num(stara.format_ciljna) || 0;
     const ZAUZETO = /utros|utroš|iskoris|iskorišć|prodat|isporu|otpis|storn|obrisan|arhiv|zavrsen|završen|proizvodnj|u proizv|blokir|oštećen|ostecen|u štampar|u stampar|zamenjen/i;
     // Kumulativni lijevak po kriterijumu — da se vidi tačno gde lista „otpada".
-    const base = String(stara.materijal || stara.snap_vrsta || stara.vrsta || "").trim().split(" ")[0].toUpperCase();
-    const deb = num(stara.debljina || stara.snap_debljina);
-    const ozn = String(stara.oznaka || stara.snap_oznaka || "").trim();
-    const podv = String(stara.pod_vrsta || stara.snap_pod_vrsta || "").trim();
-    const proiz = String(stara.proizvodjac || stara.snap_dobavljac || "").trim();
+    const base = String(stara.materijal || "").trim().split(" ")[0].toUpperCase();
+    const deb = num(stara.debljina);
+    const ozn = String(stara.oznaka || "").trim();
+    const podv = String(stara.pod_vrsta || "").trim();
+    const proiz = String(stara.proizvodjac || "").trim();
     let ukupno = 0, slobodne = 0, okVrsta = 0, okDeb = 0, okOzn = 0, okPodv = 0, okProiz = 0, dovoljnoSir = 0;
     (sveRolne || []).forEach((r) => {
         if (!r || r.id == null || String(r.id) === String(stara.rolna_id)) return;
@@ -114,7 +116,7 @@ export function zamenaDijag(sveRolne, stara, opts = {}) {
         const rd = num(r.deb || r.debljina); if (deb && !(rd > 0 && Math.abs(rd - deb) <= 3)) return; okDeb++;   // + debljina (strogo)
         const ro = String(rolnaOznaka(r)).trim(); if (ozn && !(ro && txtEq(ro, ozn))) return; okOzn++;   // + oznaka (strogo)
         const rp = String(rolnaPodVrsta(r)).trim(); if (podv && !(rp && txtEq(rp, podv))) return; okPodv++; // + pod-vrsta (strogo)
-        const rpr = String(r.dobavljac || r.proizvodjac || "").trim(); if (proiz && !(rpr && txtEq(rpr, proiz))) return; okProiz++; // + proizvođač (strogo)
+        const rpr = String(r.dobavljac || r.proizvodjac || r.snap_dobavljac || "").trim(); if (proiz && !(rpr && txtEq(rpr, proiz))) return; okProiz++; // + proizvođač (strogo) — ista polja kao istiMaterijal
         if (ideal && sirRolne(r) + 1 < ideal) return; dovoljnoSir++;  // + širina
     });
     const kriterijum = [base, podv, ozn, (deb ? deb + 'µ' : ''), proiz].filter(Boolean).join(' · ');
@@ -148,6 +150,16 @@ function zameniUIzboru(arr, stara, nova) {
     return out;
 }
 
+// Zameni staru stavku (po rolna_id + sloj) sa VIŠE novih stavki (pokrivanje metraže).
+// Ukloni staru i dodaj sve nove na kraj; ostale stavke (drugih rolni/slojeva) ostaju netaknute.
+function zameniUIzboruMulti(arr, stara, noveStavke) {
+    const sloj = num(stara.sloj);
+    const out = (Array.isArray(arr) ? arr : []).filter(
+        (x) => !(String(x.rolna_id) === String(stara.rolna_id) && num(x.sloj) === sloj)
+    );
+    return out.concat(noveStavke);
+}
+
 // ── GLAVNA FUNKCIJA ────────────────────────────────────────────────────
 // cfg = {
 //   nalogRef,            // broj naloga, npr. "MP-2026-0008" (= materijal_stavke.nalog_ref)
@@ -162,10 +174,13 @@ function zameniUIzboru(arr, stara, nova) {
 export async function zameniRolnu(cfg) {
     const {
         nalogRef, opId = null, materijaliNalogId = null, proizvodNaziv = "",
-        staraStavka, nova, blokiraj = true,
+        staraStavka, blokiraj = true,
     } = cfg || {};
+    // VIŠE zamenskih rolni (pokrivanje metraže): cfg.nove = [rolna,…] (redosled = prioritet punjenja).
+    // Kompatibilnost: cfg.nova (jedna rolna) i dalje radi kao pre.
+    const noveRolne = (Array.isArray(cfg && cfg.nove) && cfg.nove.length) ? cfg.nove : ((cfg && cfg.nova) ? [cfg.nova] : []);
     if (!staraStavka || staraStavka.rolna_id == null) throw new Error("Nedostaje stara rolna (rolna_id).");
-    if (!nova || nova.id == null) throw new Error("Nedostaje zamenska rolna.");
+    if (!noveRolne.length || noveRolne.some((x) => !x || x.id == null)) throw new Error("Nedostaje zamenska rolna.");
     if (!nalogRef) throw new Error("Nedostaje broj naloga (nalogRef).");
 
     const alocM = Math.round(num(staraStavka.alocirano_m));
@@ -173,40 +188,62 @@ export async function zameniRolnu(cfg) {
     const idealW = num(cfg.ideal) || num(staraStavka.format_ciljna) || num(staraStavka.sirina);
     const oznaka = nalogRef + (proizvodNaziv ? " · " + proizvodNaziv : "");
 
-    // 1) Nova izbor-stavka — ista struktura kao izborData (rezervacija)
-    const ukupnoNova = rolnaMetraza(nova);
-    const kgPoM = ukupnoNova > 0 ? (num(nova.kg_neto || nova.kg)) / ukupnoNova : 0;
-    const novaStavka = {
-        sloj,
-        materijal: staraStavka.materijal || "",
-        oznaka: staraStavka.oznaka || "",
-        proizvodjac: staraStavka.proizvodjac || "",
-        debljina: staraStavka.debljina || "",
-        rucni: false,
-        redni_rolne: staraStavka.redni_rolne || 1,
-        br_rolne: nova.br_rolne || null,
-        rolna_id: nova.id || null,
-        sirina: num(nova.sirina) || null,
-        snap_sirina: num(nova.sirina) || null,
-        metraza: ukupnoNova,
-        slobodno_m: slobodnoM(nova),
-        rez_pre: num(nova.rezervisano),
-        alocirano_m: alocM,
-        format_trake: formatTrake(nova.sirina, idealW),
-        format_ciljna: idealW || null,
-        lokacija: nova.lokacija || nova.palet || null,
-        palet: nova.palet || null,
-        lot: nova.lot || null,
-        snap_vrsta: nova.vrsta || nova.tip || staraStavka.snap_vrsta || "",
-        snap_pod_vrsta: nova.pod_vrsta || staraStavka.snap_pod_vrsta || "",
-        snap_oznaka: nova.oznaka_materijala || nova.oznaka || staraStavka.snap_oznaka || "",
-        snap_debljina: num(nova.deb || nova.debljina) || staraStavka.snap_debljina || null,
-        snap_dobavljac: nova.dobavljac || "",
-        kg_po_m: kgPoM,
-        zamenjena_rolna: staraStavka.br_rolne || staraStavka.rolna_id || null, // trag
-    };
+    // 1) RASPODELA METARA: svaka rolna uzima CELU svoju slobodnu metražu dok se potreba ne
+    //    pokrije; POSLEDNJA rolna samo koliko nedostaje → min(slobodno, preostalo) daje tačno to.
+    //    Ako jedna rolna sama pokriva potrebu, uzme se samo koliko treba (kao i pre).
+    let preostalo = alocM;
+    const plan = [];
+    for (const r of noveRolne) {
+        if (preostalo <= 0) break;
+        const slob = Math.max(0, Math.round(slobodnoM(r)));
+        const alloc = Math.min(slob, preostalo);
+        if (alloc <= 0) continue;
+        plan.push({ rolna: r, alloc });
+        preostalo -= alloc;
+    }
+    if (!plan.length) throw new Error("Zamenske rolne nemaju slobodnih metara.");
+    const manjak = Math.max(0, preostalo); // > 0 ako ni sve izabrane rolne ne pokrivaju potrebu
 
-    // 2) MAGACIN — stara (oštećena)
+    // 2) Nove izbor-stavke — jedna po rolni (ista struktura kao izborData pri rezervaciji).
+    //    Kriterijum-polja (materijal/oznaka/pod_vrsta/proizvodjac/debljina) nose se iz TEMPLEJTA
+    //    (staraStavka), a snap_* iz konkretne nove rolne.
+    const noveStavke = plan.map((p, k) => {
+        const nova = p.rolna;
+        const ukupnoNova = rolnaMetraza(nova);
+        const kgPoM = ukupnoNova > 0 ? (num(nova.kg_neto || nova.kg)) / ukupnoNova : 0;
+        return {
+            sloj,
+            materijal: staraStavka.materijal || "",
+            oznaka: staraStavka.oznaka || "",
+            proizvodjac: staraStavka.proizvodjac || "",
+            debljina: staraStavka.debljina || "",
+            pod_vrsta: staraStavka.pod_vrsta || "",
+            rucni: false,
+            redni_rolne: k + 1,
+            br_rolne: nova.br_rolne || null,
+            rolna_id: nova.id || null,
+            sirina: num(nova.sirina) || null,
+            snap_sirina: num(nova.sirina) || null,
+            metraza: ukupnoNova,
+            slobodno_m: slobodnoM(nova),
+            rez_pre: num(nova.rezervisano),
+            alocirano_m: p.alloc,
+            format_trake: formatTrake(nova.sirina, idealW),
+            format_ciljna: idealW || null,
+            lokacija: nova.lokacija || nova.palet || null,
+            palet: nova.palet || null,
+            lot: nova.lot || null,
+            snap_vrsta: nova.vrsta || nova.tip || staraStavka.materijal || "",
+            snap_pod_vrsta: nova.pod_vrsta || staraStavka.pod_vrsta || "",
+            snap_oznaka: nova.oznaka_materijala || nova.oznaka || staraStavka.oznaka || "",
+            snap_debljina: num(nova.deb || nova.debljina) || num(staraStavka.debljina) || null,
+            snap_dobavljac: nova.dobavljac || "",
+            kg_po_m: kgPoM,
+            zamenjena_rolna: staraStavka.br_rolne || staraStavka.rolna_id || null, // trag
+        };
+    });
+
+    // 3) MAGACIN — stara (oštećena): oslobodi SVU svoju alokaciju za ovaj nalog
     {
         const { data: oldRow } = await supabase.from("magacin")
             .select("rezervisano, dodeljeno_nalogu, napomena").eq("id", staraStavka.rolna_id).single();
@@ -221,66 +258,71 @@ export async function zameniRolnu(cfg) {
         if (error) throw new Error("magacin (stara): " + error.message);
     }
 
-    // 3) MAGACIN — nova (zamenska), isti metri
-    {
+    // 4) MAGACIN — svaka nova (zamenska): rezerviši SVOJ deo metara
+    for (const p of plan) {
+        const nova = p.rolna;
         const { data: newRow } = await supabase.from("magacin")
             .select("metraza, metraza_ost, rezervisano, dodeljeno_nalogu").eq("id", nova.id).single();
-        const ukupnoN = num(newRow && (newRow.metraza_ost ?? newRow.metraza)) || ukupnoNova;
-        const newRez = Math.min(ukupnoN || Infinity, Math.round(num(newRow && newRow.rezervisano) + alocM));
+        const ukupnoN = num(newRow && (newRow.metraza_ost ?? newRow.metraza)) || rolnaMetraza(nova);
+        const newRez = Math.min(ukupnoN || Infinity, Math.round(num(newRow && newRow.rezervisano) + p.alloc));
         const punoRez = ukupnoN > 0 && newRez >= ukupnoN - 1;
         const newDod = dodajNalog(newRow && newRow.dodeljeno_nalogu, nalogRef, oznaka);
         const { error } = await supabase.from("magacin")
             .update({ status: punoRez ? "Rezervisano" : "Na stanju", rezervisano: newRez || null, dodeljeno_nalogu: newDod })
             .eq("id", nova.id);
-        if (error) throw new Error("magacin (nova): " + error.message);
+        if (error) throw new Error("magacin (nova " + (nova.br_rolne || nova.id) + "): " + error.message);
     }
 
-    // 4) OPERATIVNI_NALOZI — izabrane_rolne (GLAVNI izvor za magacionera)
+    // 5) OPERATIVNI_NALOZI — izabrane_rolne (GLAVNI izvor za magacionera)
     if (opId) {
         const { data: opRow } = await supabase.from("operativni_nalozi")
             .select("parametri_operacije").eq("id", opId).single();
         const po = pj(opRow && opRow.parametri_operacije) || {};
         const arr = po.izabrane_rolne || po.rezervisane_rolne || [];
-        const novi = zameniUIzboru(arr, staraStavka, novaStavka);
+        const novi = zameniUIzboruMulti(arr, staraStavka, noveStavke);
         const { error } = await supabase.from("operativni_nalozi")
             .update({ parametri_operacije: { ...po, izabrane_rolne: novi } }).eq("id", opId);
         if (error) throw new Error("operativni_nalozi: " + error.message);
     }
 
-    // 5) MATERIJALI_NALOZI — izabrane_rolne (+ rezervisane_rolne)
+    // 6) MATERIJALI_NALOZI — izabrane_rolne (+ rezervisane_rolne)
     if (materijaliNalogId) {
         const { data: mn } = await supabase.from("materijali_nalozi")
             .select("parametri").eq("id", materijaliNalogId).single();
         const mp = pj(mn && mn.parametri) || {};
         const arr = mp.izabrane_rolne || mp.rezervisane_rolne || [];
-        const novi = zameniUIzboru(arr, staraStavka, novaStavka);
+        const novi = zameniUIzboruMulti(arr, staraStavka, noveStavke);
         const { error } = await supabase.from("materijali_nalozi")
             .update({ parametri: { ...mp, izabrane_rolne: novi, rezervisane_rolne: novi } }).eq("id", materijaliNalogId);
         if (error) throw new Error("materijali_nalozi: " + error.message);
     }
 
-    // 6) MATERIJAL_STAVKE — stara „zamenjeno", nova nov red „rezervisano"
+    // 7) MATERIJAL_STAVKE — stara „zamenjeno", + nov red „rezervisano" po svakoj novoj rolni
     try {
         await supabase.from("materijal_stavke").update({ status: "zamenjeno" })
             .eq("nalog_ref", nalogRef).eq("rolna_id", staraStavka.rolna_id).eq("sloj", sloj);
-        await supabase.from("materijal_stavke").insert([{
-            nalog_ref: nalogRef,
-            materijali_nalog_id: materijaliNalogId || null,
-            rolna_id: nova.id || null,
-            br_rolne: nova.br_rolne || null,
-            sloj,
-            vrsta: novaStavka.snap_vrsta || null,
-            pod_vrsta: novaStavka.snap_pod_vrsta || null,
-            oznaka: novaStavka.snap_oznaka || null,
-            debljina: novaStavka.snap_debljina,
-            dobavljac: novaStavka.snap_dobavljac || null,
-            sirina: num(nova.sirina) || null,
-            idealna_sirina: idealW || null,
-            alocirano_m: alocM,
-            kg_po_m: novaStavka.kg_po_m || 0,
-            kg_alocirano: Math.round((novaStavka.kg_po_m || 0) * alocM * 100) / 100,
-            status: "rezervisano",
-        }]);
+        const redovi = plan.map((p, k) => {
+            const nova = p.rolna, st = noveStavke[k];
+            return {
+                nalog_ref: nalogRef,
+                materijali_nalog_id: materijaliNalogId || null,
+                rolna_id: nova.id || null,
+                br_rolne: nova.br_rolne || null,
+                sloj,
+                vrsta: st.snap_vrsta || null,
+                pod_vrsta: st.snap_pod_vrsta || null,
+                oznaka: st.snap_oznaka || null,
+                debljina: st.snap_debljina,
+                dobavljac: st.snap_dobavljac || null,
+                sirina: num(nova.sirina) || null,
+                idealna_sirina: idealW || null,
+                alocirano_m: p.alloc,
+                kg_po_m: st.kg_po_m || 0,
+                kg_alocirano: Math.round((st.kg_po_m || 0) * p.alloc * 100) / 100,
+                status: "rezervisano",
+            };
+        });
+        await supabase.from("materijal_stavke").insert(redovi);
     } catch (e) {
         // Knjiga je za analize — ako padne, zamena je već upisana na glavnim mestima.
         if (typeof console !== "undefined") console.warn("materijal_stavke (zamena):", e && e.message);
@@ -290,5 +332,5 @@ export async function zameniRolnu(cfg) {
     if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("maropack:nalozi-changed", { detail: { nalogRef } }));
     }
-    return { ok: true, novaStavka };
+    return { ok: true, noveStavke, manjak };
 }

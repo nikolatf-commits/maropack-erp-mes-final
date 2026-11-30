@@ -454,6 +454,8 @@ const defaultForm = {
         falta: "50",
         takt: "50",
         ban: "1",
+        koef_isk: "0.7",            // koeficijent iskorišćenja mašine (mašinski trošak u kalkulaciji)
+        cena_mas_sat: "",           // cena mašine po satu (€/h)
         tolerancija: "±10%",
         grafika: "Novi posao",
         layers: [{ material: "OPP", debljina: "15", tezina: "27.3", cena: "2.9" }],
@@ -544,6 +546,10 @@ const defaultForm = {
         sirina: "",                 // širina tabaka (mm)
         duzina: "",                 // dužina tabaka (mm)
         sirinaMaterijala: "",       // širina matične rolne (mm)
+        takt: "50",                 // takt mašine (tabaka/min) — prelazi u kalkulaciju (mašinski trošak)
+        ban: "1",                   // tabaka po taktu — prelazi u kalkulaciju
+        koef_isk: "0.7",            // koeficijent iskorišćenja mašine
+        cena_mas_sat: "",           // cena mašine po satu (€/h)
         // Slojevi/materijali — kao folija (Vrsta·PodVrsta·Oznaka·Proizvođač·Debljina→težina + Š/L)
         layers: [{ vrsta: "OPP", material: "OPP", debljina: "30", gm2: "27.3", tezina: "27.3", cena: "2.9" }],
         // Štampa — pun blok kao kod folije (stampaSe uključuje operaciju; boje + dizajn + više dizajna)
@@ -586,6 +592,8 @@ const defaultForm = {
         imaVar: false,              // uzdužni var na suprotnoj ivici od presavijanja (poluzatvoreno)
         imaFalta: false,            // falta/dno
         falta: "",                  // dubina falte (mm) — dodaje se na širinu ravne folije
+        imaKlapna: false,           // klapna sa strane (poluzatvoreno)
+        klapna: "",                 // širina klapne (mm) — dodaje se na širinu ravne folije
         // Širina ulazne matične rolne (kao folija) — iz nje se seku trake ravne folije
         sirinaMaterijala: "",
         // Slojevi/materijali — kao folija (Vrsta·PodVrsta·Oznaka·Proizvođač·Debljina→težina + Š/L)
@@ -990,7 +998,8 @@ function polucrevoObracun(form) {
     const rez = p.rezanje || {};
     const sirina = N_(p.sirina);                               // širina polucreva (gotova)
     const falta = p.imaFalta ? N_(p.falta) : 0;
-    const flatTraka = sirina > 0 ? (2 * sirina + falta) : 0;   // širina ravne folije (jedna traka)
+    const klapna = p.imaKlapna ? N_(p.klapna) : 0;             // klapna sa strane → + ravna folija
+    const flatTraka = sirina > 0 ? (2 * sirina + falta + klapna) : 0;   // širina ravne folije (jedna traka)
     const sirMatMm = N_(rez.sirinaMaterijala) || N_(p.sirinaMaterijala) || N_(form.idealnaSirinaMaterijala);
     const sirMatM = sirMatMm / 1000;
     const rucno = Math.floor(N_(rez.brojTrakaOverride));
@@ -2402,7 +2411,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
         const MAG_KOLONE = [
             "id", "br_rolne", "qr_code", "vrsta", "pod_vrsta", "oznaka_materijala",
             "dobavljac", "deb", "sirina", "metraza", "metraza_ost", "rezervisano",
-            "kg_neto", "lot", "palet", "lokacija", "status", "dodeljeno_nalogu",
+            "kg_neto", "lot", "palet", "lokacija", "status", "dodeljeno_nalogu", "napomena",
             "datum_proizvodnje", "datum_prijema", "datum", "created_at",
         ].join(", ");
         const PAGE = 1000;
@@ -5242,6 +5251,8 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                         imaVar={!!form.polucrevo.imaVar}
                         imaFalta={!!form.polucrevo.imaFalta}
                         falta={Number(form.polucrevo.falta) || 0}
+                        imaKlapna={!!form.polucrevo.imaKlapna}
+                        klapna={Number(form.polucrevo.klapna) || 0}
                         suprotnaIvica={form.polucrevo.rezanje.suprotnaIvica || (form.polucrevo.imaVar ? "var" : "otvor")}
                         maxWidth={700}
                     />;
@@ -5513,6 +5524,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                                                                                         : (Number(r.sirina) <= sir + 1
                                                                                             ? <div style={{ marginTop: 4 }}><span style={{ background: "#d1fae5", color: "#065f46", border: "1px solid #a7f3d0", borderRadius: 999, padding: "2px 8px", fontSize: 10, fontWeight: 900 }}>tačna širina — direktno</span></div>
                                                                                             : null)}
+                                                                                    {r.napomena ? <div style={{ fontSize: 11, color: "#b45309", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 7, padding: "3px 7px", marginTop: 4, fontWeight: 700, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>📝 {r.napomena}</div> : null}
                                                                                 </div>
                                                                                 <div style={{ fontSize: 12, fontWeight: 900, color: "#2446b8", whiteSpace: "nowrap" }}>{fmt(Math.round(aloc))} / {fmt(m)} m</div>
                                                                                 <button onClick={() => ukloniRolnu(i, r)} style={{ width: 28, height: 28, border: "1px solid #fecaca", color: "#dc2626", background: "#fff", borderRadius: 7, fontWeight: 900, cursor: "pointer", flexShrink: 0 }}>×</button>

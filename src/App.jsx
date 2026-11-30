@@ -1328,32 +1328,35 @@ function MainAppContent() {
         let ziv = true;
         async function preracunaj() {
             try {
-                const nalozi = (db.nalozi || []);
-                if (!nalozi.length) { if (ziv) setZavrsetakMap({}); return; }
+                // v62: IZVOR naloga za raspored = `operativni_nalozi` (ISTO kao kalendar/plan).
+                // Plan (loadProductionPlan) čuva ID-jeve operacija IZ `operativni_nalozi`; ako orderMap
+                // gradimo iz druge tabele (`db.nalozi`), ID-jevi se ne poklapaju pa se nalozi NE poređaju
+                // u istu mašinsku kolonu → svaki kreće od „sada" → dva ista naloga dobiju ISTO vreme.
+                // Zato ovde vučemo `operativni_nalozi` i gradimo orderMap 1:1 kao MachineSchedulerPRO.orders.
+                let operativni = [];
+                try { const { data } = await supabase.from("operativni_nalozi").select("*").limit(2000); if (Array.isArray(data)) operativni = data; } catch (e) { /* fallback ispod */ }
+                const izvor = operativni.length ? operativni : (db.nalozi || []);
+                if (!izvor.length) { if (ziv) setZavrsetakMap({}); return; }
                 const [plan, masine] = await Promise.all([loadProductionPlan(), loadMachines()]);
-                // v61: orderMap se gradi ISTO kao u kalendaru (MachineSchedulerPRO.orders) — da „gotov ~"
-                // u traci „Glavni nalozi" padne na identično vreme kao raspored na mašinama. Ključne tačke:
-                //  • „stiglo" (materijal se vratio iz štamparije) i operaterom „Završeno" (unakrsno iz
-                //    nalozi/master_nalozi) = ZAVRŠENO → ne raspoređuje se na mašinu i ne pomera „gotov".
-                //  • „poslato" = u_radu (radi se eksterno), ne „čeka".
-                //  • statusRaw mora biti mala slova (izracunajRaspored traži indexOf("poslato")===0).
-                //  • durationMin fallback = metri/100 (isti kao kalendar) kad mašina nema brzinu.
+                // operaterom „Završeno" (i „stiglo") žive u `nalozi`/`master_nalozi` — unakrsno → „zavrseno".
                 const gotoveOp = new Set();
                 [].concat(Array.isArray(db.nalozi) ? db.nalozi : [], Array.isArray(db.master_nalozi) ? db.master_nalozi : []).forEach((r) => {
                     const s = String((r && r.status) || "").toLowerCase();
                     if (s.indexOf("zavr") === 0 || s.indexOf("stiglo") >= 0) gotoveOp.add(canonRef(r.broj_naloga || r.broj || r.id) + "|" + opKljuc(r));
                 });
                 const orderMap = {};
-                nalozi.forEach((n) => {
+                izvor.forEach((n) => {
                     const id = String(n.broj_naloga || n.broj || n.id || ""); if (!id) return;
+                    const opk = opKljuc(n);
+                    if (opk === "materijal") return;   // materijal se ne raspoređuje na mašinu (kao u kalendaru)
                     const st = String(n.status || "ceka").toLowerCase();
-                    const gotovKodOperatera = gotoveOp.has(canonRef(n.broj_naloga || n.broj || n.id) + "|" + opKljuc(n));
+                    const gotovKodOperatera = gotoveOp.has(canonRef(n.broj_naloga || n.broj || n.id) + "|" + opk);
                     const status = (gotovKodOperatera || st.indexOf("zavr") === 0 || st.indexOf("stiglo") >= 0) ? "zavrseno"
                         : (st.indexOf("radi") === 0 || st.indexOf("toku") >= 0 || st.indexOf("poslato") >= 0) ? "u_radu"
                             : "ceka";
-                    const metri = metriZaMasinu(n, opKljuc(n));
+                    const metri = metriZaMasinu(n, opk);
                     orderMap[id] = {
-                        id, opTip: opKljuc(n), metri,
+                        id, opTip: opk, metri,
                         trajanjeRucno: Number(n.trajanje_min || n.durationMin || 0),
                         durationMin: Math.max(30, Math.round(metri / 100)) || 60,
                         status, statusRaw: st,
@@ -1361,7 +1364,7 @@ function MainAppContent() {
                         title: n.proizvod || n.naziv || "", customer: n.kupac || "",
                     };
                 });
-                const raspored = izracunajRaspored({ machines: Array.isArray(masine) ? masine : [], plan: plan || {}, orderMap, opStatusi: mapaOperacija(nalozi), sidro: radnoSada() });
+                const raspored = izracunajRaspored({ machines: Array.isArray(masine) ? masine : [], plan: plan || {}, orderMap, opStatusi: mapaOperacija(izvor), sidro: radnoSada() });
                 const zav = {};
                 raspored.forEach((s) => { const ref = canonRef(s.o.id); if (!zav[ref] || s.end > zav[ref]) zav[ref] = s.end; });
                 if (ziv) setZavrsetakMap(zav);
@@ -1369,7 +1372,17 @@ function MainAppContent() {
         }
         preracunaj();
         const off = subscribeProductionPlan(() => preracunaj()); // osveži kad se plan promeni
-        return () => { ziv = false; try { off && off(); } catch (e) { } };
+        const onNal = () => preracunaj();                        // osveži kad radnik START/ZAVRŠI (operativni_nalozi)
+        if (typeof window !== "undefined") window.addEventListener("maropack:nalozi-changed", onNal);
+        const ch = supabase.channel("gotov-op-" + Math.random().toString(36).slice(2))
+            .on("postgres_changes", { event: "*", schema: "public", table: "operativni_nalozi" }, () => preracunaj())
+            .subscribe();
+        return () => {
+            ziv = false;
+            try { off && off(); } catch (e) { }
+            try { if (typeof window !== "undefined") window.removeEventListener("maropack:nalozi-changed", onNal); } catch (e) { }
+            try { supabase.removeChannel(ch); } catch (e) { }
+        };
     }, [db.nalozi, db.master_nalozi]);
     const [notif, setNotif] = useState(null);
     const [lIme, setLIme] = useState("");
