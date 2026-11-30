@@ -243,6 +243,18 @@ function buildD(nalog) {
         : (jePolucrevo && polucrevo.perforacija && typeof polucrevo.perforacija === "object") ? polucrevo.perforacija
             : (kesa.perforacija && typeof kesa.perforacija === "object" && (kesa.perforacijaPreKese || kesa.formiranjePreKese)) ? kesa.perforacija
                 : {};
+    // Orijentacija FINALNE ROLNE za REZANJE uvek dolazi iz PERFORACIJSKE sekcije (dizajnRotacija) —
+    // i kada je „Nema perforacije" čekirano. Tada perforacija NE postoji (pf je prazno, ne crta se),
+    // ali orijentacija rolne za rezanje je i dalje ona zadata u toj sekciji. Zato je čitamo iz
+    // SIROVOG perforacija objekta, nezavisno od „nema"/validnosti.
+    const _perfRot = (function () {
+        var ima = function (v) { return v !== undefined && v !== null && v !== ""; };
+        var kand = [folija && folija.perforacija, t && t.folija && t.folija.perforacija, od && od.folija && od.folija.perforacija];
+        var fmts = (folija && folija.formati) || (t && t.folija && t.folija.formati) || [];
+        if (Array.isArray(fmts)) for (var j = 0; j < fmts.length; j++) { if (fmts[j] && fmts[j].perforacija) kand.push(fmts[j].perforacija); }
+        for (var i = 0; i < kand.length; i++) { var c = kand[i]; if (c && typeof c === "object" && ima(c.dizajnRotacija)) return c.dizajnRotacija; }
+        return null;
+    })();
     // kg (svi slojevi na matičnoj rolni) + jedinica koju je korisnik zadao + da li ima perforacije
     const kgUkupno = LAY.reduce((s, l) => s + (num(l.gm2) || 0) * kgF, 0);
     // + dodatak (škart): matična rolna i kilaža koje se stvarno skidaju iz magacina
@@ -350,8 +362,10 @@ function buildD(nalog) {
         // korisnik zadao u templejtu pod "Dizajn na finalnoj rolni" (perforacija.dizajnRotacija).
         dizajnRolna: (function () {
             var base = (st.dizajn && typeof st.dizajn === "object") ? st.dizajn : {};
-            var rot = (pf.dizajnRotacija !== undefined && pf.dizajnRotacija !== null && pf.dizajnRotacija !== "")
-                ? pf.dizajnRotacija : base.rotacija;
+            // Orijentacija iz PERFORACIJSKE sekcije (važi i kad je „nema perforacije");
+            // fallback na pf.dizajnRotacija, pa na rotaciju štampa-dizajna.
+            var rot = (_perfRot !== null && _perfRot !== undefined && _perfRot !== "") ? _perfRot
+                : ((pf.dizajnRotacija !== undefined && pf.dizajnRotacija !== null && pf.dizajnRotacija !== "") ? pf.dizajnRotacija : base.rotacija);
             return Object.assign({}, base, { rotacija: rot });
         })(),
         stampa: {

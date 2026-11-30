@@ -487,6 +487,8 @@ export default function MaterijalZaNaloge({ operater, onBack, msg }) {
             snap_oznaka: st.oznaka || r.oznaka_materijala || "",
             debljina: st.debljina || r.deb || "",
             snap_debljina: num(st.debljina || r.deb) || null,
+            proizvodjac: st.proizvodjac || "",
+            snap_dobavljac: st.dobavljac || r.dobavljac || r.proizvodjac || "",
             format_ciljna: num(st.idealna_sirina) || null,
             sirina: num(r.sirina) || null,
             redni_rolne: 1,

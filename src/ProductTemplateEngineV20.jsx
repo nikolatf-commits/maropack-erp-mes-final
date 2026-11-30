@@ -2526,7 +2526,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
             const usedPerRoll = {};  // deljenje rolne između dopunjenih slojeva (sloj X deo + sloj Y ostatak)
             nowCovered.forEach(i => {
                 const l = layers[i];
-                const baza = { sloj: i + 1, materijal: l.material || l.materijal || l.tip || "", oznaka: l.oznaka_materijala || l.oznaka || l.komercijalnaOznaka || "", proizvodjac: l.proizvodjac || "", debljina: l.debljina || l.deb || "", rucni: rucniUnos[i] || false };
+                const baza = { sloj: i + 1, materijal: l.material || l.materijal || l.tip || "", pod_vrsta: l.pod_vrsta || l.podvrsta || l.pod_vrsta_materijala || "", oznaka: l.oznaka_materijala || l.oznaka || l.komercijalnaOznaka || "", proizvodjac: l.proizvodjac || "", debljina: l.debljina || l.deb || "", rucni: rucniUnos[i] || false };
                 const izabrane = izbZa(i);
                 if (!izabrane.length) { izborData.push({ ...baza, br_rolne: null, rolna_id: null }); return; }
                 let preostalo = kolPlus;
@@ -3164,6 +3164,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                 const baza = {
                     sloj: i + 1,
                     materijal: l.material || l.materijal || l.tip || "",
+                    pod_vrsta: l.pod_vrsta || l.podvrsta || l.pod_vrsta_materijala || "",
                     oznaka: l.oznaka_materijala || l.oznaka || l.komercijalnaOznaka || "",
                     proizvodjac: l.proizvodjac || "",
                     debljina: l.debljina || l.deb || "",

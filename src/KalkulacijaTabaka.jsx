@@ -88,6 +88,10 @@ export default function KalkulacijaTabaka({ setPage }) {
     const [skart, setSkart] = useState(10);
     const [marza, setMarza] = useState(30);
     const [setupMasina, setSetupMasina] = useState(0);   // € ukupno, jednokratno (ne ulazi u maржu)
+    const [taktM, setTaktM] = useState(50);              // takt mašine (tabaka/min)
+    const [banM, setBanM] = useState(1);                 // tabaka po taktu (mašinski, nezavisno od geometrijskog bana)
+    const [koefIsk, setKoefIsk] = useState(0.7);         // koeficijent iskorišćenja (0–1), menja se
+    const [cenaMasSat, setCenaMasSat] = useState(0);     // cena mašine po satu (€/h) — ulazi u osnovnu vrednost (pod maржom)
     const [datumIsp, setDatumIsp] = useState('');
     const [zeljCena, setZeljCena] = useState(0);         // željena cena €/1000 → izračuna izvedenu maржu
     const [napomena, setNapomena] = useState('');
@@ -144,6 +148,10 @@ export default function KalkulacijaTabaka({ setPage }) {
             setSkart(n(k.skart ?? p.skart) || 10);
             setMarza(n(k.marza ?? p.marza) || 30);
             setSetupMasina(n(p.setupMasina));
+            if (p.taktM != null) setTaktM(n(p.taktM));
+            if (p.banM != null) setBanM(n(p.banM));
+            if (p.koefIsk != null && p.koefIsk !== '') setKoefIsk(n(p.koefIsk));
+            if (p.cenaMasSat != null) setCenaMasSat(n(p.cenaMasSat));
             setSirina(n(k.sirina ?? p.sirina));
             setDuzina(n(k.duzina ?? p.duzina));
             setSirinaMaterijala(n(p.sirinaMaterijala ?? k.sirina_materijala));
@@ -177,6 +185,10 @@ export default function KalkulacijaTabaka({ setPage }) {
             setKupac(tpl.kupac || '');
             setKolicina(n(tb.kolicina));
             if (n(tb.skart)) setSkart(n(tb.skart));
+            if (tb.takt != null && tb.takt !== '') setTaktM(n(tb.takt));
+            if (tb.ban != null && tb.ban !== '') setBanM(n(tb.ban));
+            if (tb.koef_isk != null && tb.koef_isk !== '') setKoefIsk(n(tb.koef_isk));
+            if (tb.cena_mas_sat != null && tb.cena_mas_sat !== '') setCenaMasSat(n(tb.cena_mas_sat));
             setSirina(n(tb.sirina));
             setDuzina(n(tb.duzina));
             setSirinaMaterijala(n(tb.sirinaMaterijala) || n(tpl.idealnaSirinaMaterijala));
@@ -235,7 +247,18 @@ export default function KalkulacijaTabaka({ setPage }) {
         const setupUkupno = n(setupMasina);
         const setupPer1000 = kol > 0 ? (setupUkupno * 1000 / kol) : 0;
 
-        const osnovna = cenaMatKom + opcijeTr + kasTr + trTr;
+        // MAŠINSKI TROŠAK (vreme rada × cena mašine po satu). Takt = tabaka/min, ban = tabaka po taktu,
+        // koeficijent = iskorišćenje (0–1). Efektivni učinak = takt × ban × koef (tabaka/min).
+        //   vreme (min) = količina ÷ efektivni učinak ;  trošak = (vreme/60) × cena mašine/sat.
+        // Ulazi u OSNOVNU vrednost → marža se računa i na mašinski trošak (setup ostaje posle marže).
+        const taktN = n(taktM), banMN = Math.max(1, n(banM)), koefN = n(koefIsk);
+        const ucinakMin = taktN * banMN * koefN;                       // tabaka/min (efektivno)
+        const masVremeMin = ucinakMin > 0 ? (kol / ucinakMin) : 0;     // min za ceo nalog
+        const masVremeH = masVremeMin / 60;                            // sati za ceo nalog
+        const masUkupno = masVremeH * n(cenaMasSat);                   // € ukupno za ceo nalog
+        const masPer1000 = kol > 0 ? (masUkupno * 1000 / kol) : 0;     // € / 1000 kom
+
+        const osnovna = cenaMatKom + opcijeTr + kasTr + trTr + masPer1000;
         const konacna = osnovna * (1 + n(marza) / 100) + setupPer1000;
 
         const valFak = kol / 1000;
@@ -248,13 +271,14 @@ export default function KalkulacijaTabaka({ setPage }) {
         setRez({
             materijal: cenaMatKom, opcije: opcijeTr, kasiranje: kasTr, transport: trTr,
             setup1000: setupPer1000, setupUkupno,
+            masVremeMin, masVremeH, masUkupno, masPer1000, ucinakMin,
             osnovna, konacna, vrednostOsn, vrednostKon,
             tezJedne: tezKg1000, ukKg, perKom, ban, otpadMm, korak, poprecno, idealnaS: WM,
             cenaPoKgSaMarza: tezKg1000 > 0 ? konacna / tezKg1000 : 0,
             cenaPoKgOsnovna: tezKg1000 > 0 ? osnovna / tezKg1000 : 0,
             izrMarza,
         });
-    }, [sirina, duzina, sirinaMaterijala, kolicina, skart, marza, setupMasina, materijali, opts, perfCena, zumbeCena, presCena, kasCena, trCena, zeljCena]);
+    }, [sirina, duzina, sirinaMaterijala, kolicina, skart, marza, setupMasina, taktM, banM, koefIsk, cenaMasSat, materijali, opts, perfCena, zumbeCena, presCena, kasCena, trCena, zeljCena]);
 
     // ── ČUVANJE (kalkulacije_kese, tip='tabak') ──
     async function sacuvaj() {
@@ -273,7 +297,7 @@ export default function KalkulacijaTabaka({ setPage }) {
             // za kasniji templejt/nalog
             localStorage.setItem('maropack_pending_nalog', JSON.stringify({
                 tip: 'tabak', type: 'tabak', naziv, kupac, oznaka_upita: oznakaUpita,
-                tabak: { naziv, kolicina: n(kolicina), skart: n(skart), marza: n(marza), setup_masina: n(setupMasina), sirina: n(sirina), duzina: n(duzina), sirina_materijala: n(sirinaMaterijala), layers: materijali, options: opts, pakovanje: napomena || '' },
+                tabak: { naziv, kolicina: n(kolicina), skart: n(skart), marza: n(marza), setup_masina: n(setupMasina), takt: n(taktM), ban: n(banM), koef_isk: n(koefIsk), cena_mas_sat: n(cenaMasSat), sirina: n(sirina), duzina: n(duzina), sirina_materijala: n(sirinaMaterijala), layers: materijali, options: opts, pakovanje: napomena || '' },
                 materijali, materijali_struktura, rezultati: rez, created_at: new Date().toISOString(),
             }));
 
@@ -300,7 +324,7 @@ export default function KalkulacijaTabaka({ setPage }) {
                     _ulaz: {
                         opts,
                         cene: { perfCena, zumbeCena, presCena, kasCena, trCena },
-                        polja: { naziv, kupac, oznakaUpita, kolicina, skart, marza, setupMasina, datumIsp, zeljCena, sirina, duzina, sirinaMaterijala, napomena },
+                        polja: { naziv, kupac, oznakaUpita, kolicina, skart, marza, setupMasina, taktM, banM, koefIsk, cenaMasSat, datumIsp, zeljCena, sirina, duzina, sirinaMaterijala, napomena },
                         materijali,
                     },
                 },
@@ -379,6 +403,21 @@ export default function KalkulacijaTabaka({ setPage }) {
                             <F label="Marža (%)" value={marza} onChange={setMarza} type="number" />
                             <F label="Podešavanje mašine (€ ukupno)" value={setupMasina} onChange={setSetupMasina} type="number" />
                             <F label="Datum isporuke" value={datumIsp} onChange={setDatumIsp} type="date" />
+                        </div>
+                    </div>
+
+                    <div style={S.card}>
+                        <div style={S.h}>🏭 Mašinski trošak</div>
+                        <div style={S.grid(150)}>
+                            <F label="Takt (tabaka/min)" value={taktM} onChange={setTaktM} type="number" />
+                            <F label="Ban (tabaka po taktu)" value={banM} onChange={setBanM} type="number" />
+                            <F label="Koeficijent iskorišćenja" value={koefIsk} onChange={setKoefIsk} type="number" />
+                            <F label="Cena mašine (€/sat)" value={cenaMasSat} onChange={setCenaMasSat} type="number" />
+                        </div>
+                        <div style={{ fontSize: 11.5, color: GREEN_D, fontWeight: 800, marginTop: 8, lineHeight: 1.6 }}>
+                            Efektivni učinak: <b>{(rez.ucinakMin || 0).toFixed(1)} tabaka/min</b> · Vreme naloga: <b>{(rez.masVremeMin || 0).toFixed(1)} min ({(rez.masVremeH || 0).toFixed(2)} h)</b>
+                            <br />Mašinski trošak: <b>{(rez.masPer1000 || 0).toFixed(3)} €/1000 kom</b> · ukupno za {Number(n(kolicina) || 0).toLocaleString('sr-RS')} kom: <b>{(rez.masUkupno || 0).toFixed(2)} €</b>
+                            <div style={{ color: '#64748b', fontWeight: 600, marginTop: 2 }}>Formula: količina ÷ (takt × ban × koef) = vreme (min); ÷ 60 × cena/sat = trošak. Ulazi u osnovnu vrednost → marža se računa i na mašinski trošak.</div>
                         </div>
                     </div>
 

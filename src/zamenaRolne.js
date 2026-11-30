@@ -33,26 +33,27 @@ const rolnaOznaka = (r) => prvi(r.oznaka_materijala, r.oznaka, r.grade, r.snap_o
 
 // Kriterijum materijala — isti kao izbor materijala za naloge (vrsta/pod-vrsta/oznaka/debljina),
 // ali poravnat sa REALNIM podacima u magacinu:
-//   • VRSTA    — vrsta rolne počinje istom osnovom sloja (prva reč, npr. „MOPP"); OBAVEZNO.
-//   • DEBLJINA — kad je poznata na obe strane, mora u toleranciji ±3µ.
-//   • OZNAKA   — kad stavka traži oznaku I rolna ima svoju → moraju se poklopiti; rolnu BEZ
-//                oznake NE izbacujemo (kao kod izbora materijala kad sloj to ne zahteva).
-//   • POD-VRSTA— ISTO tako: poklapanje samo kad obe strane imaju vrednost. Pod-vrsta sloja se
-//                NE čuva na stavci (postoji samo snapshot oštećene rolne), a rolne na stanju to
-//                polje često nemaju — zato se rolna BEZ pod-vrste NE izbacuje (inače „nema rolni"
-//                iako ih ima). Prednost imaju SLOJ-vrednosti (materijal/oznaka/debljina) nad snapshot-om.
+// Kriterijum su TAČNO polja koja su uneta u sloj (kao pri kreiranju naloga, rangirajRolne):
+// svako UNETO polje se poštuje STROGO — rolna mora da ga zadovolji (rolna bez te vrednosti ili
+// sa drugom se izbacuje). Polje koje NIJE uneto (prazno) se ne filtrira.
+//   • VRSTA    — vrsta rolne počinje istom osnovom sloja (prva reč, npr. „MOPP").
+//   • DEBLJINA — rolna mora imati debljinu u toleranciji ±3µ.
+//   • POD-VRSTA— rolna mora imati TAČNO tu pod-vrstu.
+//   • OZNAKA   — rolna mora imati TAČNO tu oznaku.
+//   • PROIZVOĐAČ — rolna mora imati TAČNO tog proizvođača.
+// Prednost imaju SLOJ-vrednosti (materijal/oznaka/debljina/proizvodjac/pod_vrsta); snapshot
+// oštećene rolne služi samo kao rezerva kad stavka nema sloj-vrednost.
 function istiMaterijal(r, stara) {
     const base = String(stara.materijal || stara.snap_vrsta || stara.vrsta || "").trim().split(" ")[0].toUpperCase();
-    if (base && !String(r.vrsta || r.tip || "").toUpperCase().startsWith(base)) return false;   // VRSTA (obavezno)
+    if (base && !String(r.vrsta || r.tip || "").toUpperCase().startsWith(base)) return false;                 // VRSTA
     const deb = num(stara.debljina || stara.snap_debljina);
-    const rd = num(r.deb || r.debljina);
-    if (deb && rd && Math.abs(rd - deb) > 3) return false;                                       // DEBLJINA ±3µ (kad obe postoje)
+    if (deb) { const rd = num(r.deb || r.debljina); if (!(rd > 0 && Math.abs(rd - deb) <= 3)) return false; } // DEBLJINA ±3µ
     const ozn = String(stara.oznaka || stara.snap_oznaka || "").trim();
-    const ro = String(rolnaOznaka(r)).trim();
-    if (ozn && ro && !txtEq(ro, ozn)) return false;                                             // OZNAKA (kad obe postoje)
+    if (ozn) { const ro = String(rolnaOznaka(r)).trim(); if (!(ro && txtEq(ro, ozn))) return false; }         // OZNAKA
     const podv = String(stara.pod_vrsta || stara.snap_pod_vrsta || "").trim();
-    const rp = String(rolnaPodVrsta(r)).trim();
-    if (podv && rp && !txtEq(rp, podv)) return false;                                            // POD-VRSTA (kad obe postoje)
+    if (podv) { const rp = String(rolnaPodVrsta(r)).trim(); if (!(rp && txtEq(rp, podv))) return false; }     // POD-VRSTA
+    const proiz = String(stara.proizvodjac || stara.snap_dobavljac || "").trim();
+    if (proiz) { const rpr = String(r.dobavljac || r.proizvodjac || r.snap_dobavljac || "").trim(); if (!(rpr && txtEq(rpr, proiz))) return false; } // PROIZVOĐAČ
     return true;
 }
 
@@ -102,21 +103,23 @@ export function zamenaDijag(sveRolne, stara, opts = {}) {
     const deb = num(stara.debljina || stara.snap_debljina);
     const ozn = String(stara.oznaka || stara.snap_oznaka || "").trim();
     const podv = String(stara.pod_vrsta || stara.snap_pod_vrsta || "").trim();
-    let ukupno = 0, slobodne = 0, okVrsta = 0, okDeb = 0, okOzn = 0, okPodv = 0, dovoljnoSir = 0;
+    const proiz = String(stara.proizvodjac || stara.snap_dobavljac || "").trim();
+    let ukupno = 0, slobodne = 0, okVrsta = 0, okDeb = 0, okOzn = 0, okPodv = 0, okProiz = 0, dovoljnoSir = 0;
     (sveRolne || []).forEach((r) => {
         if (!r || r.id == null || String(r.id) === String(stara.rolna_id)) return;
         if (ZAUZETO.test(String(r.status || ""))) return;
         ukupno++;                                                     // nije tvrdo zauzeta
         if (slobodnoM(r) <= 1) return; slobodne++;                    // ima slobodnih metara
         if (base && !String(r.vrsta || r.tip || "").toUpperCase().startsWith(base)) return; okVrsta++;   // vrsta
-        const rd = num(r.deb || r.debljina); if (deb && rd && Math.abs(rd - deb) > 3) return; okDeb++;   // + debljina
-        const ro = String(rolnaOznaka(r)).trim(); if (ozn && ro && !txtEq(ro, ozn)) return; okOzn++;     // + oznaka
-        const rp = String(rolnaPodVrsta(r)).trim(); if (podv && rp && !txtEq(rp, podv)) return; okPodv++; // + pod-vrsta
+        const rd = num(r.deb || r.debljina); if (deb && !(rd > 0 && Math.abs(rd - deb) <= 3)) return; okDeb++;   // + debljina (strogo)
+        const ro = String(rolnaOznaka(r)).trim(); if (ozn && !(ro && txtEq(ro, ozn))) return; okOzn++;   // + oznaka (strogo)
+        const rp = String(rolnaPodVrsta(r)).trim(); if (podv && !(rp && txtEq(rp, podv))) return; okPodv++; // + pod-vrsta (strogo)
+        const rpr = String(r.dobavljac || r.proizvodjac || "").trim(); if (proiz && !(rpr && txtEq(rpr, proiz))) return; okProiz++; // + proizvođač (strogo)
         if (ideal && sirRolne(r) + 1 < ideal) return; dovoljnoSir++;  // + širina
     });
-    const kriterijum = [base, podv, ozn, (deb ? deb + 'µ' : '')].filter(Boolean).join(' · ');
-    const tekst = `Tražim: ${kriterijum}${ideal ? ' · širina ≥ ' + ideal + ' mm' : ''}. Od ${ukupno} rolni: ${slobodne} slobodnih → ${okVrsta} vrsta → ${okDeb} +debljina → ${okOzn} +oznaka → ${okPodv} +pod-vrsta → ${dovoljnoSir} +širina.`;
-    return { ukupno, slobodne, okVrsta, okDeb, okOzn, okPodv, dovoljnoSir, ideal, tekst };
+    const kriterijum = [base, podv, ozn, (deb ? deb + 'µ' : ''), proiz].filter(Boolean).join(' · ');
+    const tekst = `Tražim: ${kriterijum}${ideal ? ' · širina ≥ ' + ideal + ' mm' : ''}. Od ${ukupno} rolni: ${slobodne} slobodnih → ${okVrsta} vrsta → ${okDeb} +deb → ${okOzn} +oznaka → ${okPodv} +pod-vrsta → ${okProiz} +proizvođač → ${dovoljnoSir} +širina.`;
+    return { ukupno, slobodne, okVrsta, okDeb, okOzn, okPodv, okProiz, dovoljnoSir, ideal, tekst };
 }
 
 // ── dodeljeno_nalogu: string „MP-2026-0008 · NAZIV, MP-2026-0009 · NAZIV2" ──

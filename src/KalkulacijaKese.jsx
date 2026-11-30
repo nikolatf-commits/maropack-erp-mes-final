@@ -216,6 +216,8 @@ export default function KalkulacijaKese({ setPage }) {
     const [skart, setSkart] = useState(10);
     const [marza, setMarza] = useState(30);
     const [setupMasina, setSetupMasina] = useState(0); // trošak podešavanja mašine (€/1000kom, bez marže)
+    const [cenaMasSat, setCenaMasSat] = useState(0);   // cena mašine po satu (€/h) — ulazi u osnovnu vrednost (pod maржom)
+    const [koefIsk, setKoefIsk] = useState(0.7);       // koeficijent iskorišćenja mašine (0–1), menja se
     const [datumIsp, setDatumIsp] = useState('');
     const [zeljCena, setZeljCena] = useState(120);
 
@@ -331,6 +333,8 @@ export default function KalkulacijaKese({ setPage }) {
             if (kal.skart !== undefined) setSkart(Number(kal.skart));
             if (kal.marza !== undefined) setMarza(Number(kal.marza));
             if (kal.setup_masina !== undefined) setSetupMasina(Number(kal.setup_masina) || 0);
+            if (kal.cena_mas_sat !== undefined) setCenaMasSat(Number(kal.cena_mas_sat) || 0);
+            if (kal.koef_isk !== undefined && kal.koef_isk !== '' && kal.koef_isk !== null) setKoefIsk(Number(kal.koef_isk) || 0);
             if (kal.sirina !== undefined) setSirina(Number(kal.sirina) || 0);
             if (kal.duzina !== undefined) setDuzina(Number(kal.duzina) || 0);
             if (kal.klapna !== undefined) setKlapna(Number(kal.klapna));
@@ -372,6 +376,7 @@ export default function KalkulacijaKese({ setPage }) {
                 const p = _ul.polja || {};
                 T(setMod, p.mod); T(setNaziv, p.naziv); T(setKupac, p.kupac); T(setOznakaUpita, p.oznakaUpita);
                 S(setKolicina, p.kolicina); S(setSkart, p.skart); S(setMarza, p.marza); S(setSetupMasina, p.setupMasina);
+                S(setCenaMasSat, p.cenaMasSat); S(setKoefIsk, p.koefIsk);
                 T(setDatumIsp, p.datumIsp); S(setZeljCena, p.zeljCena);
                 S(setSirina, p.sirina); S(setDuzina, p.duzina); S(setKlapna, p.klapna); S(setFalta, p.falta);
                 if (p.orijentacija) setOrijentacija(String(p.orijentacija).toLowerCase().includes('du') ? 'duzina' : 'sirina');
@@ -407,6 +412,9 @@ export default function KalkulacijaKese({ setPage }) {
         setSkart(Number(k.skart || 10));
         setMarza(Number(k.marza || 30));
         setSetupMasina(Number(k.setup_masina || k.setupMasina || 0));
+        setCenaMasSat(Number(k.cena_mas_sat || k.cenaMasSat || 0));
+        if (k.koef_isk != null && k.koef_isk !== '') setKoefIsk(Number(k.koef_isk) || 0);
+        else if (k.koefIsk != null && k.koefIsk !== '') setKoefIsk(Number(k.koefIsk) || 0);
         setDatumIsp(k.datum || '');
         setSirina(Number(k.sirina || 0));
         setDuzina(Number(k.duzina || 0));
@@ -603,7 +611,21 @@ export default function KalkulacijaKese({ setPage }) {
         // UKUPAN jednokratni iznos za ceo nalog; deli se na količinu → po 1000 kom.
         const setupUkupno = Number(setupMasina) || 0;
         const setupPer1000 = kolicina > 0 ? (setupUkupno * 1000 / kolicina) : 0;
-        const osnovna = cenaMatKom + stmTr + adhTr + ostaleOpcije + kliseTr + trTr + ojTr + kasTr + lepakTrosak + lakTr;
+
+        // MAŠINSKI TROŠAK (vreme rada × cena mašine po satu). Takt = kesa/min, ban = kesa po taktu,
+        // koeficijent = iskorišćenje (0–1). Efektivni učinak = takt × ban × koef (kesa/min).
+        //   vreme (min) = količina ÷ efektivni učinak ;  trošak = (vreme/60) × cena mašine/sat.
+        // Primer: 10.000 ÷ (50×2×0,7)=142,86 min=2,38 h × cena/sat. Ulazi u OSNOVNU vrednost → pod maržom.
+        const taktN = Number(takta) || 0;
+        const banN = Math.max(1, Number(ban) || 1);
+        const koefN = Number(koefIsk) || 0;
+        const ucinakMin = taktN * banN * koefN;                       // kesa/min (efektivno)
+        const masVremeMin = ucinakMin > 0 ? (kolicina / ucinakMin) : 0; // min za ceo nalog
+        const masVremeH = masVremeMin / 60;                            // sati za ceo nalog
+        const masUkupno = masVremeH * (Number(cenaMasSat) || 0);       // € ukupno za ceo nalog
+        const masPer1000 = kolicina > 0 ? (masUkupno * 1000 / kolicina) : 0; // € / 1000 kom
+
+        const osnovna = cenaMatKom + stmTr + adhTr + ostaleOpcije + kliseTr + trTr + ojTr + kasTr + lepakTrosak + lakTr + masPer1000;
         const konacna = osnovna * (1 + marza / 100) + setupPer1000;
 
         const valFak = kolicina / 1000;
@@ -632,6 +654,7 @@ export default function KalkulacijaKese({ setPage }) {
             kasProlazi,
             setup1000: setupPer1000,
             setupUkupno,
+            masVremeMin, masVremeH, masUkupno, masPer1000, ucinakMin,
             osnovna,
             saSkartom: cenaMatKom * (1 + skart / 100) + stmTr + adhTr + ostaleOpcije + kliseTr + trTr + ojTr + kasTr + lepakTrosak + lakTr,
             konacna,
@@ -643,7 +666,7 @@ export default function KalkulacijaKese({ setPage }) {
             idealnaS: ik,
             izrMarza
         });
-    }, [sirina, duzina, klapna, falta, orijentacija, kolicina, skart, marza, setupMasina, materijali, opts,
+    }, [sirina, duzina, klapna, falta, orijentacija, kolicina, skart, marza, setupMasina, cenaMasSat, koefIsk, takta, ban, materijali, opts,
         dupCena, ezCena, ozCena, anCena, stCena, buCena, adhOds, adhCena,
         ojSir, ojDeb, ojCena, klBr, klCena, kvCena, pvCena, kkCena, ppvCena,
         odCena, fdCena, vdCena, utorCena, potkCena, pperfCena, uperfCena, phranaCena, trCena, zeljCena,
@@ -701,6 +724,8 @@ export default function KalkulacijaKese({ setPage }) {
                     skart,
                     marza,
                     setup_masina: Number(setupMasina) || 0,
+                    cena_mas_sat: Number(cenaMasSat) || 0,
+                    koef_isk: Number(koefIsk) || 0,
                     sirina,
                     duzina,
                     klapna,
@@ -771,7 +796,7 @@ export default function KalkulacijaKese({ setPage }) {
                         },
                         // SVA ostala polja — da se NIŠTA ne vrati na default pri ponovnom otvaranju
                         polja: {
-                            mod, naziv, kupac, oznakaUpita, kolicina, skart, marza, setupMasina,
+                            mod, naziv, kupac, oznakaUpita, kolicina, skart, marza, setupMasina, cenaMasSat, koefIsk,
                             datumIsp, zeljCena, sirina, duzina, klapna, falta, orijentacija, takta, ban,
                             tolerancija, grafika, pakovanje, napomena
                         },
@@ -903,6 +928,8 @@ export default function KalkulacijaKese({ setPage }) {
                     transportKg: String(trCena ?? ''),
                     pakovanje: pakovanje || '',
                     setupMasina: String(setupMasina ?? ''),
+                    cenaMasSat: String(cenaMasSat ?? ''),
+                    koefIsk: String(koefIsk ?? ''),
                     datum: datumIsp || ''
                 }
             };
@@ -968,6 +995,22 @@ export default function KalkulacijaKese({ setPage }) {
                                     <Field label="Izračunata marža (%)" value={rez.izrMarza} onChange={() => { }} type="number" readOnly auto />
                                 </div>
                             )}
+                        </div>
+
+                        {/* MAŠINSKI TROŠAK — takt × ban × koef → vreme × cena mašine/sat */}
+                        <div style={s.sec}>
+                            <div style={s.secT}>🏭 Mašinski trošak</div>
+                            <div style={s.grid4}>
+                                <Field label="Takt (kesa/min)" value={takta} onChange={setTakta} type="number" />
+                                <Field label="Ban (kesa po taktu)" value={ban} onChange={setBan} type="number" />
+                                <Field label="Koeficijent iskorišćenja" value={koefIsk} onChange={setKoefIsk} type="number" />
+                                <Field label="Cena mašine (€/sat)" value={cenaMasSat} onChange={setCenaMasSat} type="number" />
+                            </div>
+                            <div style={{ fontSize: '11px', color: '#0d9488', fontWeight: 800, marginTop: '7px', lineHeight: 1.6 }}>
+                                Efektivni učinak: <b>{(rez.ucinakMin || 0).toFixed(1)} kesa/min</b> · Vreme naloga: <b>{(rez.masVremeMin || 0).toFixed(1)} min ({(rez.masVremeH || 0).toFixed(2)} h)</b>
+                                <br />Mašinski trošak: <b>{(rez.masPer1000 || 0).toFixed(3)} €/1000 kom</b> · ukupno za {Number(kolicina || 0).toLocaleString('sr-RS')} kom: <b>{(rez.masUkupno || 0).toFixed(2)} €</b>
+                                <div style={{ color: '#64748b', fontWeight: 600, marginTop: '2px' }}>Formula: količina ÷ (takt × ban × koef) = vreme (min); ÷ 60 × cena/sat = trošak. Ulazi u osnovnu vrednost → marža se računa i na mašinski trošak.</div>
+                            </div>
                         </div>
 
                         {/* DIMENZIJE */}
