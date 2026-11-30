@@ -2,6 +2,22 @@ import React, { useMemo, useState, useEffect } from "react";
 import { supabase } from "./supabase.js";
 import { useAuth } from "./auth/AuthProvider";
 
+// Siguran upis u localStorage: skine velike base64 slike ako prekorači kvotu, pa oslobodi zaostale ključeve.
+// Bez ovoga „Otvori template" / „Otvori kalkulaciju" pucaju kad je localStorage pun i ništa se ne otvori.
+function _mpStripBig(v) {
+    if (typeof v === "string") return (v.length > 1500 && /^data:/i.test(v)) ? "" : v;
+    if (Array.isArray(v)) return v.map(_mpStripBig);
+    if (v && typeof v === "object") { const o = {}; for (const k in v) o[k] = _mpStripBig(v[k]); return o; }
+    return v;
+}
+function lsSetSafePM(key, obj) {
+    try { localStorage.setItem(key, JSON.stringify(obj)); return true; } catch (e) { }
+    try { localStorage.setItem(key, JSON.stringify(_mpStripBig(obj))); return true; } catch (e) { }
+    try { localStorage.removeItem("maropack_template_kalkulacije"); } catch (e) { }
+    try { localStorage.setItem(key, JSON.stringify(_mpStripBig(obj))); return true; } catch (e) { }
+    return false;
+}
+
 const BLUE = "#2563eb";
 const GREEN = "#059669";
 const ORANGE = "#f59e0b";
@@ -647,7 +663,7 @@ export default function ProductMasterPRO({ db, setDb, setPage, msg }) {
     function openTemplateFromProduct(product = selected) {
         if (!product) return;
         const template = buildTemplateFromProduct(product);
-        localStorage.setItem("maropack_pending_template_edit", JSON.stringify({ product_id: product.id, template }));
+        lsSetSafePM("maropack_pending_template_edit", { product_id: product.id, template });
         msg && msg("Template je pripremljen za otvaranje iz Baze proizvoda");
         zabeleziIstoriju(product, "Otvoren template", product.naziv);
         setPage && setPage("template_engine");

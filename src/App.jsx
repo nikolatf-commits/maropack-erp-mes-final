@@ -238,6 +238,22 @@ const CENE = {
     "BOPP FXCHFM": 3.1, "BOPP FXPBR": 3.1, "BOPP FXCHM": 3.1, "BOPP FXCMB": 3.1,
 };
 
+// Siguran upis u localStorage — skine velike base64 slike ako prekorači kvotu, pa oslobodi zaostale ključeve.
+// Bez ovoga „Otvori" (kalkulacija/template) puca kad je localStorage pun i ništa se ne otvori.
+function _appStripBig(v) {
+    if (typeof v === "string") return (v.length > 1500 && /^data:/i.test(v)) ? "" : v;
+    if (Array.isArray(v)) return v.map(_appStripBig);
+    if (v && typeof v === "object") { const o = {}; for (const k in v) o[k] = _appStripBig(v[k]); return o; }
+    return v;
+}
+function lsSetSafe(key, obj) {
+    try { localStorage.setItem(key, JSON.stringify(obj)); return true; } catch (e) { }
+    try { localStorage.setItem(key, JSON.stringify(_appStripBig(obj))); return true; } catch (e) { }
+    try { localStorage.removeItem("maropack_template_kalkulacije"); } catch (e) { }
+    try { localStorage.setItem(key, JSON.stringify(_appStripBig(obj))); return true; } catch (e) { }
+    return false;
+}
+
 const USERS = [
     { id: 1, ime: "Admin", uloga: "admin", pass: "admin123" },
     { id: 2, ime: "Jovana", uloga: "radnik", pass: "jovana123" },
@@ -2275,9 +2291,9 @@ function MainAppContent() {
                                 // i da se ništa ne pomeša.
                                 const tip = (kal.tip || 'folija');
                                 const strana = tip === 'kesa' ? 'kalk_kesa' : tip === 'spulna' ? 'kalk_spulna' : tip === 'tabak' ? 'kalk_tabak' : tip === 'polucrevo' ? 'kalk_polucrevo' : 'kalk_folija';
-                                localStorage.setItem('editKalkulacija', JSON.stringify({ ...kal, tip }));
-                                if (tip === 'tabak') localStorage.setItem('maropack_edit_kalk_tabak', JSON.stringify(kal));
-                                if (tip === 'polucrevo') localStorage.setItem('maropack_edit_kalk_polucrevo', JSON.stringify(kal));
+                                lsSetSafe('editKalkulacija', { ...kal, tip });
+                                if (tip === 'tabak') lsSetSafe('maropack_edit_kalk_tabak', kal);
+                                if (tip === 'polucrevo') lsSetSafe('maropack_edit_kalk_polucrevo', kal);
                                 setPage(strana);
                             }}
                             onKreirajPonudu={async (kal) => {
@@ -2354,9 +2370,9 @@ function MainAppContent() {
                                 // Prvo upiši (ceo zapis + tačan tip), pa navigiraj — bez mešanja.
                                 const tip = (kal.tip || 'folija');
                                 const strana = tip === 'kesa' ? 'kalk_kesa' : tip === 'spulna' ? 'kalk_spulna' : tip === 'tabak' ? 'kalk_tabak' : tip === 'polucrevo' ? 'kalk_polucrevo' : 'kalk_folija';
-                                localStorage.setItem('editKalkulacija', JSON.stringify({ ...kal, tip }));
-                                if (tip === 'tabak') localStorage.setItem('maropack_edit_kalk_tabak', JSON.stringify(kal));
-                                if (tip === 'polucrevo') localStorage.setItem('maropack_edit_kalk_polucrevo', JSON.stringify(kal));
+                                lsSetSafe('editKalkulacija', { ...kal, tip });
+                                if (tip === 'tabak') lsSetSafe('maropack_edit_kalk_tabak', kal);
+                                if (tip === 'polucrevo') lsSetSafe('maropack_edit_kalk_polucrevo', kal);
                                 setPage(strana);
                             }}
                         />
