@@ -2294,9 +2294,15 @@ function MainAppContent() {
                                 // Oslobodi zaostali bloat (lista templejt-kalkulacija) da PUN zapis
                                 // kalkulacije (sa dizajnom) sigurno stane — ne okljaštren kvotom.
                                 try { localStorage.removeItem('maropack_template_kalkulacije'); } catch (e) { }
-                                lsSetSafe('editKalkulacija', { ...kal, tip });
-                                if (tip === 'tabak') lsSetSafe('maropack_edit_kalk_tabak', kal);
-                                if (tip === 'polucrevo') lsSetSafe('maropack_edit_kalk_polucrevo', kal);
+                                // SKALABILNO / NEPROBOJNO: za SAČUVANU kalkulaciju (numerički id) prosledi
+                                // SAMO referencu { id, tip } — ekran kalkulacije povuče PUN zapis iz baze
+                                // po id-u. Tako otvaranje NE zavisi od popunjenosti localStorage-a (pun
+                                // localStorage je uzrok „vrati na početak / prazno"). Lokalne templejt-
+                                // kalkulacije (nebrojčani id) nemaju red u bazi → prosleđuje se ceo zapis.
+                                const _dbId = /^\d+$/.test(String(kal.id ?? '')) && !kal.iz_template;
+                                lsSetSafe('editKalkulacija', _dbId ? { id: kal.id, tip } : { ...kal, tip });
+                                if (tip === 'tabak') lsSetSafe('maropack_edit_kalk_tabak', _dbId ? { id: kal.id, tip } : kal);
+                                if (tip === 'polucrevo') lsSetSafe('maropack_edit_kalk_polucrevo', _dbId ? { id: kal.id, tip } : kal);
                                 setPage(strana);
                             }}
                             onKreirajPonudu={async (kal) => {
@@ -2374,9 +2380,15 @@ function MainAppContent() {
                                 const tip = (kal.tip || 'folija');
                                 const strana = tip === 'kesa' ? 'kalk_kesa' : tip === 'spulna' ? 'kalk_spulna' : tip === 'tabak' ? 'kalk_tabak' : tip === 'polucrevo' ? 'kalk_polucrevo' : 'kalk_folija';
                                 try { localStorage.removeItem('maropack_template_kalkulacije'); } catch (e) { }
-                                lsSetSafe('editKalkulacija', { ...kal, tip });
-                                if (tip === 'tabak') lsSetSafe('maropack_edit_kalk_tabak', kal);
-                                if (tip === 'polucrevo') lsSetSafe('maropack_edit_kalk_polucrevo', kal);
+                                // SKALABILNO / NEPROBOJNO: za SAČUVANU kalkulaciju (numerički id) prosledi
+                                // SAMO referencu { id, tip } — ekran kalkulacije povuče PUN zapis iz baze
+                                // po id-u. Tako otvaranje NE zavisi od popunjenosti localStorage-a (pun
+                                // localStorage je uzrok „vrati na početak / prazno"). Lokalne templejt-
+                                // kalkulacije (nebrojčani id) nemaju red u bazi → prosleđuje se ceo zapis.
+                                const _dbId = /^\d+$/.test(String(kal.id ?? '')) && !kal.iz_template;
+                                lsSetSafe('editKalkulacija', _dbId ? { id: kal.id, tip } : { ...kal, tip });
+                                if (tip === 'tabak') lsSetSafe('maropack_edit_kalk_tabak', _dbId ? { id: kal.id, tip } : kal);
+                                if (tip === 'polucrevo') lsSetSafe('maropack_edit_kalk_polucrevo', _dbId ? { id: kal.id, tip } : kal);
                                 setPage(strana);
                             }}
                         />
