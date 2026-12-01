@@ -555,6 +555,25 @@ export function fmtTrajanje(min) {
     const h = Math.floor(m / 60), r = m % 60;
     return h > 0 ? `${h}h ${String(r).padStart(2, "0")}m` : `${r}m`;
 }
+// KAPA: radni dan je najviše 16h. Ako je neko RUČNO ostavio „u toku" i zaboravio da završi,
+// vreme ne sme da naraste na 24h — po svakom kalendarskom danu računa se najviše 16h.
+// (QR tok „Završi smenu → druga smena" se i ovako zatvara po smenama; kapa je zaštita za ručni unos.)
+export const MAX_MIN_DAN = 16 * 60; // 960 min
+function minSaKapom(aISO, bISO, maxPoDanu = MAX_MIN_DAN) {
+    if (!aISO || !bISO) return 0;
+    let a = new Date(aISO).getTime();
+    const b = new Date(bISO).getTime();
+    if (!(b > a)) return 0;
+    let total = 0, guard = 0;
+    while (a < b && guard++ < 1000) {
+        const d = new Date(a); d.setHours(24, 0, 0, 0); // ponoć sledećeg dana (lokalno)
+        const krajDana = d.getTime();
+        const seg = (Math.min(b, krajDana) - a) / 60000; // minuti u ovom danu
+        total += Math.min(seg, maxPoDanu);               // najviše 16h po danu
+        a = krajDana;
+    }
+    return total;
+}
 // Trajanje: za jednu operaciju vrati {bruto, zastoj, neto, zastoji[], sesije[]} iz start/stop + zastoji/sesije.
 function _trajanjeOp(o, zPoOp, sPoOp) {
     const opid = String(o.id);
@@ -562,7 +581,7 @@ function _trajanjeOp(o, zPoOp, sPoOp) {
     const zList = zPoOp[opid] || [];
     const sList = sPoOp[opid] || [];
     const zMin = zList.reduce((s, z) => s + (safeNumber(z.trajanje_min) || (z.start_ts ? minIzmedju(z.start_ts, z.stop_ts || nowISO) : 0)), 0);
-    const bruto = o.start_ts ? minIzmedju(o.start_ts, o.stop_ts || nowISO) : 0;
+    const bruto = o.start_ts ? minSaKapom(o.start_ts, o.stop_ts || nowISO) : 0;   // KAPA 16h/dan
     const neto = Math.max(0, bruto - zMin);
     return {
         brutoMin: Math.round(bruto), zastojMin: Math.round(zMin), netoMin: Math.round(neto),
@@ -600,7 +619,11 @@ export function buildTrajanjePoNalogu(dataOrRows, zastojiArg, sesijeArg) {
         const stops = g.ops.map((o) => o.stop).filter(Boolean);
         const firstStart = starts.length ? starts.reduce((a, b) => new Date(a) < new Date(b) ? a : b) : null;
         const lastStop = stops.length ? stops.reduce((a, b) => new Date(a) > new Date(b) ? a : b) : null;
-        const kalendarMin = (firstStart && lastStop) ? Math.round(minIzmedju(firstStart, lastStop)) : 0;
+        // Ako je neka operacija još „u toku" (nema stop), nalog je u toku → kraj = sada (dosledno sa bruto).
+        const uToku = g.ops.some((o) => !o.stop);
+        const krajNaloga = uToku ? new Date().toISOString() : lastStop;
+        // Kalendarsko trajanje = od prvog START-a do kraja, SA kapom 16h/dan (ne broji 24h preko noći).
+        const kalendarMin = (firstStart && krajNaloga) ? Math.round(minSaKapom(firstStart, krajNaloga)) : 0;
         const zastojMin = g.ops.reduce((s, o) => s + o.zastojMin, 0);
         const netoMin = g.ops.reduce((s, o) => s + o.netoMin, 0);
         const sveZavrseno = g.ops.length > 0 && g.ops.every((o) => /zavrsen|završen/i.test(o.status || ""));
