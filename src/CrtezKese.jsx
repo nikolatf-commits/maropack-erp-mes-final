@@ -928,35 +928,64 @@ export default function CrtezKese({ config = {}, width = "100%", showKote = true
 // kesa.options.stampa) I kad je uploadovana slika dizajna. Tehnički crtež
 // (CrtezKese) ostaje nedirnut. Slika POPUNJAVA celu prednju stranu (slice).
 // ─────────────────────────────────────────────────────────────────────────────
+// Crta ISTI OBLIK kese kao tehnički crtež (telo sa blagim lukom sa strane + klapna/header
+// gore + falta/doypack dole), ali ČIST — bez kota, oznaka, polja „ŠTAMPA", preseka —
+// a ubačeni dizajn POPUNJAVA telo (slice). „bez karakteristika", kako je traženo.
 function buildPrednjaInner(c) {
     const dz = c.stampaDizajn || null;
     const url = dz && (dz.url || dz.src || "");
     if (!c.stampa || !url) return null;   // bez flexo štampe ili bez slike → nema prednjeg pogleda
     const n = (x) => Number(String(x ?? "").replace(",", ".")) || 0;
+    const q2 = (v) => Math.round(v * 10) / 10;
     const sir = n(c.sirina) || 95, duz = n(c.duzina) || 175;
-    const PAD = 18, LBL = 30, W = 300;
-    const sc = (W - 2 * PAD) / sir;
-    const bw = sir * sc, bh = duz * sc;
-    const H = bh + 2 * PAD + LBL;
-    const x0 = PAD, y0 = PAD, cx = x0 + bw / 2, cy = y0 + bh / 2;
+    const vrh = c.vrh || "otvor", dno = c.dno || "ravno";
+    const imaKlapna = (vrh === "klapna" || vrh === "header");
+    const imaFalta = (dno === "faltna" || dno === "doypack");
+    const PAD = 20, LBL = 26, bodyW = 210;
+    const s = bodyW / sir;
+    const bodyH = duz * s;
+    const klH = imaKlapna ? Math.min(Math.max(n(c.klMm) * s, 10), bodyH * 0.5) : 0;
+    const bulge = bodyW * 0.055;
+    const x0 = PAD + bulge, x1 = x0 + bodyW;
+    const ky = PAD, y0 = PAD + klH, y1 = y0 + bodyH;
+    const faltaExtra = (dno === "doypack") ? 12 : 0;
+    const W = bodyW + 2 * bulge + 2 * PAD;
+    const H = y1 + faltaExtra + 8 + LBL;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    // transform slike (rotacija / zrcalo) oko centra tela
     const rot = n(dz.rotacija) || 0, zr = (n(dz.zrcalo) === -1) ? -1 : 1;
     const rotated = (rot % 180) === 90;
-    const iw = rotated ? bh : bw, ih = rotated ? bw : bh;
+    const bbw = bodyW + 2 * bulge, bbh = bodyH;
+    const iw = rotated ? bbh : bbw, ih = rotated ? bbw : bbh;
     const ix = cx - iw / 2, iy = cy - ih / 2;
-    let tf = `rotate(${rot} ${cx} ${cy})`;
-    if (zr === -1) tf += ` translate(${2 * cx} 0) scale(-1 1)`;
+    let tf = `rotate(${rot} ${q2(cx)} ${q2(cy)})`;
+    if (zr === -1) tf += ` translate(${q2(2 * cx)} 0) scale(-1 1)`;
     const safe = String(url).replace(/"/g, "&quot;");
     const id = "kpf" + Math.random().toString(36).slice(2, 7);
     const esc = (x) => String(x || "").replace(/&/g, "&amp;").replace(/</g, "&lt;");
     const naziv = esc(c.naziv || "");
+    // telo sa blagim lukom sa strane (isti oblik kao buildSvgPro)
+    const body = `M ${q2(x0)} ${q2(y0)} C ${q2(x0 - bulge)} ${q2(y0 + bodyH * .3)} ${q2(x0 - bulge)} ${q2(y0 + bodyH * .7)} ${q2(x0)} ${q2(y1)} L ${q2(x1)} ${q2(y1)} C ${q2(x1 + bulge)} ${q2(y0 + bodyH * .7)} ${q2(x1 + bulge)} ${q2(y0 + bodyH * .3)} ${q2(x1)} ${q2(y0)} Z`;
     let g = "";
-    g += `<defs><clipPath id="c${id}"><rect x="${x0}" y="${y0}" width="${bw}" height="${bh}" rx="7"/></clipPath>`;
-    g += `<filter id="s${id}" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.18"/></filter></defs>`;
-    g += `<rect x="${x0}" y="${y0}" width="${bw}" height="${bh}" rx="7" fill="#ffffff" stroke="#0f172a" stroke-width="1.4" filter="url(#s${id})"/>`;
-    g += `<g clip-path="url(#c${id})"><image href="${safe}" x="${ix}" y="${iy}" width="${iw}" height="${ih}" transform="${tf}" preserveAspectRatio="xMidYMid slice"/></g>`;
-    g += `<rect x="${x0}" y="${y0}" width="${bw}" height="${bh}" rx="7" fill="none" stroke="#0f172a" stroke-width="1.4"/>`;
-    g += `<text x="${x0}" y="${y0 + bh + 20}" font-size="11" fill="#334155" font-weight="800" font-family="Inter,system-ui,Segoe UI,Arial,sans-serif">Prednja strana · ${sir}×${duz} mm${naziv ? " · " + naziv : ""}</text>`;
-    return { inner: g, vbW: W, vbH: H };
+    g += `<defs><clipPath id="c${id}"><path d="${body}"/></clipPath>`;
+    g += `<filter id="s${id}" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.16"/></filter></defs>`;
+    // klapna / header gore (iza tela)
+    if (imaKlapna) {
+        g += `<rect x="${q2(x0)}" y="${q2(ky)}" width="${q2(x1 - x0)}" height="${q2(y0 - ky)}" rx="3" fill="#f4f7fb" stroke="#0f172a" stroke-width="1.3"/>`;
+        g += `<line x1="${q2(x0)}" y1="${q2(y0)}" x2="${q2(x1)}" y2="${q2(y0)}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4 2"/>`;
+    }
+    // telo + ubačena slika (popuni)
+    g += `<path d="${body}" fill="#ffffff" stroke="#0f172a" stroke-width="1.6" filter="url(#s${id})"/>`;
+    g += `<g clip-path="url(#c${id})"><image href="${safe}" x="${q2(ix)}" y="${q2(iy)}" width="${q2(iw)}" height="${q2(ih)}" transform="${tf}" preserveAspectRatio="xMidYMid slice"/></g>`;
+    g += `<path d="${body}" fill="none" stroke="#0f172a" stroke-width="1.6"/>`;
+    // falta / doypack dole (naznaka pregiba, bez kota)
+    if (imaFalta) {
+        const fh = Math.min(n(c.extraMm) * s, bodyH * 0.12);
+        g += `<path d="M ${q2(x0 + 5)} ${q2(y1)} L ${q2(cx)} ${q2(y1 - fh)} L ${q2(x1 - 5)} ${q2(y1)}" fill="none" stroke="#b45309" stroke-width="1" stroke-dasharray="5 3"/>`;
+        if (dno === "doypack") g += `<path d="M ${q2(x0 + 3)} ${q2(y1)} Q ${q2(cx)} ${q2(y1 + 10)} ${q2(x1 - 3)} ${q2(y1)}" fill="none" stroke="#0f172a" stroke-width="1.4"/>`;
+    }
+    g += `<text x="${q2(x0 - bulge)}" y="${q2(H - 8)}" font-size="11" fill="#334155" font-weight="800" font-family="Inter,system-ui,Segoe UI,Arial,sans-serif">Prednja strana · ${sir}×${duz} mm${naziv ? " · " + naziv : ""}</text>`;
+    return { inner: g, vbW: q2(W), vbH: q2(H) };
 }
 
 // SVG string (za HTML-string renderere, npr. štampa naloga). "" ako nema štampe/slike.
