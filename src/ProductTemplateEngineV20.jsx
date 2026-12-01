@@ -4,7 +4,7 @@ import { RolnaDizajnEditor, PerforacijaEditor, ViseDizajnaEditor, TabakSkica, Po
 import { pantoneHex, pantoneSwatch, PANTONE_KEYS } from "./data/pantone.js";
 import { supabase } from "./supabase.js";
 import spulnaTechnicalDrawing from "./assets/spulna_technical_drawing.png";
-import CrtezKese, { kesaToConfig, TIPOVI } from "./CrtezKese.jsx";
+import CrtezKese, { KesaPrednja, kesaToConfig, TIPOVI } from "./CrtezKese.jsx";
 import { KESA_OPCIJE, FOOD_TEXT, POS_LBL, toCrtezKesa, KESA_GRUPE, KESA_TIP_PRESET } from "./kesaOpcije.js";
 import { KUTIJE, KUTIJA_LBL, proveriKutiju, predloziKutiju, kutijaPoKljucu, poPaletiZa } from "./kutije.js";
 import { useLang } from "./LanguageProvider.jsx";
@@ -4789,6 +4789,18 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                     <div style={{ maxWidth: 720, margin: "0 auto" }}>
                         <CrtezKese config={kesaToConfig(toCrtezKesa(form.kesa))} width="100%" />
                     </div>
+                    {/* PREDNJI POGLED SA DIZAJNOM — samo kad je flexo štampa (slika za izgled na kesi je ubačena). */}
+                    {(() => {
+                        const _cfg = kesaToConfig(toCrtezKesa(form.kesa));
+                        const _dz = _cfg.stampaDizajn || null;
+                        if (!_cfg.stampa || !(_dz && (_dz.url || _dz.src))) return null;
+                        return (
+                            <div style={{ maxWidth: 380, margin: "16px auto 0", textAlign: "center" }}>
+                                <div style={{ fontWeight: 900, color: "#0f766e", fontSize: 13, marginBottom: 8 }}>🖼️ Prednja strana kese (ide uz nalog)</div>
+                                <KesaPrednja config={_cfg} width="100%" />
+                            </div>
+                        );
+                    })()}
                 </Section>
 
                 <Section title={t("tmpl.transport")} color={GREEN}>

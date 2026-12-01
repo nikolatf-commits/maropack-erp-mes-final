@@ -6,7 +6,7 @@ import QRCode from "qrcode";
 import { enrichNalogForPrint, normalizeLayers, safeJson } from "./utils/nalogDataLink";
 import { pantoneHex } from "./data/pantone.js";
 import { translate, useLang } from "./LanguageProvider.jsx";
-import CrtezKese, { kesaToConfig, TIPOVI } from "./CrtezKese.jsx";
+import CrtezKese, { KesaPrednja, kesaToConfig, TIPOVI } from "./CrtezKese.jsx";
 import spulnaTechnicalDrawing from "./assets/spulna_technical_drawing.png";
 import { kutijaPoKljucu, KUTIJA_LBL } from "./kutije.js";
 import { toCrtezKesa, KESA_OPCIJE, KESA_GRUPE, KESA_TIP_PRESET, FOOD_TEXT, opcijaNaloga } from "./kesaOpcije.js";
@@ -2439,6 +2439,27 @@ export default function NalogLayoutPRO({ nalog = {}, activeTab }) {
                     <div className="pp">Strana 4 · crtež kese (prilog)</div>
                 </div>
             )}
+
+            {/* PREDNJA STRANA KESE SA DIZAJNOM — poseban prilog, SAMO kad je flexo štampa (čekboks „Š") + uploadovana slika. */}
+            {kesaRaw && (() => {
+                const _cfg = kesaToConfig(toCrtezKesa(kesaRaw));
+                const _dz = _cfg.stampaDizajn || null;
+                if (!_cfg.stampa || !(_dz && (_dz.url || _dz.src))) return null;
+                return (
+                    <div className="a4">
+                        <div className="body" style={{ padding: "24px 28px" }}>
+                            <div className="cap2">Prilog · uz nalog {broj}</div>
+                            <div className="bigttl">IZGLED KESE — PREDNJA STRANA (DIZAJN ŠTAMPE)</div>
+                            <div className="bigsub">{proizvod} · flexo štampa</div>
+                            <div style={{ marginTop: 14, maxWidth: 360 }}>
+                                <KesaPrednja config={_cfg} width="100%" />
+                            </div>
+                        </div>
+                        <div className="pp2">{broj}</div>
+                        <div className="pp">Strana 5 · izgled kese — prednja strana (prilog)</div>
+                    </div>
+                );
+            })()}
         </div>
     );
 }

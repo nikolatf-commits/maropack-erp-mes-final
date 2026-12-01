@@ -921,3 +921,62 @@ export default function CrtezKese({ config = {}, width = "100%", showKote = true
         />
     );
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PREDNJI POGLED KESE SA DIZAJNOM — poseban, realan prikaz prednje strane.
+// Prikazuje se SAMO kad je FLEXO ŠTAMPA uključena (čekboks „Š" na materijalu →
+// kesa.options.stampa) I kad je uploadovana slika dizajna. Tehnički crtež
+// (CrtezKese) ostaje nedirnut. Slika POPUNJAVA celu prednju stranu (slice).
+// ─────────────────────────────────────────────────────────────────────────────
+function buildPrednjaInner(c) {
+    const dz = c.stampaDizajn || null;
+    const url = dz && (dz.url || dz.src || "");
+    if (!c.stampa || !url) return null;   // bez flexo štampe ili bez slike → nema prednjeg pogleda
+    const n = (x) => Number(String(x ?? "").replace(",", ".")) || 0;
+    const sir = n(c.sirina) || 95, duz = n(c.duzina) || 175;
+    const PAD = 18, LBL = 30, W = 300;
+    const sc = (W - 2 * PAD) / sir;
+    const bw = sir * sc, bh = duz * sc;
+    const H = bh + 2 * PAD + LBL;
+    const x0 = PAD, y0 = PAD, cx = x0 + bw / 2, cy = y0 + bh / 2;
+    const rot = n(dz.rotacija) || 0, zr = (n(dz.zrcalo) === -1) ? -1 : 1;
+    const rotated = (rot % 180) === 90;
+    const iw = rotated ? bh : bw, ih = rotated ? bw : bh;
+    const ix = cx - iw / 2, iy = cy - ih / 2;
+    let tf = `rotate(${rot} ${cx} ${cy})`;
+    if (zr === -1) tf += ` translate(${2 * cx} 0) scale(-1 1)`;
+    const safe = String(url).replace(/"/g, "&quot;");
+    const id = "kpf" + Math.random().toString(36).slice(2, 7);
+    const esc = (x) => String(x || "").replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const naziv = esc(c.naziv || "");
+    let g = "";
+    g += `<defs><clipPath id="c${id}"><rect x="${x0}" y="${y0}" width="${bw}" height="${bh}" rx="7"/></clipPath>`;
+    g += `<filter id="s${id}" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.18"/></filter></defs>`;
+    g += `<rect x="${x0}" y="${y0}" width="${bw}" height="${bh}" rx="7" fill="#ffffff" stroke="#0f172a" stroke-width="1.4" filter="url(#s${id})"/>`;
+    g += `<g clip-path="url(#c${id})"><image href="${safe}" x="${ix}" y="${iy}" width="${iw}" height="${ih}" transform="${tf}" preserveAspectRatio="xMidYMid slice"/></g>`;
+    g += `<rect x="${x0}" y="${y0}" width="${bw}" height="${bh}" rx="7" fill="none" stroke="#0f172a" stroke-width="1.4"/>`;
+    g += `<text x="${x0}" y="${y0 + bh + 20}" font-size="11" fill="#334155" font-weight="800" font-family="Inter,system-ui,Segoe UI,Arial,sans-serif">Prednja strana · ${sir}×${duz} mm${naziv ? " · " + naziv : ""}</text>`;
+    return { inner: g, vbW: W, vbH: H };
+}
+
+// SVG string (za HTML-string renderere, npr. štampa naloga). "" ako nema štampe/slike.
+export function kesaPrednjaSvgString(config = {}) {
+    const r = buildPrednjaInner({ ...DEFAULTS, ...config });
+    if (!r) return "";
+    return `<svg viewBox="0 0 ${r.vbW} ${r.vbH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto">${r.inner}</svg>`;
+}
+
+// React komponenta — vrati null kad nema flexo štampe/slike (bezbedno je uvek je renderovati).
+export function KesaPrednja({ config = {}, width = "100%", style }) {
+    const r = buildPrednjaInner({ ...DEFAULTS, ...config });
+    if (!r) return null;
+    return (
+        <svg
+            viewBox={`0 0 ${r.vbW} ${r.vbH}`}
+            width={width}
+            xmlns="http://www.w3.org/2000/svg"
+            style={{ maxWidth: "100%", height: "auto", ...style }}
+            dangerouslySetInnerHTML={{ __html: r.inner }}
+        />
+    );
+}
