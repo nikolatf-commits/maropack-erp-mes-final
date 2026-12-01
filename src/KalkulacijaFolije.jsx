@@ -417,6 +417,8 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
                         if (data) kal = { ...kal, ...data };
                     } catch (e) { /* fetch pao → koristi kopiju iz liste */ }
                 }
+                // Stariji zapisi mogu imati detalje u `data` — iznesi na vrh (bez gaženja kolona).
+                if (kal && kal.data && typeof kal.data === 'object') kal = { ...kal.data, ...kal };
                 console.log('📝 Učitavam kalkulaciju za izmenu:', kal);
                 // Samo integer id omogućava "Sačuvaj izmene". String pseudo-id iz templejta →
                 // editId ostaje NULL, pa se prva izmena čuva kao NOVA (insert) sa ispravnim
@@ -531,7 +533,7 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
                 // AUTORITATIVNO: vrati ulaze iz snapshot-a u rezultati (preživljava i ako neka
                 // zasebna kolona — npr. kaширanje — ne round-trip-uje kroz bazu).
                 {
-                    let _rz = kal.rezultati;
+                    let _rz = kal.rezultati || (kal.data && kal.data.rezultati);
                     if (typeof _rz === 'string') { try { _rz = JSON.parse(_rz); } catch (e) { _rz = null; } }
                     const _ul = _rz && _rz._ulaz;
                     if (_ul) {

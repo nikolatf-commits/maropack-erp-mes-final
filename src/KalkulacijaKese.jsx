@@ -313,13 +313,26 @@ export default function KalkulacijaKese({ setPage }) {
     useEffect(() => {
         const raw = localStorage.getItem('editKalkulacija');
         if (!raw) return;
-        let kal = null;
-        try { kal = JSON.parse(raw); } catch (e) { localStorage.removeItem('editKalkulacija'); return; }
-        if (!kal || (kal.tip || '').toLowerCase() !== 'kesa') return; // nije kesa → ostavi ključ odgovarajućem ekranu
+        let kal0 = null;
+        try { kal0 = JSON.parse(raw); } catch (e) { localStorage.removeItem('editKalkulacija'); return; }
+        if (!kal0 || (kal0.tip || '').toLowerCase() !== 'kesa') return; // nije kesa → ostavi ključ odgovarajućem ekranu
         // NAŠ je (kesa) → ukloni ODMAH (jednokratno), da zaostali ključ kasnije ne preotme template prefill.
         localStorage.removeItem('editKalkulacija');
+        editLoaded.current = true;
+        (async () => {
+          let kal = kal0;
+          // AUTORITATIVNO IZ BAZE (skalabilno, 2000+ proizvoda): sačuvana kalkulacija (numerički id)
+          // se povlači SVEŽA i PUNA iz baze po ID-u — otvara se sa SVIM podacima, nezavisno od
+          // localStorage-a/kvote. Ako red ima detalje u `data`, iznesemo ih na vrh (bez gaženja kolona).
+          const _idNum = Number(kal && kal.id);
+          if (Number.isInteger(_idNum) && _idNum > 0 && !kal.iz_template) {
+              try {
+                  const { data: row } = await supabase.from('kalkulacije_kese').select('*').eq('id', _idNum).single();
+                  if (row) kal = { ...kal, ...row, tip: 'kesa' };
+              } catch (e) { /* ostaje verzija iz localStorage-a */ }
+          }
+          if (kal && kal.data && typeof kal.data === 'object') kal = { ...kal.data, ...kal };
         try {
-            editLoaded.current = true;
             localStorage.removeItem('maropack_pending_template_calculation'); // ne dozvoli hijack
             // Kolona `id` je INTEGER — pseudo-id iz templejta ("KAL-TPL-...") ne sme u update.
             // Samo ceo broj kal.id → editId; string pseudo-id → NULL, pa prva izmena ide kao NOVA.
@@ -353,7 +366,7 @@ export default function KalkulacijaKese({ setPage }) {
                 setOpts(o => ({ ...o, eurozumba: !!kal.eurozumba, duplofan: !!kal.duplofan, anleger: !!kal.anleger, perforacija: !!kal.perforacija, utor: !!kal.utor }));
             }
             // Vrati SVE opcije i njihove (izmenjene) cene iz snapshot-a ulaza.
-            let _rez = kal.rezultati;
+            let _rez = kal.rezultati || (kal.data && kal.data.rezultati);
             if (typeof _rez === 'string') { try { _rez = JSON.parse(_rez); } catch (e) { _rez = null; } }
             const _ul = _rez && _rez._ulaz;
             if (_ul) {
@@ -393,6 +406,7 @@ export default function KalkulacijaKese({ setPage }) {
                 if (_ul.tplExtra && typeof _ul.tplExtra === 'object') setTplExtra(_ul.tplExtra);
             }
         } catch (e) { /* ignore */ }
+        })();
     }, []);
 
     // ✅ V26: Template → Kalkulacija realno mapiranje za kese.
@@ -619,12 +633,18 @@ export default function KalkulacijaKese({ setPage }) {
         const taktN = Number(takta) || 0;
         const banN = Math.max(1, Number(ban) || 1);
         const koefN = Number(koefIsk) || 0;
-        const ucinakMin = taktN * banN * koefN;                       // kesa/min (efektivno)
-        const masVremeMin = ucinakMin > 0 ? (kolicina / ucinakMin) : 0; // min za ceo nalog
-        const masVremeH = masVremeMin / 60;                            // sati za ceo nalog
-        const masUkupno = masVremeH * (Number(cenaMasSat) || 0);       // € ukupno za ceo nalog
-        const masPer1000 = kolicina > 0 ? (masUkupno * 1000 / kolicina) : 0; // € / 1000 kom
+        const ucinakMin = taktN * banN * koefN;                        // kesa/min (efektivno)
+        // PRORAČUN PO 1000 KOM (ne po celom nalogu): vreme za 1000 kom → × cena/sat.
+        // Tako trošak ne zavisi od količine i ne „naduvava" se na velikim nalozima.
+        const vremePer1000 = ucinakMin > 0 ? (1000 / ucinakMin) : 0;   // min za 1000 kom
+        const jed1000Sat = (ucinakMin * 60) / 1000;                    // koliko × 1000 kom mašina uradi za sat
+        // Trošak po 1000 kom = cena/sat ÷ (broj hiljada koje se urade za sat). Isto kao vreme×cena.
+        const masPer1000 = jed1000Sat > 0 ? ((Number(cenaMasSat) || 0) / jed1000Sat) : 0; // € / 1000 kom
+        const masVremeMin = ucinakMin > 0 ? (kolicina / ucinakMin) : 0; // min za ceo nalog (samo prikaz)
+        const masVremeH = masVremeMin / 60;                            // sati za ceo nalog (samo prikaz)
+        const masUkupno = masPer1000 * (kolicina / 1000);              // € ukupno (iz vrednosti po 1000)
 
+        // OSNOVNA = materijal + opcije + MAŠINSKI trošak (po 1000 kom); marža ide na CEO zbir.
         const osnovna = cenaMatKom + stmTr + adhTr + ostaleOpcije + kliseTr + trTr + ojTr + kasTr + lepakTrosak + lakTr + masPer1000;
         const konacna = osnovna * (1 + marza / 100) + setupPer1000;
 
@@ -654,7 +674,7 @@ export default function KalkulacijaKese({ setPage }) {
             kasProlazi,
             setup1000: setupPer1000,
             setupUkupno,
-            masVremeMin, masVremeH, masUkupno, masPer1000, ucinakMin,
+            masVremeMin, masVremeH, masUkupno, masPer1000, ucinakMin, vremePer1000, jed1000Sat,
             osnovna,
             saSkartom: cenaMatKom * (1 + skart / 100) + stmTr + adhTr + ostaleOpcije + kliseTr + trTr + ojTr + kasTr + lepakTrosak + lakTr,
             konacna,
@@ -944,7 +964,15 @@ export default function KalkulacijaKese({ setPage }) {
 
     return (
         <div style={s.wrap}>
-            <AIPomoc ekran="Kalkulacija kese" kontekst={() => ({ naziv, kupac, oznaka_upita: oznakaUpita, sirina, duzina, klapna, falta, orijentacija, kolicina, skart, marza, materijali, rezultat: rez })} />
+            <AIPomoc ekran="Kalkulacija kese" kontekst={() => ({
+                naziv, kupac, oznaka_upita: oznakaUpita, sirina, duzina, klapna, falta, orijentacija, kolicina, skart, marza, materijali,
+                masinski_trosak: {
+                    takt_kesa_min: takta, ban_kesa_po_taktu: ban, koeficijent_iskoriscenja: koefIsk, cena_masine_eur_sat: cenaMasSat,
+                    objasnjenje: "Mašinski trošak = cena_masine_eur_sat ÷ (takt × ban × koef × 60 / 1000) = €/1000 kom. Tj. cena/sat podeljena koliko hiljada kom mašina uradi za sat. Ulazi u osnovnu cenu, pa marža ide na ceo zbir (osnovna + mašinski).",
+                    ucinak_kesa_min: rez.ucinakMin, kesa_na_sat: Math.round((rez.ucinakMin || 0) * 60), eur_po_1000: rez.masPer1000, eur_ukupno: rez.masUkupno,
+                },
+                rezultat: rez,
+            })} />
             {/* HEADER */}
             <div style={{ background: 'linear-gradient(135deg, #0d9488 0%, #115e59 100%)', padding: 40, borderRadius: 16, color: 'white', marginBottom: 20, position: 'relative' }}>
                 <div style={{ position: 'absolute', top: 40, right: 40, display: 'flex', gap: 8, background: 'rgba(255,255,255,0.2)', padding: 6, borderRadius: 50 }}>
@@ -1007,9 +1035,9 @@ export default function KalkulacijaKese({ setPage }) {
                                 <Field label="Cena mašine (€/sat)" value={cenaMasSat} onChange={setCenaMasSat} type="number" />
                             </div>
                             <div style={{ fontSize: '11px', color: '#0d9488', fontWeight: 800, marginTop: '7px', lineHeight: 1.6 }}>
-                                Efektivni učinak: <b>{(rez.ucinakMin || 0).toFixed(1)} kesa/min</b> · Vreme naloga: <b>{(rez.masVremeMin || 0).toFixed(1)} min ({(rez.masVremeH || 0).toFixed(2)} h)</b>
-                                <br />Mašinski trošak: <b>{(rez.masPer1000 || 0).toFixed(3)} €/1000 kom</b> · ukupno za {Number(kolicina || 0).toLocaleString('sr-RS')} kom: <b>{(rez.masUkupno || 0).toFixed(2)} €</b>
-                                <div style={{ color: '#64748b', fontWeight: 600, marginTop: '2px' }}>Formula: količina ÷ (takt × ban × koef) = vreme (min); ÷ 60 × cena/sat = trošak. Ulazi u osnovnu vrednost → marža se računa i na mašinski trošak.</div>
+                                Učinak: <b>{(rez.ucinakMin || 0).toFixed(1)} kesa/min</b> = <b>{((rez.ucinakMin || 0) * 60).toLocaleString('sr-RS', { maximumFractionDigits: 0 })} kesa/h</b>
+                                <br />Mašinski trošak = cena/sat ÷ kesa/h = <b>{(Number(cenaMasSat) || 0).toFixed(0)} € ÷ {((rez.ucinakMin || 0) * 60).toLocaleString('sr-RS', { maximumFractionDigits: 0 })}</b> = <b>{((rez.masPer1000 || 0) / 1000).toFixed(4)} €/kesa</b> = <b>{(rez.masPer1000 || 0).toFixed(2)} €/1000 kom</b> <span style={{ color: '#64748b', fontWeight: 600 }}>(ceo nalog {(rez.masUkupno || 0).toFixed(2)} €)</span>
+                                <div style={{ color: '#64748b', fontWeight: 600, marginTop: '2px' }}>Mašinski trošak (po 1000 kom) se dodaje na osnovnu cenu, pa marža ide na ceo zbir (osnovna + mašinski).</div>
                             </div>
                         </div>
 

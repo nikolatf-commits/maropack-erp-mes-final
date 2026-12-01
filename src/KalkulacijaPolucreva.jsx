@@ -100,12 +100,25 @@ export default function KalkulacijaPolucreva({ setPage }) {
 
     // ── Učitavanje za IZMENU — localStorage 'maropack_edit_kalk_polucrevo' ──
     useEffect(() => {
+        const raw = localStorage.getItem('maropack_edit_kalk_polucrevo');
+        if (!raw) return;
+        localStorage.removeItem('maropack_edit_kalk_polucrevo');
+        let k0 = null;
+        try { k0 = JSON.parse(raw); } catch (e) { return; }
+        (async () => {
+          let k = k0;
+          // AUTORITATIVNO IZ BAZE (2000+): polucrevo živi u kalkulacije_kese — svež, pun red po ID-u.
+          const _idNum = Number(k && k.id);
+          if (Number.isInteger(_idNum) && _idNum > 0 && !k.iz_template) {
+              try {
+                  const { data: row } = await supabase.from('kalkulacije_kese').select('*').eq('id', _idNum).single();
+                  if (row) k = { ...k, ...row };
+              } catch (e) { /* ostaje verzija iz localStorage-a */ }
+          }
+          if (k && k.data && typeof k.data === 'object') k = { ...k.data, ...k };
         try {
-            const raw = localStorage.getItem('maropack_edit_kalk_polucrevo');
-            if (!raw) return;
-            localStorage.removeItem('maropack_edit_kalk_polucrevo');
-            const k = JSON.parse(raw);
-            const p = (k.rezultati && k.rezultati._ulaz && k.rezultati._ulaz.polja) || {};
+            const _rez = k.rezultati || (k.data && k.data.rezultati) || null;
+            const p = (_rez && _rez._ulaz && _rez._ulaz.polja) || {};
             if (k.id) setEditId(k.id);
             setNaziv(k.naziv || p.naziv || '');
             setKupac(k.kupac || p.kupac || '');
@@ -119,7 +132,7 @@ export default function KalkulacijaPolucreva({ setPage }) {
             setSirinaMaterijala(n(p.sirinaMaterijala ?? k.sirina_materijala));
             setImaVar(!!p.imaVar); setImaFalta(!!p.imaFalta); setFalta(n(p.falta)); setImaKlapna(!!p.imaKlapna); setKlapna(n(p.klapna));
             if (Array.isArray(k.materijali) && k.materijali.length) setMaterijali(k.materijali.map((m) => ({ ...m, vrsta: m.vrsta || m.tip || 'OPP', tip: m.tip || m.vrsta || 'OPP', debljina: String(m.debljina ?? ''), tezina: n(m.tezina ?? m.gm2 ?? m.tezinaGm2 ?? m.gsm), cena: n(m.cena ?? m.cena_kg) })));
-            const u = (k.rezultati && k.rezultati._ulaz) || {};
+            const u = (_rez && _rez._ulaz) || {};
             if (u.opts) setOpts({ perforacija: false, var: false, pakHrana: false, ...u.opts });
             if (u.cene) {
                 if (u.cene.perfCena != null) setPerfCena(u.cene.perfCena);
@@ -131,6 +144,7 @@ export default function KalkulacijaPolucreva({ setPage }) {
             if (p.napomena != null) setNapomena(p.napomena);
             if (p.zeljCena != null) setZeljCena(p.zeljCena);
         } catch (e) { /* ignore */ }
+        })();
     }, []);
 
     // ── PREFILL IZ TEMPLEJTA (templejt → kalkulacija) — „maropack_pending_template_calculation" ──

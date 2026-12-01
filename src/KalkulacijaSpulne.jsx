@@ -47,15 +47,27 @@ export default function KalkulacijaSpulne({ setPage } = {}) {
     useEffect(() => {
         const raw = localStorage.getItem('editKalkulacija');
         if (!raw) return;
+        let kal0 = null;
+        try { kal0 = JSON.parse(raw); } catch (e) { localStorage.removeItem('editKalkulacija'); return; }
+        if (!kal0 || (kal0.tip || '').toLowerCase() !== 'spulna') return; // samo špulne ovde
+        localStorage.removeItem('editKalkulacija');
+        editLoaded.current = true;
+        (async () => {
+          let kal = kal0;
+          // Kolona `id` je INTEGER — pseudo-id iz templejta ("KAL-TPL-...") ne sme u update.
+          // Samo ceo broj kal.id → editId; string pseudo-id → NULL, pa prva izmena ide kao NOVA.
+          const toIntId = (x) => { const n = Number(x); return Number.isInteger(n) && n > 0 ? n : null; };
+          const realId = toIntId(kal?.id);
+          // AUTORITATIVNO IZ BAZE (2000+): svež, pun red po ID-u → otvara se sa SVIM podacima.
+          if (realId && !kal.iz_template) {
+              try {
+                  const { data: row } = await supabase.from('kalkulacije_spulne').select('*').eq('id', realId).maybeSingle();
+                  if (row) kal = { ...kal, ...row, tip: 'spulna' };
+              } catch (e) { /* ostaje verzija iz localStorage-a */ }
+          }
+          if (kal && kal.data && typeof kal.data === 'object') kal = { ...kal.data, ...kal };
         try {
-            const kal = JSON.parse(raw);
-            if ((kal.tip || '').toLowerCase() !== 'spulna') return; // samo špulne ovde
-            editLoaded.current = true;
             localStorage.removeItem('maropack_pending_template_calculation'); // ne dozvoli hijack
-            // Kolona `id` je INTEGER — pseudo-id iz templejta ("KAL-TPL-...") ne sme u update.
-            // Samo ceo broj kal.id → editId; string pseudo-id → NULL, pa prva izmena ide kao NOVA.
-            const toIntId = (x) => { const n = Number(x); return Number.isInteger(n) && n > 0 ? n : null; };
-            const realId = toIntId(kal?.id);
             if (realId) setEditId(realId);
             if (kal.naziv) setNaziv(kal.naziv);
             if (kal.kupac) setKupac(kal.kupac);
@@ -72,7 +84,8 @@ export default function KalkulacijaSpulne({ setPage } = {}) {
 
             // AUTORITATIVNA obnova iz snapshot-a (rezultati._ulaz) — vraća TAČNO ono što je sačuvano,
             // uključujući troškove, kutiju, hilznu, transport, kaширanje i lak koji nemaju svoje kolone.
-            const u = kal.rezultati && kal.rezultati._ulaz;
+            const _rezS = kal.rezultati || (kal.data && kal.data.rezultati);
+            const u = _rezS && _rezS._ulaz;
             if (u && typeof u === 'object') {
                 if (u.naziv !== undefined) setNaziv(u.naziv || '');
                 if (u.kupac !== undefined) setKupac(u.kupac || '');
@@ -108,6 +121,7 @@ export default function KalkulacijaSpulne({ setPage } = {}) {
 
             localStorage.removeItem('editKalkulacija');
         } catch (e) { /* ignore */ }
+        })();
     }, []);
 
     // Materijal
