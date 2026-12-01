@@ -2443,16 +2443,18 @@ export default function NalogLayoutPRO({ nalog = {}, activeTab }) {
             {/* PREDNJA STRANA KESE SA DIZAJNOM — poseban prilog, SAMO kad je flexo štampa (čekboks „Š") + uploadovana slika. */}
             {kesaRaw && (() => {
                 const _cfg = kesaToConfig(toCrtezKesa(kesaRaw));
-                const _dz = _cfg.stampaDizajn || null;
-                if (!_cfg.stampa || !(_dz && (_dz.url || _dz.src))) return null;
+                const pick = (o) => (o && (o.url || o.src || o.slika)) ? o : null;
+                const _dz = pick(kesaRaw.stampa && kesaRaw.stampa.dizajn) || pick(kesaRaw.skicaDizajn);
+                if (!_dz) return null;
+                const _cfg2 = { ..._cfg, stampaDizajn: { ..._dz, url: _dz.url || _dz.src || _dz.slika }, stampa: true };
                 return (
                     <div className="a4">
                         <div className="body" style={{ padding: "24px 28px" }}>
                             <div className="cap2">Prilog · uz nalog {broj}</div>
                             <div className="bigttl">IZGLED KESE — PREDNJA STRANA (DIZAJN ŠTAMPE)</div>
                             <div className="bigsub">{proizvod} · flexo štampa</div>
-                            <div style={{ marginTop: 14, maxWidth: 360 }}>
-                                <KesaPrednja config={_cfg} width="100%" />
+                            <div style={{ marginTop: 14, display: "flex", justifyContent: "center" }}>
+                                <KesaPrednja config={_cfg2} width="100%" style={{ maxWidth: 520, width: "100%" }} />
                             </div>
                         </div>
                         <div className="pp2">{broj}</div>

@@ -4789,15 +4789,18 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                     <div style={{ maxWidth: 720, margin: "0 auto" }}>
                         <CrtezKese config={kesaToConfig(toCrtezKesa(form.kesa))} width="100%" />
                     </div>
-                    {/* PREDNJI POGLED SA DIZAJNOM — samo kad je flexo štampa (slika za izgled na kesi je ubačena). */}
+                    {/* PREDNJI POGLED SA DIZAJNOM — koristi UBAČENI „Dizajn za štampu" (stampa.dizajn),
+                        a rezerva je „Slika za izgled na skici kese" (skicaDizajn). Dizajn POPUNJAVA telo. */}
                     {(() => {
                         const _cfg = kesaToConfig(toCrtezKesa(form.kesa));
-                        const _dz = _cfg.stampaDizajn || null;
-                        if (!_cfg.stampa || !(_dz && (_dz.url || _dz.src))) return null;
+                        const pick = (o) => (o && (o.url || o.src || o.slika)) ? o : null;
+                        const _dz = pick(form.kesa && form.kesa.stampa && form.kesa.stampa.dizajn) || pick(form.kesa && form.kesa.skicaDizajn);
+                        if (!_dz) return null;
+                        const _cfg2 = { ..._cfg, stampaDizajn: { ..._dz, url: _dz.url || _dz.src || _dz.slika }, stampa: true };
                         return (
-                            <div style={{ maxWidth: 380, margin: "16px auto 0", textAlign: "center" }}>
-                                <div style={{ fontWeight: 900, color: "#0f766e", fontSize: 13, marginBottom: 8 }}>🖼️ Prednja strana kese (ide uz nalog)</div>
-                                <KesaPrednja config={_cfg} width="100%" />
+                            <div style={{ maxWidth: 720, margin: "18px auto 0", textAlign: "center" }}>
+                                <div style={{ fontWeight: 900, color: "#0f766e", fontSize: 14, marginBottom: 10 }}>🖼️ Prednja strana kese sa dizajnom (ide uz nalog)</div>
+                                <KesaPrednja config={_cfg2} width="100%" style={{ maxWidth: 440, width: "100%" }} />
                             </div>
                         );
                     })()}

@@ -400,31 +400,11 @@ function buildSvgPro(c, u, lang = "sr") {
         stampaSamoZnak = samoZnak;
         if (!samoZnak) {
             g += `<rect x="${q(px)}" y="${q(py)}" width="${q(pw)}" height="${q(ph)}" rx="2" fill="#0d948810" stroke="${TEAL}" stroke-width="1" stroke-dasharray="4 3"/>`;
-            if (dzUrl) {
-                // UPLOADOVANA SLIKA DIZAJNA — rotacija / skala / zrcalo, isečena na polje štampe (kao kod folije)
-                const rot = Number(dz.rotacija) || 0;
-                const zr = (Number(dz.zrcalo) === -1) ? -1 : 1;
-                const spct = (Number(dz.sirinaPct) || 100) / 100;
-                const vpct = (Number(dz.visinaPct) || 100) / 100;
-                // na 90°/270° zamena širine i visine da slika i dalje "leži" u polju
-                const rotated = (rot % 180) === 90;
-                const boxW = rotated ? ph : pw, boxH = rotated ? pw : ph;
-                const iw = boxW * spct, ih = boxH * vpct;
-                const cxR = px + pw / 2, cyR = py + ph / 2;
-                const ix = cxR - iw / 2, iy = cyR - ih / 2;
-                const clipId = "stclip" + u;
-                d += `<clipPath id="${clipId}"><rect x="${q(px)}" y="${q(py)}" width="${q(pw)}" height="${q(ph)}" rx="2"/></clipPath>`;
-                let tf = `rotate(${rot} ${q(cxR)} ${q(cyR)})`;
-                if (zr === -1) tf += ` translate(${q(2 * cxR)} 0) scale(-1 1)`;
-                const safeUrl = String(dzUrl).replace(/"/g, "&quot;");
-                g += `<g clip-path="url(#${clipId})"><image href="${safeUrl}" x="${q(ix)}" y="${q(iy)}" width="${q(iw)}" height="${q(ih)}" transform="${tf}" preserveAspectRatio="xMidYMid meet"/></g>`;
-                g += `<rect x="${q(px)}" y="${q(py)}" width="${q(pw)}" height="${q(ph)}" rx="2" fill="none" stroke="${TEAL}" stroke-width="1" stroke-dasharray="4 3"/>`;
-            } else {
-                // Tekst UVEK staje u okvir štampe: prelom po širini + smanjenje fonta do visine (fitText).
-                const fitS = fitText(String(motivTxt || "ŠTAMPA"), pw - 6, ph - 4, 11, 4, 0.70);
-                let ty = py + ph / 2 - (fitS.lines.length * fitS.lh) / 2 + fitS.fs * 0.82;
-                for (const l of fitS.lines) { g += `<text x="${q(px + pw / 2)}" y="${q(ty)}" font-size="${q(fitS.fs)}" fill="${TEAL}" text-anchor="middle" font-weight="700" font-family="Inter,system-ui,Segoe UI,Arial,sans-serif">${String(l).replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text>`; ty += fitS.lh; }
-            }
+            // TEHNIČKI CRTEŽ: polje štampe je SAMO oznaka (tekst), NIKAD ubačena slika.
+            // Ubačeni dizajn se prikazuje isključivo na ODVOJENOM prednjem pogledu (KesaPrednja).
+            const fitS = fitText(String(motivTxt || "ŠTAMPA"), pw - 6, ph - 4, 11, 4, 0.70);
+            let ty = py + ph / 2 - (fitS.lines.length * fitS.lh) / 2 + fitS.fs * 0.82;
+            for (const l of fitS.lines) { g += `<text x="${q(px + pw / 2)}" y="${q(ty)}" font-size="${q(fitS.fs)}" fill="${TEAL}" text-anchor="middle" font-weight="700" font-family="Inter,system-ui,Segoe UI,Arial,sans-serif">${String(l).replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text>`; ty += fitS.lh; }
         }
         // Reciklažni znak (trougao). Ako je zadata pozicija → kotira se od IVICA KESE
         // (leva/desna ivica + od dna). Bez pozicije → donji-desni ugao polja štampe.
