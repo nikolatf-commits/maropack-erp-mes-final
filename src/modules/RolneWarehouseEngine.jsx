@@ -4785,10 +4785,35 @@ function MobileCameraScanner({ mode, onClose, onScan }) {
 
 
 function PopisTab({ card, input, btn, lbl, popisQr, setPopisQr, findPopisRoll, popisRoll, popisForm, setPopisForm, confirmInventoryCount, estimateKgForMeters, onOpenScanner, onOpenLocationScanner, locationParts, popisScope, setPopisScope, popisScopeOptions = [], popisScopeLabel = (x) => x, popisSessionId, resetPopisSession, popisExpectedRolls = [], popisCountedRows = [], popisCountedRolls = [], popisMissingRolls = [], popisExtraRows = [], popisGotovo = false, popisProcenat = 0, zavrsiPopis, izveziPopisExcel, popisBusy = false }) {
+    // DVA KORAKA: prvo izbor magacina/opsega, pa TEK ONDA skeniranje.
+    // PopisTab se iznova montira kad se otvori kartica popisa, pa uvek počinje od izbora.
+    const [popisStarted, setPopisStarted] = useState(false);
+
+    // ── KORAK 1: izbor magacina / opsega (bez skeniranja) ──
+    if (!popisStarted) {
+        return <div style={{ display: "grid", gap: 14 }}>
+            <div style={card}>
+                <div style={{ fontWeight: 950, fontSize: 20, marginBottom: 6 }}>📲 QR popis rolni</div>
+                <div style={{ color: "#64748b", fontSize: 13, marginBottom: 16 }}>Prvo izaberi <b>magacin / opseg</b> koji popisuješ. Skeniranje se otvara tek pošto klikneš „Započni popis".</div>
+                <label style={{ display: "block", marginBottom: 12 }}><span style={lbl}>Magacin / opseg popisa</span>
+                    <select style={{ ...input, fontSize: 16, fontWeight: 800 }} value={popisScope} onChange={(e) => { setPopisScope(e.target.value); setPopisForm((f) => ({ ...f, lokacija: "" })); }}>
+                        {popisScopeOptions.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+                    </select>
+                </label>
+                <label style={{ display: "block", marginBottom: 16 }}><span style={lbl}>Popis sesija</span><input style={input} value={popisSessionId} readOnly /></label>
+                <button onClick={() => setPopisStarted(true)} style={{ ...btn, width: "100%", padding: 16, fontSize: 16, background: "#16a34a", color: "#fff", fontWeight: 950 }}>▶ Započni popis — {popisScopeLabel(popisScope)}</button>
+            </div>
+        </div>;
+    }
+
+    // ── KORAK 2: skeniranje i izveštaj (posle izbora magacina) ──
     return <div style={{ display: "grid", gap: 14 }}>
         <div style={card}>
-            <div style={{ fontWeight: 950, fontSize: 20, marginBottom: 6 }}>📲 QR popis rolni</div>
-            <div style={{ color: "#64748b", fontSize: 12, marginBottom: 14 }}>Izaberi opseg (sve rolne, ceo magacin, konkretnu lokaciju ili rolne bez lokacije), pa skeniraj QR kodove. Na kraju vidiš šta nedostaje i šta je višak/na pogrešnoj lokaciji, i možeš da izvezeš u Excel.</div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
+                <div style={{ fontWeight: 950, fontSize: 20 }}>📲 QR popis — {popisScopeLabel(popisScope)}</div>
+                <button onClick={() => setPopisStarted(false)} style={{ ...btn, background: "#f1f5f9", color: "#334155", fontWeight: 900 }}>← Promeni magacin</button>
+            </div>
+            <div style={{ color: "#64748b", fontSize: 12, marginBottom: 14 }}>Skeniraj QR kodove rolni. Na kraju vidiš šta nedostaje i šta je višak/na pogrešnoj lokaciji, i možeš da izvezeš u Excel.</div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 }}>
                 <label><span style={lbl}>Opseg popisa (lokacija)</span><select style={input} value={popisScope} onChange={(e) => { setPopisScope(e.target.value); setPopisForm((f) => ({ ...f, lokacija: "" })); }}>
                     {popisScopeOptions.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
@@ -4815,7 +4840,7 @@ function PopisTab({ card, input, btn, lbl, popisQr, setPopisQr, findPopisRoll, p
             <label><span style={lbl}>QR / Broj rolne</span><input style={{ ...input, fontSize: 16, fontWeight: 800 }} value={popisQr} onChange={(e) => setPopisQr(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") findPopisRoll(); }} placeholder="Skeniraj ROLNA-..." /></label>
             <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
                 <button onClick={findPopisRoll} style={{ ...btn, background: "#2563eb", color: "#fff" }}>Pronađi rolnu</button>
-                <button onClick={resetPopisSession} style={{ ...btn, background: "#f1f5f9", color: "#334155" }}>Novi popis</button>
+                <button onClick={() => { resetPopisSession && resetPopisSession(); setPopisStarted(false); }} style={{ ...btn, background: "#f1f5f9", color: "#334155" }}>Novi popis</button>
             </div>
         </div>
 

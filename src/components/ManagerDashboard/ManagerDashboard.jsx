@@ -5,6 +5,9 @@ import {
     buildSkartPoNalogu,
     buildSkartPoFazi,
     buildNaloziPoKreatoru,
+    buildTrajanjePoNalogu,
+    prosecnoTrajanjeNaloga,
+    fmtTrajanje,
     calcManagerKPIs,
     formatNumber,
     loadDashboardData,
@@ -82,6 +85,8 @@ export default function ManagerDashboard() {
     const skartNalozi = useMemo(() => buildSkartPoNalogu(data), [data]);
     const skartFaze = useMemo(() => buildSkartPoFazi(data), [data]);
     const kreatori = useMemo(() => buildNaloziPoKreatoru(data), [data]);
+    const trajanja = useMemo(() => buildTrajanjePoNalogu(data), [data]);
+    const prosTraj = useMemo(() => prosecnoTrajanjeNaloga(trajanja), [trajanja]);
 
     return (
         <div style={styles.page}>
@@ -110,6 +115,7 @@ export default function ManagerDashboard() {
             <div style={styles.tabs}>
                 {[
                     ["radnici", "👥 Radnici"],
+                    ["trajanje", "⏱️ Trajanje naloga"],
                     ["skart", "🗑️ Škart"],
                     ["kreatori", "🧾 Po kreatoru"],
                     ["zastoji", "⏸️ Zastoji"],
@@ -126,6 +132,10 @@ export default function ManagerDashboard() {
                         <input value={search} onChange={e => setSearch(e.target.value)} placeholder="🔍 Pretraži radnike..." style={styles.search} />
                         {filteredWorkers.length === 0 ? <Empty text="Nema završenih operacija u izabranom periodu. Radnici se pojave čim završe operaciju preko QR-a (START → ZAVRŠI) — probaj širi period." /> : <div style={styles.workerGrid}>{filteredWorkers.map(w => <WorkerCard key={w.ime} worker={w} />)}</div>}
                     </>
+                )}
+
+                {activeTab === "trajanje" && !loading && (
+                    <TrajanjeView trajanja={trajanja} pros={prosTraj} />
                 )}
 
                 {activeTab === "skart" && !loading && (
@@ -368,6 +378,121 @@ function KreatoriView({ kreatori }) {
     );
 }
 
+// ---------- EVIDENCIJA TRAJANJA NALOGA: lista + detalj ----------
+function fmtDT(d) {
+    if (!d) return "—";
+    try { const x = new Date(d); if (isNaN(x)) return "—"; return x.toLocaleDateString("sr-RS", { day: "2-digit", month: "2-digit" }) + " " + x.toLocaleTimeString("sr-RS", { hour: "2-digit", minute: "2-digit" }); } catch (e) { return "—"; }
+}
+function ucinakTxt(o) {
+    const parts = [];
+    if (o.uradjeno != null && String(o.uradjeno) !== "" && Number(o.uradjeno) !== 0) parts.push(formatNumber(Number(o.uradjeno), " " + (o.uradjeno_jed || "")));
+    return parts.length ? parts.join(" ") : "—";
+}
+function skartTxtOp(o) {
+    if (o.skart == null || String(o.skart) === "" || Number(o.skart) === 0) return "—";
+    return formatNumber(Number(o.skart), " " + (o.skart_jed || ""));
+}
+
+function TrajanjeDetalj({ t }) {
+    const th = { textAlign: "left", padding: "8px 9px", fontSize: 10, textTransform: "uppercase", color: "#475569", fontWeight: 800, borderBottom: "1px solid #e2e8f0", background: "#f1f5f9", whiteSpace: "nowrap" };
+    const td = { padding: "8px 9px", borderBottom: "1px solid #f1f5f9", fontWeight: 600, fontSize: 12.5, verticalAlign: "top", whiteSpace: "nowrap" };
+    const net = { background: "#f0fdf4", color: "#15803d", border: "1px solid #86efac", borderRadius: 7, padding: "1px 7px", fontWeight: 800, fontSize: 11.5 };
+    const amb = { color: "#b45309", fontWeight: 800 };
+    return (
+        <div style={{ padding: "10px 12px 14px", background: "#f8fafc" }}>
+            <div style={{ fontSize: 12, fontWeight: 900, color: "#475569", margin: "2px 0 8px" }}>⏱️ Vreme po operaciji</div>
+            <div style={{ overflowX: "auto", border: "1px solid #e2e8f0", borderRadius: 10, background: "#fff" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                    <thead><tr>{["Operacija", "Mašina / Radnik", "Start", "Stop", "Bruto", "Zastoji", "Neto"].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+                    <tbody>
+                        {t.ops.map((o, j) => (
+                            <React.Fragment key={o.id || j}>
+                                <tr>
+                                    <td style={{ ...td, fontWeight: 900 }}>{o.faza}</td>
+                                    <td style={td}>{o.masina ? "🏭 " + o.masina : "Magacin"}{o.radnik ? <div style={{ fontSize: 11, color: "#94a3b8" }}>{o.radnik}</div> : null}</td>
+                                    <td style={td}>{fmtDT(o.start)}</td>
+                                    <td style={td}>{o.stop ? fmtDT(o.stop) : <span style={amb}>u toku</span>}</td>
+                                    <td style={td}>{fmtTrajanje(o.brutoMin)}</td>
+                                    <td style={{ ...td, ...(o.zastojMin ? amb : {}) }}>{o.zastojMin ? fmtTrajanje(o.zastojMin) : "—"}</td>
+                                    <td style={td}><span style={net}>{fmtTrajanje(o.netoMin)}</span></td>
+                                </tr>
+                                {o.zastoji && o.zastoji.map((z, k) => (
+                                    <tr key={"z" + k}><td style={{ ...td, borderBottom: "1px dashed #e2e8f0" }}></td><td colSpan={6} style={{ ...td, borderBottom: "1px dashed #e2e8f0", fontWeight: 600, color: "#b45309" }}>⏸ {z.kategorija || "Zastoj"}{z.razlog ? " · " + z.razlog : ""} · {fmtDT(z.start)} → {z.stop ? fmtDT(z.stop) : "…"} · <b>{fmtTrajanje(z.min)}</b></td></tr>
+                                ))}
+                            </React.Fragment>
+                        ))}
+                        <tr>
+                            <td style={{ ...td, fontWeight: 900, borderTop: "2px solid #0f172a" }}>UKUPNO</td>
+                            <td style={{ ...td, borderTop: "2px solid #0f172a" }}></td>
+                            <td style={{ ...td, borderTop: "2px solid #0f172a" }}>{fmtDT(t.firstStart)}</td>
+                            <td style={{ ...td, borderTop: "2px solid #0f172a" }}>{fmtDT(t.lastStop)}</td>
+                            <td style={{ ...td, fontWeight: 900, borderTop: "2px solid #0f172a" }}>{fmtTrajanje(t.kalendarMin)}</td>
+                            <td style={{ ...td, fontWeight: 900, borderTop: "2px solid #0f172a", ...amb }}>{fmtTrajanje(t.zastojMin)}</td>
+                            <td style={{ ...td, fontWeight: 900, borderTop: "2px solid #0f172a", color: "#15803d" }}>{fmtTrajanje(t.netoMin)}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div style={{ fontSize: 12, fontWeight: 900, color: "#475569", margin: "14px 0 8px" }}>📦 Učinak po operaciji</div>
+            <div style={{ overflowX: "auto", border: "1px solid #e2e8f0", borderRadius: 10, background: "#fff" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                    <thead><tr>{["Operacija", "Urađeno", "Škart"].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+                    <tbody>
+                        {t.ops.map((o, j) => (
+                            <tr key={"u" + (o.id || j)}>
+                                <td style={{ ...td, fontWeight: 900 }}>{o.faza}</td>
+                                <td style={td}>{ucinakTxt(o)}</td>
+                                <td style={{ ...td, color: "#b45309", fontWeight: 800 }}>{skartTxtOp(o)}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+            <div style={{ fontSize: 10.5, color: "#94a3b8", marginTop: 8 }}>Kalendarsko = od prvog START-a do poslednjeg ZAVRŠI-a · Neto = bruto − zastoji · izvor: operativni_nalozi, nalog_zastoji, rad_sesije.</div>
+        </div>
+    );
+}
+
+function TrajanjeView({ trajanja = [], pros = {} }) {
+    const [otvoren, setOtvoren] = useState(null);
+    const th = { textAlign: "left", padding: "9px 10px", fontSize: 10, textTransform: "uppercase", color: "#475569", fontWeight: 800, borderBottom: "1px solid #e2e8f0", background: "#f8fafc", whiteSpace: "nowrap" };
+    const td = { padding: "10px 10px", borderBottom: "1px solid #f1f5f9", fontWeight: 600, fontSize: 13, verticalAlign: "top" };
+    return (
+        <div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 11, marginBottom: 16 }}>
+                <MiniKPI label="Prosečno trajanje (kalendarsko)" value={pros.broj ? fmtTrajanje(pros.kalendar) : "—"} color="#1d4ed8" bg="#eff6ff" />
+                <MiniKPI label="Prosečno neto rad" value={pros.broj ? fmtTrajanje(pros.neto) : "—"} color="#15803d" bg="#f0fdf4" />
+                <MiniKPI label="Završenih naloga (osnov proseka)" value={pros.broj || 0} color="#0f172a" bg="#fff" />
+                <MiniKPI label="Naloga sa evidencijom" value={trajanja.length} color="#0f172a" bg="#fff" />
+            </div>
+            <div style={{ fontSize: 15, fontWeight: 900, margin: "4px 0 10px" }}>⏱️ Trajanje po nalogu <span style={{ fontSize: 12, fontWeight: 700, color: "#64748b" }}>— klikni nalog za detalje (operacije, zastoji, sesije)</span></div>
+            {trajanja.length === 0 ? <Empty text="Nema evidencije trajanja u periodu. Pojavi se čim se operacije rade preko QR-a (START → ZAVRŠI). Za pun zapis treba da postoje tabele rad_sesije i nalog_zastoji." /> : (
+                <div style={{ overflowX: "auto", border: "1px solid #e2e8f0", borderRadius: 12 }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                        <thead><tr>{["Nalog", "Kalendarsko", "Neto rad", "Zastoji", "Faza", "Status"].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+                        <tbody>
+                            {trajanja.map((t, i) => (
+                                <React.Fragment key={t.nalog + "-" + i}>
+                                    <tr onClick={() => setOtvoren(otvoren === i ? null : i)} style={{ cursor: "pointer", background: otvoren === i ? "#eff6ff" : "transparent" }}>
+                                        <td style={{ ...td, whiteSpace: "nowrap" }}><span style={{ color: "#1d4ed8", marginRight: 6 }}>{otvoren === i ? "▾" : "▸"}</span><b style={{ fontSize: 14 }}>{t.nalog}</b>{t.proizvod ? <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600 }}>{t.proizvod}</div> : null}</td>
+                                        <td style={{ ...td, whiteSpace: "nowrap" }}><b style={{ fontSize: 14 }}>{fmtTrajanje(t.kalendarMin)}</b><div style={{ fontSize: 10.5, color: "#94a3b8" }}>{fmtDT(t.firstStart)} → {fmtDT(t.lastStop)}</div></td>
+                                        <td style={{ ...td, color: "#15803d", fontWeight: 900 }}>{fmtTrajanje(t.netoMin)}</td>
+                                        <td style={{ ...td, color: t.zastojMin ? "#b45309" : "#94a3b8", fontWeight: 900 }}>{t.zastojMin ? fmtTrajanje(t.zastojMin) : "—"}</td>
+                                        <td style={td}>{t.brojFaza}</td>
+                                        <td style={td}>{t.sveZavrseno ? <span style={{ color: "#15803d", fontWeight: 800 }}>✓ završen</span> : <span style={{ color: "#b45309", fontWeight: 700 }}>u toku</span>}</td>
+                                    </tr>
+                                    {otvoren === i && <tr><td colSpan={6} style={{ padding: 0, borderBottom: "1px solid #e2e8f0" }}><TrajanjeDetalj t={t} /></td></tr>}
+                                </React.Fragment>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+        </div>
+    );
+}
+
 function MiniKPI({ label, value, color, bg }) {
     return <div style={{ background: bg || "#fff", border: "1px solid #e2e8f0", borderRadius: 14, padding: 14 }}><div style={{ fontSize: 10, textTransform: "uppercase", fontWeight: 800, color: "#64748b" }}>{label}</div><div style={{ fontSize: 22, fontWeight: 950, color: color || "#0f172a", marginTop: 4 }}>{value}</div></div>;
 }
@@ -381,7 +506,7 @@ const styles = {
     title: { margin: 0, fontSize: 28, fontWeight: 900 }, subtitle: { color: "#475569", fontSize: 13 }, rangeButtons: { display: "flex", gap: 10 }, rangeBtn: { padding: "10px 22px", borderRadius: 8, border: "1px solid #cbd5e1", background: "white", color: "#1e3a8a", fontWeight: 800, cursor: "pointer" }, activeRange: { background: "#1d4ed8", color: "white" },
     syncInfo: { background: "rgba(255,255,255,.9)", borderRadius: 8, padding: 12, marginBottom: 10, fontWeight: 800, color: "#0f172a" },
     bigGrid: { display: "grid", gridTemplateColumns: "repeat(4,minmax(170px,1fr))", gap: 12, marginBottom: 12 }, bigCard: { color: "white", borderRadius: 12, padding: 22, boxShadow: "0 8px 20px rgba(0,0,0,.14)" }, bigLabel: { fontWeight: 900, fontSize: 13 }, bigValue: { fontSize: 34, fontWeight: 900, marginTop: 12 }, bigSub: { fontSize: 12, opacity: .9, marginTop: 8 },
-    tabs: { display: "grid", gridTemplateColumns: "repeat(6,1fr)", gap: 10, marginBottom: 12 }, tab: { padding: 14, border: 0, borderRadius: 10, background: "#3155b5", color: "white", fontWeight: 900, cursor: "pointer" }, tabActive: { background: "white", color: "#1e3a8a" },
+    tabs: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: 10, marginBottom: 12 }, tab: { padding: 14, border: 0, borderRadius: 10, background: "#3155b5", color: "white", fontWeight: 900, cursor: "pointer" }, tabActive: { background: "white", color: "#1e3a8a" },
     panel: { background: "white", borderRadius: 14, padding: 20, boxShadow: "0 8px 24px rgba(15,23,42,.12)" }, search: { width: "100%", boxSizing: "border-box", padding: 14, border: "1px solid #cbd5e1", borderRadius: 8, marginBottom: 18 }, workerGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: 16 }, workerCard: { border: "1px solid #cbd5e1", borderRadius: 12, padding: 18, background: "white" }, workerTop: { display: "flex", justifyContent: "space-between" }, workerName: { fontWeight: 900, fontSize: 16 }, workerPos: { fontSize: 12, color: "#64748b", marginTop: 8 }, online: { background: "#dcfce7", color: "#16a34a", borderRadius: 8, padding: "2px 10px", height: 20 }, workerStats: { display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 8, background: "#f8fafc", borderRadius: 8, padding: 12, margin: "18px 0", fontSize: 12 }, workerMeta: { fontSize: 12, color: "#334155", marginBottom: 8 }, effRow: { display: "flex", justifyContent: "space-between", fontSize: 12 }, progressOuter: { height: 7, background: "#e2e8f0", borderRadius: 99, overflow: "hidden", marginTop: 6 }, progressInner: { height: "100%", background: "#2563eb" },
     sectionTitle: { margin: "0 0 14px", fontSize: 18, fontWeight: 900 }, rowCard: { display: "grid", gridTemplateColumns: "1fr 1fr 100px", gap: 12, alignItems: "center", border: "1px solid #e2e8f0", borderRadius: 10, padding: 14, marginBottom: 10 }, chartsGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(420px,1fr))", gap: 16 }, chartCard: { border: "1px solid #e2e8f0", borderRadius: 12, padding: 18 }, empty: { padding: 30, textAlign: "center", color: "#64748b", fontWeight: 800 }
 };

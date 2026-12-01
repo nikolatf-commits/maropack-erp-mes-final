@@ -84,11 +84,15 @@ export function nadjiZamenske(sveRolne, stara, opts = {}) {
     });
     const refW = ideal || sirRolne(stara) || num(stara.sirina) || 0;
     return list.sort((a, b) => {
-        // 1) prvo rolne sa DOVOLJNO metara, 2) najbliža (idealnoj/staroj) širina, 3) FIFO, 4) više slobodnih
+        // 1) NAJBLIŽA idealnoj širini = PRIORITET. Kad na stanju postoje rolne iste/slične idealnoj
+        //    širini, one idu PRVE, a ŠIRE rolne tek posle. (Ranije su šire znale da iskoče napred
+        //    jer same pokrivaju metražu — pa je nudio šire iako ima bližih idealnoj.)
+        if (refW) { const wa = Math.abs(sirRolne(a) - refW), wb = Math.abs(sirRolne(b) - refW); if (wa !== wb) return wa - wb; }
+        // 2) na istoj širini: rolna koja SAMA pokriva potrebu (manje rolni za kombinovanje)
         const am = (!trebaM || slobodnoM(a) >= trebaM - 1) ? 0 : 1;
         const bm = (!trebaM || slobodnoM(b) >= trebaM - 1) ? 0 : 1;
         if (am !== bm) return am - bm;
-        if (refW) { const wa = Math.abs(sirRolne(a) - refW), wb = Math.abs(sirRolne(b) - refW); if (wa !== wb) return wa - wb; }
+        // 3) FIFO (starija proizvodnja prva), 4) više slobodnih metara
         const da = rolnaDatum(a), db = rolnaDatum(b);
         if (da !== db) return da - db;
         return slobodnoM(b) - slobodnoM(a);

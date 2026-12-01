@@ -102,6 +102,7 @@ export default function RadnikOperacija({ opid }) {
     const [radnik, setRadnik] = useState(() => ucitajRadnika());
     const [masina, setMasina] = useState("");
     const [planMasina, setPlanMasina] = useState(""); // mašina na koju je nalog raspoređen (iz plana)
+    const [zameniMasinu, setZameniMasinu] = useState(false); // radnik može da zameni mašinu iz plana drugom
     const [showRazlog, setShowRazlog] = useState(false);
     const [showFinish, setShowFinish] = useState(false);
     const [fin, setFin] = useState({ uradjeno: "", skart: "", jed: "m", napomena: "" });
@@ -525,12 +526,22 @@ export default function RadnikOperacija({ opid }) {
                     {/* MATERIJAL (magacin) nema mašinu — ostale operacije biraju iz spiska po operaciji. */}
                     {!nemaMasinu && (<>
                         <label style={lbl}>Mašina</label>
-                        {planMasina
-                            ? <div style={{ ...inp, display: "flex", alignItems: "center", gap: 8, background: "#f0fdf4", border: "1px solid #16a34a", fontWeight: 800, color: "#166534" }}>🏭 {planMasina} <span style={{ fontSize: 11, fontWeight: 600, color: "#15803d" }}>(iz plana)</span></div>
-                            : <select style={inp} value={masina} onChange={(e) => setMasina(e.target.value)}>
-                                {!masina && <option value="">— izaberi mašinu —</option>}
-                                {opcijeMasina.map((m) => <option key={m}>{m}</option>)}
-                            </select>}
+                        {(planMasina && !zameniMasinu)
+                            ? <div style={{ ...inp, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: "#f0fdf4", border: "1px solid #16a34a", fontWeight: 800, color: "#166534" }}>
+                                🏭 {planMasina} <span style={{ fontSize: 11, fontWeight: 600, color: "#15803d" }}>(iz plana)</span>
+                                <button type="button" onClick={() => { setZameniMasinu(true); setMasina(planMasina); }} style={{ marginLeft: "auto", fontSize: 11.5, fontWeight: 800, color: "#1d4ed8", background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 8, padding: "4px 10px", cursor: "pointer" }}>Zameni mašinu</button>
+                            </div>
+                            : <>
+                                <select style={inp} value={masina} onChange={(e) => setMasina(e.target.value)}>
+                                    {!masina && <option value="">— izaberi mašinu —</option>}
+                                    {opcijeMasina.map((m) => <option key={m}>{m}</option>)}
+                                    {planMasina && !opcijeMasina.includes(planMasina) && <option key={planMasina}>{planMasina}</option>}
+                                </select>
+                                {planMasina && <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 4, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                                    <span>Po planu: <b style={{ color: "#166534" }}>{planMasina}</b>{masina && masina !== planMasina ? <span style={{ color: "#b45309" }}> · zamenjeno na „{masina}"</span> : null}</span>
+                                    <button type="button" onClick={() => { setMasina(planMasina); setZameniMasinu(false); }} style={{ fontSize: 11.5, fontWeight: 800, color: "#15803d", background: "#f0fdf4", border: "1px solid #86efac", borderRadius: 8, padding: "3px 9px", cursor: "pointer" }}>↩ Vrati na plan</button>
+                                </div>}
+                            </>}
                     </>)}
 
                     {trebaSkenirati && (

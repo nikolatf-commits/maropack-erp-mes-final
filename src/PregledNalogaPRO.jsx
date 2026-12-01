@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState, useRef } from "react";
 import MaterialSelectorPRO, { MaterialText } from './components/MaterialSelectorPRO.jsx';
 import { supabase } from "./supabase";
 import { nadjiZamenske, zameniRolnu, zamenaDijag } from "./zamenaRolne.js";
+import { buildTrajanjePoNalogu } from "./dashboardShared.js";
+import EvidencijaTrajanjaCard from "./EvidencijaTrajanjaCard.jsx";
 import NalogLayoutPRO from "./NalogLayoutPRO.jsx";
 import { QRCodeSVG } from "qrcode.react";
 import { enrichNalogForPrint } from "./utils/nalogDataLink";
@@ -52,6 +54,10 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
     const [loading, setLoading] = useState(false);
     const [statusBusy, setStatusBusy] = useState(false);
     const [finish, setFinish] = useState(null); // { radnik, uradjeno, skart } dijalog za ručni završetak
+    // ── EVIDENCIJA TRAJANJA (QR tok) ──
+    const [prikaziTraj, setPrikaziTraj] = useState(false);
+    const [trajZastoji, setTrajZastoji] = useState([]);
+    const [trajSesije, setTrajSesije] = useState([]);
 
     // ── IZOLACIJA NALOGA (ključno protiv mešanja prikaza) ─────────────────────────
     // naloziProp je CEO db.nalozi (sve operacije svih naloga). Ovaj pregled sme da
@@ -77,7 +83,19 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
             // vremenski pečati kao u QR toku (RadnikOperacija):
             if (noviStatus === "radi" && !aktivni.start_ts) patch.start_ts = new Date().toISOString();
             if (noviStatus === "zavrseno") patch.stop_ts = new Date().toISOString();
-            const { error } = await supabase.from("operativni_nalozi").update(patch).eq("id", aktivni.id);
+            // OTPORNO na nepoznate kolone (npr. uradjeno_jed/skart_jed ako baza još nema te kolone):
+            // izbaci kolonu koju PostgREST prijavi kao nepoznatu i probaj ponovo — status se uvek upiše.
+            let payload = { ...patch };
+            let error = null;
+            for (let i = 0; i < 6; i++) {
+                const r = await supabase.from("operativni_nalozi").update(payload).eq("id", aktivni.id);
+                error = r.error;
+                if (!error) break;
+                const m = String(error.message || "").match(/Could not find the '([^']+)' column|column "([^"]+)"/i);
+                const col = m && (m[1] || m[2]);
+                if (col && Object.prototype.hasOwnProperty.call(payload, col)) { delete payload[col]; continue; }
+                break;
+            }
             if (error) { alert("Status nije promenjen: " + error.message); }
             else { try { window.dispatchEvent(new CustomEvent("maropack:nalozi-changed")); } catch (e) { } }
         } catch (e) { alert("Greška: " + (e.message || e)); }
@@ -89,7 +107,7 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
         // Ručni "Završeno": otvori mali dijalog za "ko je završio" + "urađeno/škart" (opciono),
         // da faza na Manager Dashboardu ima nosioca, vreme i količinu.
         if (noviStatus === "zavrseno") {
-            setFinish({ radnik: aktivni.radnik || "", uradjeno: "", skart: "" });
+            setFinish({ radnik: aktivni.radnik || "", uradjenoKom: "", uradjenoM: "", skartKg: "", skartM: "" });
             return;
         }
         await upisiStatus(noviStatus);
@@ -100,8 +118,16 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
         const extra = {};
         const ime = String(f.radnik || "").trim();
         if (ime) extra.radnik = ime;
-        if (String(f.uradjeno).trim() !== "") extra.uradjeno = Number(f.uradjeno) || 0;
-        if (String(f.skart).trim() !== "") extra.skart = Number(f.skart) || 0;
+        // Urađeno: čita se ćelija koja je popunjena — kom ili metri (sa jedinicom).
+        const uKom = String(f.uradjenoKom ?? "").trim();
+        const uM = String(f.uradjenoM ?? "").trim();
+        if (uKom !== "") { extra.uradjeno = Number(uKom) || 0; extra.uradjeno_jed = "kom"; }
+        else if (uM !== "") { extra.uradjeno = Number(uM) || 0; extra.uradjeno_jed = "m"; }
+        // Škart: čita se ćelija koja je popunjena — kg ili metri (sa jedinicom).
+        const sKg = String(f.skartKg ?? "").trim();
+        const sM = String(f.skartM ?? "").trim();
+        if (sKg !== "") { extra.skart = Number(sKg) || 0; extra.skart_jed = "kg"; }
+        else if (sM !== "") { extra.skart = Number(sM) || 0; extra.skart_jed = "m"; }
         setFinish(null);
         await upisiStatus("zavrseno", extra);
     }
@@ -116,6 +142,35 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
         // Filtriraj na SAMO ovaj nalog — nikad ne postavljaj ceo spisak (to je pravilo mešanje).
         setNalozi((naloziProp || []).filter(pripadaNalogu).map(enrichNalogForPrint));
     }, [naloziProp, safeBrojKljuc, masterKljuc]);
+
+    // Zastoji + radne sesije za OVAJ nalog (po opid-ovima operacija) — za evidenciju trajanja.
+    useEffect(() => {
+        let alive = true;
+        (async () => {
+            try {
+                const ids = (nalozi || []).map((n) => n.id).filter((x) => x != null);
+                if (!ids.length) { if (alive) { setTrajZastoji([]); setTrajSesije([]); } return; }
+                const CH = 150;
+                const z = [], s = [];
+                for (let i = 0; i < ids.length; i += CH) {
+                    const part = ids.slice(i, i + CH);
+                    const [zr, sr] = await Promise.all([
+                        supabase.from("nalog_zastoji").select("*").in("opid", part),
+                        supabase.from("rad_sesije").select("*").in("opid", part),
+                    ]);
+                    if (zr && !zr.error && zr.data) z.push(...zr.data);
+                    if (sr && !sr.error && sr.data) s.push(...sr.data);
+                }
+                if (alive) { setTrajZastoji(z); setTrajSesije(s); }
+            } catch (e) { if (alive) { setTrajZastoji([]); setTrajSesije([]); } }
+        })();
+        return () => { alive = false; };
+    }, [nalozi]);
+
+    const trajNaloga = useMemo(() => {
+        const arr = buildTrajanjePoNalogu(nalozi, trajZastoji, trajSesije);
+        return arr && arr[0] ? arr[0] : null;
+    }, [nalozi, trajZastoji, trajSesije]);
 
     const [refreshTick, setRefreshTick] = useState(0);
 
@@ -776,11 +831,11 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
                             const pokrio = rasp.pokriveno >= rasp.potrebno - 1;
                             return (
                             <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-                                <div style={{ fontSize: 11, fontWeight: 900, color: "#64748b", textTransform: "uppercase", letterSpacing: .5 }}>Izaberi jednu ili više rolni (pune se redom dok se metraža ne pokrije)</div>
+                                <div style={{ fontSize: 11, fontWeight: 900, color: "#64748b", textTransform: "uppercase", letterSpacing: .5 }}>Izaberi jednu ili više rolni (pune se redom dok se metraža ne pokrije) · {zamKand.length} {zamKand.length === 1 ? "rolna" : "rolni"} na stanju odgovara</div>
                                 <div style={{ borderRadius: 10, padding: "9px 12px", background: pokrio ? "#f0fdf4" : "#fff7ed", border: "1px solid " + (pokrio ? "#86efac" : "#fed7aa"), fontSize: 12.5, fontWeight: 900, color: pokrio ? "#15803d" : "#b45309" }}>
                                     {pokrio ? "✓ " : "⚠ "}Pokriveno <b>{_zfmt(rasp.pokriveno)} m</b> / potrebno <b>{_zfmt(rasp.potrebno)} m</b>{rasp.manjak > 0 ? <span> · nedostaje {_zfmt(rasp.manjak)} m — izaberi još rolni</span> : null}
                                 </div>
-                                {zamKand.slice(0, 30).map((r, i) => {
+                                {zamKand.map((r, i) => {
                                     const sel = zamSelIds.some((x) => String(x) === String(r.id));
                                     const slob = Math.max(0, _znum(r.metraza_ost ?? r.metraza) - _znum(r.rezervisano));
                                     const alloc = rasp.allocById[r.id] || 0;
@@ -846,14 +901,26 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
                         <div style={{ fontSize: 12.5, color: "#64748b", marginBottom: 14 }}>Opciono — popuni da faza ima nosioca i količinu na dashboardu. Možeš i preskočiti.</div>
                         <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: "#475569", margin: "0 0 4px" }}>Ko je završio?</label>
                         <input autoFocus value={finish.radnik} onChange={e => setFinish({ ...finish, radnik: e.target.value })} placeholder="Ime i prezime (opciono)" style={{ width: "100%", boxSizing: "border-box", padding: 10, border: "1px solid #cbd5e1", borderRadius: 8, marginBottom: 12, fontSize: 14 }} />
-                        <div style={{ display: "flex", gap: 10 }}>
+                        <div style={{ fontSize: 11.5, fontWeight: 800, color: "#334155", margin: "2px 0 5px" }}>Urađeno <span style={{ fontWeight: 600, color: "#64748b" }}>— upiši u kom ILI u metrima</span></div>
+                        <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
                             <div style={{ flex: 1 }}>
-                                <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: "#475569", margin: "0 0 4px" }}>Urađeno (kom/kg)</label>
-                                <input type="number" value={finish.uradjeno} onChange={e => setFinish({ ...finish, uradjeno: e.target.value })} placeholder="0" style={{ width: "100%", boxSizing: "border-box", padding: 10, border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 14 }} />
+                                <label style={{ display: "block", fontSize: 10.5, fontWeight: 700, color: "#64748b", margin: "0 0 4px" }}>kom</label>
+                                <input type="number" value={finish.uradjenoKom} onChange={e => setFinish({ ...finish, uradjenoKom: e.target.value })} placeholder="0" style={{ width: "100%", boxSizing: "border-box", padding: 10, border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 14 }} />
                             </div>
                             <div style={{ flex: 1 }}>
-                                <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: "#475569", margin: "0 0 4px" }}>Škart</label>
-                                <input type="number" value={finish.skart} onChange={e => setFinish({ ...finish, skart: e.target.value })} placeholder="0" style={{ width: "100%", boxSizing: "border-box", padding: 10, border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 14 }} />
+                                <label style={{ display: "block", fontSize: 10.5, fontWeight: 700, color: "#64748b", margin: "0 0 4px" }}>metri (m)</label>
+                                <input type="number" value={finish.uradjenoM} onChange={e => setFinish({ ...finish, uradjenoM: e.target.value })} placeholder="0" style={{ width: "100%", boxSizing: "border-box", padding: 10, border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 14 }} />
+                            </div>
+                        </div>
+                        <div style={{ fontSize: 11.5, fontWeight: 800, color: "#334155", margin: "2px 0 5px" }}>Škart <span style={{ fontWeight: 600, color: "#64748b" }}>— upiši u kg ILI u metrima</span></div>
+                        <div style={{ display: "flex", gap: 10 }}>
+                            <div style={{ flex: 1 }}>
+                                <label style={{ display: "block", fontSize: 10.5, fontWeight: 700, color: "#64748b", margin: "0 0 4px" }}>škart (kg)</label>
+                                <input type="number" value={finish.skartKg} onChange={e => setFinish({ ...finish, skartKg: e.target.value })} placeholder="0" style={{ width: "100%", boxSizing: "border-box", padding: 10, border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 14 }} />
+                            </div>
+                            <div style={{ flex: 1 }}>
+                                <label style={{ display: "block", fontSize: 10.5, fontWeight: 700, color: "#64748b", margin: "0 0 4px" }}>škart (m)</label>
+                                <input type="number" value={finish.skartM} onChange={e => setFinish({ ...finish, skartM: e.target.value })} placeholder="0" style={{ width: "100%", boxSizing: "border-box", padding: 10, border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 14 }} />
                             </div>
                         </div>
                         <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
@@ -861,6 +928,16 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
                             <button disabled={statusBusy} onClick={() => setFinish(null)} style={{ border: "1px solid #cbd5e1", borderRadius: 8, padding: "11px 14px", background: "#fff", color: "#334155", fontWeight: 800, fontSize: 14, cursor: "pointer" }}>Otkaži</button>
                         </div>
                     </div>
+                </div>
+            )}
+
+            {trajNaloga && (
+                <div style={{ margin: "0 0 12px" }}>
+                    <button onClick={() => setPrikaziTraj((v) => !v)} style={{ width: "100%", boxSizing: "border-box", border: "1px solid #cbd5e1", borderRadius: 10, padding: "11px 14px", background: prikaziTraj ? "#eff6ff" : "#fff", color: "#0f172a", fontWeight: 800, fontSize: 14, cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                        <span>⏱️ Evidencija trajanja naloga</span>
+                        <span style={{ color: "#1d4ed8", fontWeight: 900 }}>{prikaziTraj ? "▾ sakrij" : "▸ prikaži"}</span>
+                    </button>
+                    {prikaziTraj && <div style={{ marginTop: 10 }}><EvidencijaTrajanjaCard t={trajNaloga} /></div>}
                 </div>
             )}
 

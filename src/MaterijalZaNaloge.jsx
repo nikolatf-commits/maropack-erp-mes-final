@@ -814,11 +814,11 @@ export default function MaterijalZaNaloge({ operater, onBack, msg }) {
                                 const pokrio = rasp.pokriveno >= rasp.potrebno - 1;
                                 return (
                                 <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-                                    <div style={{ fontSize: 11, fontWeight: 900, color: "#64748b", textTransform: "uppercase", letterSpacing: .5 }}>Izaberi jednu ili više rolni (pune se redom dok se metraža ne pokrije)</div>
+                                    <div style={{ fontSize: 11, fontWeight: 900, color: "#64748b", textTransform: "uppercase", letterSpacing: .5 }}>Izaberi jednu ili više rolni (pune se redom dok se metraža ne pokrije) · {zamKand.length} {zamKand.length === 1 ? "rolna" : "rolni"} na stanju odgovara</div>
                                     <div style={{ borderRadius: 10, padding: "9px 12px", background: pokrio ? "#f0fdf4" : "#fff7ed", border: "1px solid " + (pokrio ? "#86efac" : "#fed7aa"), fontSize: 12.5, fontWeight: 900, color: pokrio ? "#15803d" : "#b45309" }}>
                                         {pokrio ? "✓ " : "⚠ "}Pokriveno <b>{fmt(rasp.pokriveno)} m</b> / potrebno <b>{fmt(rasp.potrebno)} m</b>{rasp.manjak > 0 ? <span> · nedostaje {fmt(rasp.manjak)} m — izaberi još rolni</span> : null}
                                     </div>
-                                    {zamKand.slice(0, 30).map((r, i) => {
+                                    {zamKand.map((r, i) => {
                                         const sel = zamSelIds.some((x) => String(x) === String(r.id));
                                         const slob = Math.max(0, num(r.metraza_ost ?? r.metraza) - num(r.rezervisano));
                                         const alloc = rasp.allocById[r.id] || 0;

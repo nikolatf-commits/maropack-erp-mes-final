@@ -548,6 +548,76 @@ export function fazaNaloga(r) {
     return s ? (s.charAt(0).toUpperCase() + s.slice(1)) : "Operacija";
 }
 
+// ── EVIDENCIJA TRAJANJA NALOGA ───────────────────────────────────────────────
+// Minuti → "Xh Ym" (ili "Ym" za <1h).
+export function fmtTrajanje(min) {
+    const m = Math.max(0, Math.round(safeNumber(min)));
+    const h = Math.floor(m / 60), r = m % 60;
+    return h > 0 ? `${h}h ${String(r).padStart(2, "0")}m` : `${r}m`;
+}
+// Trajanje: za jednu operaciju vrati {bruto, zastoj, neto, zastoji[], sesije[]} iz start/stop + zastoji/sesije.
+function _trajanjeOp(o, zPoOp, sPoOp) {
+    const opid = String(o.id);
+    const nowISO = new Date().toISOString();
+    const zList = zPoOp[opid] || [];
+    const sList = sPoOp[opid] || [];
+    const zMin = zList.reduce((s, z) => s + (safeNumber(z.trajanje_min) || (z.start_ts ? minIzmedju(z.start_ts, z.stop_ts || nowISO) : 0)), 0);
+    const bruto = o.start_ts ? minIzmedju(o.start_ts, o.stop_ts || nowISO) : 0;
+    const neto = Math.max(0, bruto - zMin);
+    return {
+        brutoMin: Math.round(bruto), zastojMin: Math.round(zMin), netoMin: Math.round(neto),
+        zastoji: zList.map((z) => ({ kategorija: z.kategorija || "", razlog: z.razlog || "", start: z.start_ts, stop: z.stop_ts || null, min: Math.round(safeNumber(z.trajanje_min) || (z.start_ts ? minIzmedju(z.start_ts, z.stop_ts || nowISO) : 0)) })),
+        sesije: sList.map((s) => ({ radnik: s.radnik || "", masina: s.masina || "", start: s.start_ts, stop: s.stop_ts || null, min: Math.round(safeNumber(s.trajanje_min) || (s.start_ts ? minIzmedju(s.start_ts, s.stop_ts || nowISO) : 0)) })),
+    };
+}
+// Grupiše operacije po master nalogu i vraća trajanja (kalendarsko + neto) + detalje po operaciji.
+// Radi i iz dashboard „data" (data.rad/zastojiProd/radSesije) i iz prosleđenih nizova.
+export function buildTrajanjePoNalogu(dataOrRows, zastojiArg, sesijeArg) {
+    const rad = Array.isArray(dataOrRows) ? dataOrRows : (Array.isArray(dataOrRows?.rad) ? dataOrRows.rad : []);
+    const zast = Array.isArray(zastojiArg) ? zastojiArg : (Array.isArray(dataOrRows?.zastojiProd) ? dataOrRows.zastojiProd : []);
+    const ses = Array.isArray(sesijeArg) ? sesijeArg : (Array.isArray(dataOrRows?.radSesije) ? dataOrRows.radSesije : []);
+    const zPoOp = {}, sPoOp = {};
+    zast.forEach((z) => { const k = String(z.opid ?? z.operativni_nalog_id ?? ""); if (k) (zPoOp[k] = zPoOp[k] || []).push(z); });
+    ses.forEach((s) => { const k = String(s.opid ?? ""); if (k) (sPoOp[k] = sPoOp[k] || []).push(s); });
+    const grupe = {};
+    (rad || []).forEach((o) => {
+        if (!o || !o.start_ts) return; // bez START-a nema trajanja
+        const broj = masterBroj(o.broj_naloga || o.broj) || ("ID-" + (o.glavni_nalog_id || o.id));
+        const g = grupe[broj] = grupe[broj] || { nalog: broj, proizvod: o.proizvod || o.naziv || "", kupac: o.kupac || "", ops: [] };
+        if (!g.proizvod && (o.proizvod || o.naziv)) g.proizvod = o.proizvod || o.naziv;
+        if (!g.kupac && o.kupac) g.kupac = o.kupac;
+        const t = _trajanjeOp(o, zPoOp, sPoOp);
+        g.ops.push({
+            id: o.id, faza: fazaNaloga(o), masina: o.masina || "", radnik: o.radnik || "",
+            start: o.start_ts, stop: o.stop_ts || null, status: o.status || "",
+            uradjeno: o.uradjeno, uradjeno_jed: o.uradjeno_jed || null, skart: o.skart, skart_jed: o.skart_jed || null,
+            ...t,
+        });
+    });
+    const out = Object.values(grupe).map((g) => {
+        g.ops.sort((a, b) => new Date(a.start || 0) - new Date(b.start || 0));
+        const starts = g.ops.map((o) => o.start).filter(Boolean);
+        const stops = g.ops.map((o) => o.stop).filter(Boolean);
+        const firstStart = starts.length ? starts.reduce((a, b) => new Date(a) < new Date(b) ? a : b) : null;
+        const lastStop = stops.length ? stops.reduce((a, b) => new Date(a) > new Date(b) ? a : b) : null;
+        const kalendarMin = (firstStart && lastStop) ? Math.round(minIzmedju(firstStart, lastStop)) : 0;
+        const zastojMin = g.ops.reduce((s, o) => s + o.zastojMin, 0);
+        const netoMin = g.ops.reduce((s, o) => s + o.netoMin, 0);
+        const sveZavrseno = g.ops.length > 0 && g.ops.every((o) => /zavrsen|završen/i.test(o.status || ""));
+        return { ...g, firstStart, lastStop, kalendarMin, zastojMin: Math.round(zastojMin), netoMin: Math.round(netoMin), brojFaza: g.ops.length, sveZavrseno };
+    });
+    out.sort((a, b) => new Date(b.lastStop || b.firstStart || 0) - new Date(a.lastStop || a.firstStart || 0));
+    return out;
+}
+// Prosečno trajanje ZAVRŠENIH naloga (kalendarsko + neto) — za KPI pločicu.
+export function prosecnoTrajanjeNaloga(trajanja) {
+    const done = (trajanja || []).filter((t) => t.sveZavrseno && t.kalendarMin > 0);
+    if (!done.length) return { kalendar: 0, neto: 0, broj: 0 };
+    const k = done.reduce((s, t) => s + t.kalendarMin, 0) / done.length;
+    const n = done.reduce((s, t) => s + t.netoMin, 0) / done.length;
+    return { kalendar: Math.round(k), neto: Math.round(n), broj: done.length };
+}
+
 // --- Preračun metri -> kilogrami, po nalogu (iz širine i gramaže u templejtu) ---
 function _pj(v) { if (v == null) return {}; if (typeof v === "object") return v; try { return JSON.parse(v) || {}; } catch (e) { return {}; } }
 // kg po dužnom metru za nalog = širina(mm) × gramaža(g/m²) / 1.000.000. 0 ako nema podataka.
