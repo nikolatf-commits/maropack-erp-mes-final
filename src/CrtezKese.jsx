@@ -301,8 +301,10 @@ function buildSvgPro(c, u, lang = "sr", opts = {}) {
             d += `<clipPath id="${_cb}"><path d="${body}"/></clipPath>`;
             const _rot = num(_dz.rotacija) || 0, _zr = (num(_dz.zrcalo) === -1) ? -1 : 1;
             const _rotated = (_rot % 180) === 90;
-            // PODESIVO preko % (ŠIRINA/VISINA): 100% = uklopi u telo; >100% zum/popuni; <100% smanji.
-            // Rotacija (↺ −90° / ↻ +90°) i zrcalo rade kroz transform. (isto ponašanje kao polje štampe.)
+            // 100%/100% = POPUNI celu skicu (slika se razvuče na telo). % je NEZAVISAN:
+            //   ŠIRINA % menja SAMO širinu, VISINA % menja SAMO visinu (jedno ne utiče na drugo).
+            //   preserveAspectRatio="none" → slika tačno ispuni okvir (na 100/100 bez belih margina).
+            // Rotacija (↺ −90° / ↻ +90°) i zrcalo rade kroz transform.
             const _spct = (num(_dz.sirinaPct) || 100) / 100, _vpct = (num(_dz.visinaPct) || 100) / 100;
             const _bbw = bw + 2 * bulge, _bbh = bh;
             const _boxW = _rotated ? _bbh : _bbw, _boxH = _rotated ? _bbw : _bbh;
@@ -312,7 +314,7 @@ function buildSvgPro(c, u, lang = "sr", opts = {}) {
             let _tf = `rotate(${_rot} ${q(_icx)} ${q(_icy)})`;
             if (_zr === -1) _tf += ` translate(${q(2 * _icx)} 0) scale(-1 1)`;
             const _safe = String(_durl).replace(/"/g, "&quot;");
-            g += `<g clip-path="url(#${_cb})"><image href="${_safe}" x="${q(_ix)}" y="${q(_iy)}" width="${q(_iw)}" height="${q(_ih)}" transform="${_tf}" preserveAspectRatio="xMidYMid meet"/></g>`;
+            g += `<g clip-path="url(#${_cb})"><image href="${_safe}" x="${q(_ix)}" y="${q(_iy)}" width="${q(_iw)}" height="${q(_ih)}" transform="${_tf}" preserveAspectRatio="none"/></g>`;
             g += `<path d="${body}" fill="none" stroke="${INK}" stroke-width="1.8"/>`;
         }
         const _pad = 16;
