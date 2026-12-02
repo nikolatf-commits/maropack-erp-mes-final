@@ -4782,7 +4782,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                     <div style={{ marginBottom: 12, paddingBottom: 12, borderBottom: "1px dashed #c4b5fd" }}>
                         <div style={{ fontWeight: 900, color: "#7c3aed", marginBottom: 6, fontSize: 13 }}>Slika za izgled na skici kese</div>
                         <div style={{ fontSize: 12, color: "#64748b", marginBottom: 8 }}>
-                            Poseban fajl (JPG/PNG/PDF) samo za prikaz na skici kese — različit od dizajna za štampu. Okreni (↺ −90° / ↻ +90°), zrcali ili smanji/uvećaj (Širina/Visina %). Prikazuje se u polju „Štampa" na skici kese ispod.
+                            Poseban fajl (JPG/PNG/PDF) za <b>izgled jedne kese</b> — različit od dizajna za štampu (montaža cele rolne). Okreni (↺ −90° / ↻ +90°) ili zrcali. Prikazuje se na <b>PREDNJEM POGLEDU kese</b> ispod (popunjava celu stranu, ide uz nalog). Tehnički crtež ostaje čist.
                         </div>
                         <RolnaDizajnEditor value={form.kesa.skicaDizajn || {}} onChange={v => update("kesa.skicaDizajn", v)} hidePreview />
                     </div>
@@ -4794,7 +4794,9 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                     {(() => {
                         const _cfg = kesaToConfig(toCrtezKesa(form.kesa));
                         const pick = (o) => (o && (o.url || o.src || o.slika)) ? o : null;
-                        const _dz = pick(form.kesa && form.kesa.stampa && form.kesa.stampa.dizajn) || pick(form.kesa && form.kesa.skicaDizajn);
+                        // PRVO „Slika za izgled na skici kese" (skicaDizajn) — zaseban izgled jedne kese;
+                        // rezerva je „Dizajn za štampu" (stampa.dizajn), ali to je montaža cele rolne.
+                        const _dz = pick(form.kesa && form.kesa.skicaDizajn) || pick(form.kesa && form.kesa.stampa && form.kesa.stampa.dizajn);
                         if (!_dz) return null;
                         const _cfg2 = { ..._cfg, stampaDizajn: { ..._dz, url: _dz.url || _dz.src || _dz.slika }, stampa: true };
                         return (

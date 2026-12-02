@@ -2444,7 +2444,8 @@ export default function NalogLayoutPRO({ nalog = {}, activeTab }) {
             {kesaRaw && (() => {
                 const _cfg = kesaToConfig(toCrtezKesa(kesaRaw));
                 const pick = (o) => (o && (o.url || o.src || o.slika)) ? o : null;
-                const _dz = pick(kesaRaw.stampa && kesaRaw.stampa.dizajn) || pick(kesaRaw.skicaDizajn);
+                // PRVO „Slika za izgled na skici kese" (skicaDizajn); rezerva „Dizajn za štampu" (montaža rolne).
+                const _dz = pick(kesaRaw.skicaDizajn) || pick(kesaRaw.stampa && kesaRaw.stampa.dizajn);
                 if (!_dz) return null;
                 const _cfg2 = { ..._cfg, stampaDizajn: { ..._dz, url: _dz.url || _dz.src || _dz.slika }, stampa: true };
                 return (

@@ -1101,6 +1101,10 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
     const [operater, setOperater] = useState(() => safeRead(LS_OPERATER, null));
     const [loginForm, setLoginForm] = useState({ email: "", sifra: "" });
     const isAdmin = ADMIN_EMAILS.includes(String(operater?.email || "").trim().toLowerCase());
+    // Dozvola za BRISANJE rolni (admin režim) — pored admina, i magacin2 (Mirza), kao što je imao Đorđe.
+    // Daje SAMO brisanje (admin režim), NE Backup/Reset/CSV koji ostaju samo za isAdmin.
+    const DELETE_EMAILS = ["magacin2@maropack.rs"];
+    const canDelete = isAdmin || DELETE_EMAILS.includes(String(operater?.email || "").trim().toLowerCase());
     const { userProfile, userRole } = useAuth();
     const canReserve = true; // svi prijavljeni korisnici mogu da rezervišu
     const reserverName = userProfile?.ime || operater?.ime || userProfile?.email || operater?.email || "";
@@ -4294,7 +4298,7 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
                     <button onClick={reload} style={{ ...btn, background: "#0f172a", color: "#fff" }}>Osveži</button>
                     {isAdmin && <button onClick={downloadBackup} style={{ ...btn, background: "#dcfce7", color: "#065f46" }}>⬇️ Backup (JSON)</button>}
                     {isAdmin && <button onClick={exportStockCsv} style={{ ...btn, background: "#e0f2fe", color: "#0369a1" }}>⬇️ CSV stanja</button>}
-                    {isAdmin && <button onClick={() => { if (adminMode) { setAdminMode(false); } else if (confirm("Uključiti admin režim? Omogućava trajno brisanje rolni sa stanja.")) setAdminMode(true); }} style={{ ...btn, background: adminMode ? "#fde68a" : "#f1f5f9", color: adminMode ? "#92400e" : "#334155" }}>{adminMode ? "🔓 Admin: uključen" : "🔒 Admin"}</button>}
+                    {canDelete && <button onClick={() => { if (adminMode) { setAdminMode(false); } else if (confirm("Uključiti admin režim? Omogućava trajno brisanje rolni sa stanja.")) setAdminMode(true); }} style={{ ...btn, background: adminMode ? "#fde68a" : "#f1f5f9", color: adminMode ? "#92400e" : "#334155" }}>{adminMode ? "🔓 Admin: uključen" : "🔒 Admin"}</button>}
                     {isAdmin && <button onClick={resetWarehouseTestData} style={{ ...btn, background: "#fee2e2", color: "#991b1b" }}>Reset test podataka</button>}
                 </div>
             </div>
@@ -4505,7 +4509,7 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
                             <button onClick={selectAllFiltered} style={{ ...btn, background: "#e0f2fe", color: "#0369a1" }}>Izaberi filtrirane</button>
                             <button onClick={clearSelection} style={{ ...btn, background: "#f1f5f9", color: "#334155" }}>Poništi izbor</button>
                             <button onClick={openBulkLabels} style={{ ...btn, background: "#059669", color: "#fff" }}>🖨️ Štampaj izabrane QR etikete</button>
-                            {adminMode && <button onClick={deleteAllStockRolls} style={{ ...btn, background: "#991b1b", color: "#fff" }}>🗑️ Obriši sve sa stanja</button>}
+                            {adminMode && isAdmin && <button onClick={deleteAllStockRolls} style={{ ...btn, background: "#991b1b", color: "#fff" }}>🗑️ Obriši sve sa stanja</button>}
                             <input style={{ ...input, maxWidth: 390 }} placeholder="Globalna pretraga (uklj. napomenu/rezervaciju)..." value={filter} onChange={(e) => setFilter(e.target.value)} />
                             <button onClick={() => setNaprMore((v) => !v)} style={{ ...btn, background: naprMore ? "#1d4ed8" : "#eff6ff", color: naprMore ? "#fff" : "#1d4ed8" }}>⚙️ Napredni filter</button>
                         </div>
