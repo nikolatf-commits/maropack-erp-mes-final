@@ -179,7 +179,7 @@ function fitText(text, boxW, boxH, maxFs, minFs, cwf) {
     return best;
 }
 
-function buildSvgPro(c, u, lang = "sr") {
+function buildSvgPro(c, u, lang = "sr", opts = {}) {
     const T = (k, f) => translate(lang, k, f, lang);
     const q = (n) => Math.round(n * 10) / 10;
     const INK = "#0f172a", SUB = "#475569", LINE = "#9aa7b8", ACC = "#b91c1c", TEAL = "#0d9488", BLUE = "#2563eb", AMB = "#d97706";
@@ -249,8 +249,10 @@ function buildSvgPro(c, u, lang = "sr") {
     const euroPath = (ecx, ecy, WW) => { const HH = Math.max(WW * 0.34, 5), Rb = Math.max(WW * 0.16, 3), r = Math.min(HH / 2, 4), left = ecx - WW / 2, right = ecx + WW / 2, top = ecy - HH / 2, bot = ecy + HH / 2; return `<path d="M ${q(left)} ${q(top + r)} Q ${q(left)} ${q(top)} ${q(left + r)} ${q(top)} L ${q(ecx - Rb)} ${q(top)} A ${q(Rb)} ${q(Rb)} 0 0 1 ${q(ecx + Rb)} ${q(top)} L ${q(right - r)} ${q(top)} Q ${q(right)} ${q(top)} ${q(right)} ${q(top + r)} L ${q(right)} ${q(bot - r)} Q ${q(right)} ${q(bot)} ${q(right - r)} ${q(bot)} L ${q(left + r)} ${q(bot)} Q ${q(left)} ${q(bot)} ${q(left)} ${q(bot - r)} Z" fill="#fff" stroke="${INK}" stroke-width="1.6"/>`; };
 
     let d = `<linearGradient id="pf${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#e9eff6"/></linearGradient><linearGradient id="sd${u}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#cbd6e3"/><stop offset=".5" stop-color="#eef3f8"/><stop offset="1" stop-color="#cbd6e3"/></linearGradient><pattern id="grid${u}" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#f1f4f8" stroke-width="1"/></pattern><pattern id="seal${u}" width="5" height="5" patternTransform="rotate(45)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="5" stroke="${SUB}" stroke-width=".9"/></pattern><pattern id="vac${u}" width="7" height="7" patternUnits="userSpaceOnUse"><line x1="3.5" y1="0" x2="3.5" y2="7" stroke="${LINE}" stroke-width=".7"/></pattern>`;
-    let g = `<rect width="${W}" height="${H}" fill="#fff"/><rect width="${W}" height="770" fill="url(#grid${u})"/>`;
-    g += `<text x="${cx}" y="80" font-size="12" fill="${SUB}" text-anchor="middle" font-weight="800" letter-spacing="1.5" font-family="Inter,system-ui,Segoe UI,Arial,sans-serif">${T("crtez.prednji")}</text>`;
+    const _designOnly = !!(opts && opts.designOnly);   // samo prednja silueta + dizajn (bez kota/legende/preseka)
+    let g = `<rect width="${W}" height="${H}" fill="#fff"/>`;
+    if (!_designOnly) g += `<rect width="${W}" height="770" fill="url(#grid${u})"/>`;
+    if (!_designOnly) g += `<text x="${cx}" y="80" font-size="12" fill="${SUB}" text-anchor="middle" font-weight="800" letter-spacing="1.5" font-family="Inter,system-ui,Segoe UI,Arial,sans-serif">${T("crtez.prednji")}</text>`;
     g += `<ellipse cx="${cx}" cy="${q(y1 + 11)}" rx="${q(bw * 0.5)}" ry="7" fill="${INK}" opacity=".1"/>`;
     const body = `M ${q(x0)} ${q(y0)} C ${q(x0 - bulge)} ${q(y0 + bh * .3)} ${q(x0 - bulge)} ${q(y0 + bh * .7)} ${q(x0)} ${q(y1)} L ${q(x1)} ${q(y1)} C ${q(x1 + bulge)} ${q(y0 + bh * .7)} ${q(x1 + bulge)} ${q(y0 + bh * .3)} ${q(x1)} ${q(y0)} Z`;
     g += `<path d="${body}" fill="url(#pf${u})" stroke="${INK}" stroke-width="1.8"/>`;
@@ -288,6 +290,34 @@ function buildSvgPro(c, u, lang = "sr") {
         g += `<path d="${kp}" fill="#f4f7fb" stroke="${INK}" stroke-width="1.5"/><line x1="${q(kx0)}" y1="${q(y0)}" x2="${q(kx1)}" y2="${q(y0)}" stroke="${SUB}" stroke-width="1" stroke-dasharray="4 2"/>`;
     } else if (vrh === "header") {
         g += `<rect x="${q(kx0)}" y="${q(ky)}" width="${q(kx1 - kx0)}" height="${q(kl)}" fill="#f4f7fb" stroke="${INK}" stroke-width="1.5"/><line x1="${q(kx0)}" y1="${q(y0)}" x2="${q(kx1)}" y2="${q(y0)}" stroke="${SUB}" stroke-width="1" stroke-dasharray="4 2"/>`;
+    }
+    // ── designOnly: ISTA prednja silueta kao tehnički crtež, ali telo POPUNJENO dizajnom,
+    //    bez kota/legende/polja štampe/preseka. Vraća viewBox isečen na siluetu (vbX/vbY). ──
+    if (_designOnly) {
+        const _dz = c.stampaDizajn || null;
+        const _durl = _dz && (_dz.url || _dz.src || "");
+        if (_durl) {
+            const _cb = "dbody" + u;
+            d += `<clipPath id="${_cb}"><path d="${body}"/></clipPath>`;
+            const _rot = num(_dz.rotacija) || 0, _zr = (num(_dz.zrcalo) === -1) ? -1 : 1;
+            const _rotated = (_rot % 180) === 90;
+            const _bbw = bw + 2 * bulge, _bbh = bh;
+            const _iw = _rotated ? _bbh : _bbw, _ih = _rotated ? _bbw : _bbh;
+            const _icx = cx, _icy = (y0 + y1) / 2;
+            const _ix = _icx - _iw / 2, _iy = _icy - _ih / 2;
+            let _tf = `rotate(${_rot} ${q(_icx)} ${q(_icy)})`;
+            if (_zr === -1) _tf += ` translate(${q(2 * _icx)} 0) scale(-1 1)`;
+            const _safe = String(_durl).replace(/"/g, "&quot;");
+            g += `<g clip-path="url(#${_cb})"><image href="${_safe}" x="${q(_ix)}" y="${q(_iy)}" width="${q(_iw)}" height="${q(_ih)}" transform="${_tf}" preserveAspectRatio="xMidYMid slice"/></g>`;
+            g += `<path d="${body}" fill="none" stroke="${INK}" stroke-width="1.8"/>`;
+        }
+        const _pad = 16;
+        const _topY = (kl > 0 ? ky : y0) - _pad - 4;
+        const _botY = y1 + (dno === "doypack" ? 16 : 8) + _pad + 22;
+        const _leftX = x0 - bulge - _pad;
+        const _rightX = x1 + bulge + _pad;
+        g += `<text x="${q(_leftX + 2)}" y="${q(_botY - 8)}" font-size="11" fill="${SUB}" font-weight="800" font-family="Inter,system-ui,Segoe UI,Arial,sans-serif">Prednja strana · ${tSir}×${tDuz} mm</text>`;
+        return { inner: d + g, vbX: q(_leftX), vbY: q(_topY), vbW: q(_rightX - _leftX), vbH: q(_botY - _topY) };
     }
     const mm = (v) => num(v) * s;
     const has = (o, ff) => o && o[ff] !== "" && o[ff] != null && !isNaN(num(o[ff]));
@@ -881,8 +911,8 @@ function buildSvgPro(c, u, lang = "sr") {
 export function kesaSvgString(config = {}, opts = {}) {
     const c = { ...DEFAULTS, ...config };
     const u = "k" + Math.random().toString(36).slice(2, 8);
-    const { inner, vbW, vbH } = buildSvgPro(c, u, opts.lang || "sr");
-    return `<svg viewBox="0 0 ${vbW} ${vbH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto">${inner}</svg>`;
+    const { inner, vbW, vbH, vbX, vbY } = buildSvgPro(c, u, opts.lang || "sr", opts);
+    return `<svg viewBox="${vbX || 0} ${vbY || 0} ${vbW} ${vbH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto">${inner}</svg>`;
 }
 
 // Vrati crtež kao SVG string (za HTML-string kontekste, npr. NalogLayoutPRO).
@@ -969,19 +999,27 @@ function buildPrednjaInner(c) {
 }
 
 // SVG string (za HTML-string renderere, npr. štampa naloga). "" ako nema štampe/slike.
+// ISTI crtač (buildSvgPro) u designOnly režimu → ista prednja silueta kao tehnički crtež, popunjena dizajnom.
 export function kesaPrednjaSvgString(config = {}) {
-    const r = buildPrednjaInner({ ...DEFAULTS, ...config });
-    if (!r) return "";
-    return `<svg viewBox="0 0 ${r.vbW} ${r.vbH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto">${r.inner}</svg>`;
+    const c = { ...DEFAULTS, ...config };
+    const dz = c.stampaDizajn || null;
+    if (!(dz && (dz.url || dz.src))) return "";
+    const u = "kpf" + Math.random().toString(36).slice(2, 8);
+    const r = buildSvgPro(c, u, "sr", { designOnly: true });
+    return `<svg viewBox="${r.vbX || 0} ${r.vbY || 0} ${r.vbW} ${r.vbH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto">${r.inner}</svg>`;
 }
 
-// React komponenta — vrati null kad nema flexo štampe/slike (bezbedno je uvek je renderovati).
+// React komponenta — ISTA prednja silueta kao tehnički crtež, popunjena dizajnom.
+// Vrati null kad nema ubačene slike (bezbedno je uvek je renderovati).
 export function KesaPrednja({ config = {}, width = "100%", style }) {
-    const r = buildPrednjaInner({ ...DEFAULTS, ...config });
-    if (!r) return null;
+    const c = { ...DEFAULTS, ...config };
+    const dz = c.stampaDizajn || null;
+    const u = useMemo(() => "kpf" + Math.random().toString(36).slice(2, 8), []);
+    if (!(dz && (dz.url || dz.src))) return null;
+    const r = buildSvgPro(c, u, "sr", { designOnly: true });
     return (
         <svg
-            viewBox={`0 0 ${r.vbW} ${r.vbH}`}
+            viewBox={`${r.vbX || 0} ${r.vbY || 0} ${r.vbW} ${r.vbH}`}
             width={width}
             xmlns="http://www.w3.org/2000/svg"
             style={{ maxWidth: "100%", height: "auto", ...style }}

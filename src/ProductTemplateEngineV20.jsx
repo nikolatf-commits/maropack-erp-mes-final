@@ -4786,23 +4786,24 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                         </div>
                         <RolnaDizajnEditor value={form.kesa.skicaDizajn || {}} onChange={v => update("kesa.skicaDizajn", v)} hidePreview />
                     </div>
-                    <div style={{ maxWidth: 720, margin: "0 auto" }}>
-                        <CrtezKese config={kesaToConfig(toCrtezKesa(form.kesa))} width="100%" />
-                    </div>
-                    {/* PREDNJI POGLED SA DIZAJNOM — koristi UBAČENI „Dizajn za štampu" (stampa.dizajn),
-                        a rezerva je „Slika za izgled na skici kese" (skicaDizajn). Dizajn POPUNJAVA telo. */}
+                    {/* TEHNIČKI CRTEŽ (levo) + ISTA prednja silueta sa DIZAJNOM (desno, pored njega). */}
                     {(() => {
                         const _cfg = kesaToConfig(toCrtezKesa(form.kesa));
                         const pick = (o) => (o && (o.url || o.src || o.slika)) ? o : null;
-                        // PRVO „Slika za izgled na skici kese" (skicaDizajn) — zaseban izgled jedne kese;
-                        // rezerva je „Dizajn za štampu" (stampa.dizajn), ali to je montaža cele rolne.
+                        // Dizajn za prednji pogled: „Slika za izgled na skici kese" (skicaDizajn), rezerva „Dizajn za štampu".
                         const _dz = pick(form.kesa && form.kesa.skicaDizajn) || pick(form.kesa && form.kesa.stampa && form.kesa.stampa.dizajn);
-                        if (!_dz) return null;
-                        const _cfg2 = { ..._cfg, stampaDizajn: { ..._dz, url: _dz.url || _dz.src || _dz.slika }, stampa: true };
+                        const _cfg2 = _dz ? { ..._cfg, stampaDizajn: { ..._dz, url: _dz.url || _dz.src || _dz.slika }, stampa: true } : null;
                         return (
-                            <div style={{ maxWidth: 720, margin: "18px auto 0", textAlign: "center" }}>
-                                <div style={{ fontWeight: 900, color: "#0f766e", fontSize: 14, marginBottom: 10 }}>🖼️ Prednja strana kese sa dizajnom (ide uz nalog)</div>
-                                <KesaPrednja config={_cfg2} width="100%" style={{ maxWidth: 440, width: "100%" }} />
+                            <div style={{ maxWidth: 1000, margin: "0 auto", display: "flex", gap: 18, alignItems: "flex-start", flexWrap: "wrap", justifyContent: "center" }}>
+                                <div style={{ flex: "1 1 420px", minWidth: 300 }}>
+                                    <CrtezKese config={_cfg} width="100%" />
+                                </div>
+                                {_cfg2 && (
+                                    <div style={{ flex: "0 1 300px", minWidth: 220, textAlign: "center" }}>
+                                        <div style={{ fontWeight: 900, color: "#0f766e", fontSize: 13, marginBottom: 8 }}>🖼️ Prednja strana sa dizajnom (ide uz nalog)</div>
+                                        <KesaPrednja config={_cfg2} width="100%" />
+                                    </div>
+                                )}
                             </div>
                         );
                     })()}
