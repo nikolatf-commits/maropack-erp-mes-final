@@ -4794,12 +4794,12 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                         const _dz = pick(form.kesa && form.kesa.skicaDizajn) || pick(form.kesa && form.kesa.stampa && form.kesa.stampa.dizajn);
                         const _cfg2 = _dz ? { ..._cfg, stampaDizajn: { ..._dz, url: _dz.url || _dz.src || _dz.slika }, stampa: true } : null;
                         return (
-                            <div style={{ maxWidth: 1000, margin: "0 auto", display: "flex", gap: 18, alignItems: "flex-start", flexWrap: "wrap", justifyContent: "center" }}>
-                                <div style={{ flex: "1 1 420px", minWidth: 300 }}>
+                            <div style={{ maxWidth: 900, margin: "0 auto", display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap", justifyContent: "center" }}>
+                                <div style={{ flex: "1 1 340px", minWidth: 280 }}>
                                     <CrtezKese config={_cfg} width="100%" />
                                 </div>
                                 {_cfg2 && (
-                                    <div style={{ flex: "0 1 300px", minWidth: 220, textAlign: "center" }}>
+                                    <div style={{ flex: "1 1 340px", minWidth: 280, textAlign: "center" }}>
                                         <div style={{ fontWeight: 900, color: "#0f766e", fontSize: 13, marginBottom: 8 }}>🖼️ Prednja strana sa dizajnom (ide uz nalog)</div>
                                         <KesaPrednja config={_cfg2} width="100%" />
                                     </div>

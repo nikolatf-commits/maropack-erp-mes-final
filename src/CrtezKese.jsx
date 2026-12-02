@@ -317,7 +317,9 @@ function buildSvgPro(c, u, lang = "sr", opts = {}) {
         const _leftX = x0 - bulge - _pad;
         const _rightX = x1 + bulge + _pad;
         g += `<text x="${q(_leftX + 2)}" y="${q(_botY - 8)}" font-size="11" fill="${SUB}" font-weight="800" font-family="Inter,system-ui,Segoe UI,Arial,sans-serif">Prednja strana · ${tSir}×${tDuz} mm</text>`;
-        return { inner: d + g, vbX: q(_leftX), vbY: q(_topY), vbW: q(_rightX - _leftX), vbH: q(_botY - _topY) };
+        // ISTA horizontalna razmera kao tehnički crtež (puna širina okvira W=520) → kesa iste veličine
+        // kad su kolone iste širine. Isecamo samo PO VISINI (na prednju siluetu).
+        return { inner: d + g, vbX: 0, vbY: q(_topY), vbW: W, vbH: q(_botY - _topY) };
     }
     const mm = (v) => num(v) * s;
     const has = (o, ff) => o && o[ff] !== "" && o[ff] != null && !isNaN(num(o[ff]));
