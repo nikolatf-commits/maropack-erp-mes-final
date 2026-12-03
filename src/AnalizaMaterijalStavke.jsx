@@ -170,7 +170,45 @@ export default function AnalizaMaterijalStavke({ msg }) {
                     datum: r.updated_at || r.datum_iskoriscenja || r.datum || r.created_at || null,
                 };
             });
-            setRows(transf);
+
+            // ------- NOVO: DELIMIČNA POTROŠNJA IZ POVRATA -------
+            // Jedna rolna se može koristiti više puta dok se ne potroši. Svaki „Povrat u magacin"
+            // beleži koliko je potrošeno na tom nalogu (stara metraža − nova izmerena). To dodajemo
+            // U ANALIZU UZ „iskorišćeno" rolne. Nema duplog brojanja: povrat prepisuje kg rolne na
+            // ostatak, pa finalno „iskorišćeno" broji samo preostali deo → zbir = cela rolna.
+            let povratiSve = [];
+            try {
+                for (let od = 0; od < 50000; od += PAGE) {
+                    const { data } = await supabase.from("povrati_magacin").select("*").range(od, od + PAGE - 1);
+                    if (!data || !data.length) break;
+                    povratiSve = povratiSve.concat(data);
+                    if (data.length < PAGE) break;
+                }
+            } catch (e) { /* tabela/kolone možda još ne postoje — analiza radi i bez povrata */ }
+            const povratRows = povratiSve.filter((p) => num0(p.potroseno_m) > 0).map(function (p) {
+                const ref = p.nalog_ref || null;
+                const kod = kodNaloga(ref);
+                const info = infoMap[kod] || {};
+                const sir = num0(p.sirina);
+                return {
+                    nalog_ref: ref,
+                    nalog: kod || (ref ? String(ref) : "—"),
+                    proizvod: info.naziv || nazivIzRef(ref) || "",
+                    vrsta: p.vrsta || null,
+                    pod_vrsta: p.pod_vrsta || null,
+                    oznaka: p.oznaka || null,
+                    debljina: num0(p.debljina) || null,
+                    dobavljac: p.dobavljac || null,
+                    koriscena_sirina: sir || null,
+                    idealna_sirina: info.ideal || null,
+                    potroseno: num0(p.potroseno_m),      // potrošeno na nalogu (m)
+                    vraceno: 0,
+                    kg: num0(p.potroseno_kg),            // potrošeno na nalogu (kg)
+                    datum: p.created_at || p.datum || p.vreme || null,
+                    _povrat: true,                        // marker: ne broji se kao zasebna rolna
+                };
+            });
+            setRows(transf.concat(povratRows));
         } catch (e) {
             msg && msg("Greška pri učitavanju analize: " + (e.message || e), "err");
             setRows([]);
@@ -220,8 +258,8 @@ export default function AnalizaMaterijalStavke({ msg }) {
             if (!m[k]) m[k] = { nalog: k, izdato: 0, vraceno: 0, kg: 0, rolni: 0, idealna: r.idealna_sirina || 0, koriscena: r.koriscena_sirina || 0 };
             m[k].izdato += num(r.potroseno);
             m[k].vraceno += num(r.vraceno);
-            m[k].kg += num(r.kg);           // pun kg rolne (kao magacin)
-            m[k].rolni += 1;
+            m[k].kg += num(r.kg);           // pun kg rolne (kao magacin), ili potrošeno kg iz povrata
+            if (!r._povrat) m[k].rolni += 1;  // povrat je delimična potrošnja, ne nova rolna
             if (!m[k].idealna && r.idealna_sirina) m[k].idealna = r.idealna_sirina;
             if (r.koriscena_sirina && r.koriscena_sirina > m[k].koriscena) m[k].koriscena = r.koriscena_sirina;
         });
@@ -241,8 +279,8 @@ export default function AnalizaMaterijalStavke({ msg }) {
             const k = [r.vrsta, r.pod_vrsta, r.oznaka, r.debljina, sir, r.dobavljac].map((x) => x || "").join("|");
             if (!m[k]) m[k] = { vrsta: r.vrsta || "—", pod_vrsta: r.pod_vrsta || "", oznaka: r.oznaka || "", debljina: r.debljina || "", sirina: sir, dobavljac: r.dobavljac || "—", potroseno: 0, kg: 0, otpad: 0, rolni: 0 };
             m[k].potroseno += Math.max(0, num(r.potroseno) - num(r.vraceno));
-            m[k].kg += num(r.kg);           // pun kg rolne
-            m[k].rolni += 1;
+            m[k].kg += num(r.kg);           // pun kg rolne, ili potrošeno kg iz povrata
+            if (!r._povrat) m[k].rolni += 1;
         });
         return Object.values(m).filter((x) => x.potroseno > 0 || x.kg > 0).sort((a, b) => b.potroseno - a.potroseno);
     }, [baza]);
@@ -266,7 +304,7 @@ export default function AnalizaMaterijalStavke({ msg }) {
             const utro = Math.max(0, num(r.potroseno) - num(r.vraceno));
             g.potroseno += utro;
             g.kg += num(r.kg);
-            g.rolni += 1;
+            if (!r._povrat) g.rolni += 1;
             if (kor > 0) { const om = ivicniOtpadMm(kor, ide); if (om > 0) g.otpadKg += num(r.kg) * (om / kor); }
         });
         return Object.values(m).map((x) => {
@@ -363,7 +401,7 @@ export default function AnalizaMaterijalStavke({ msg }) {
             t.font = ARIAL({ bold: true, size: 16, color: { argb: "FFFFFFFF" } }); t.alignment = { vertical: "middle", indent: 1 };
             t.fill = fillOf("15803D"); wp.getRow(1).height = 26;
             wp.mergeCells("A2:F2");
-            const sub = wp.getCell("A2"); sub.value = "Izvor: iskorišćene rolne iz magacina · period po datumu prelaska u „iskorišćeno”";
+            const sub = wp.getCell("A2"); sub.value = "Izvor: iskorišćene rolne + delimična potrošnja iz povrata · period po datumu potrošnje";
             sub.font = ARIAL({ italic: true, size: 9, color: { argb: "FF64748B" } });
             const kpis = [
                 ["STAVKI (MATERIJALA)", poMaterijalu.length, "0", "334155"],
@@ -475,7 +513,7 @@ export default function AnalizaMaterijalStavke({ msg }) {
                     <button onClick={load} title="Osveži" style={{ ...perBtn2(false), background: "#f1f5f9" }}>↻</button>
                 </div>
             </div>
-            <div style={{ fontSize: 12.5, color: "#64748b", marginBottom: 14 }}>Izvor: iskorišćene rolne iz magacina · period se računa po datumu kada je rolna prešla u „iskorišćeno". Izvoz (⬇) izvozi trenutni tab za izabrani period.</div>
+            <div style={{ fontSize: 12.5, color: "#64748b", marginBottom: 14 }}>Izvor: iskorišćene rolne iz magacina + delimična potrošnja iz povrata (rolna se može koristiti više puta). Period se računa po datumu potrošnje. Izvoz (⬇) izvozi trenutni tab za izabrani period.</div>
 
             {/* KPI */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 11, marginBottom: 16 }}>

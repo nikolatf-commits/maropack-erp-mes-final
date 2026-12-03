@@ -2720,6 +2720,12 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
         const meters = estimateMetersFromDiameter(povratRoll, effectiveForm.spoljasnjiPrecnik, effectiveForm.hilzna);
         if (!meters || meters <= 0) { msg?.("Unesi ispravan spoljašnji prečnik veći od hilzne", "err"); return; }
         const kg = estimateKgForMeters(povratRoll, meters);
+        // Potrošeno NA OVOM NALOGU = stara metraža/kg − nova izmerena (ide u Analizu materijala).
+        // Rolna se može koristiti više puta; zbir svih povrata + finalno „iskorišćeno" = cela rolna.
+        const staroM = Math.max(0, number(povratRoll.duzina ?? povratRoll.metraza_ost ?? povratRoll.metraza) || 0);
+        const staroKg = Math.max(0, number(povratRoll.kg) || 0);
+        const potrosenoM = Math.max(0, Math.round(staroM - meters));
+        const potrosenoKg = Math.max(0, Math.round((staroKg - kg) * 100) / 100);
         const novaLokacija = String(effectiveForm?.lokacija || povratForm?.lokacija || povratRoll.lokacija || "Magacin").trim();
         const napomena = effectiveForm.napomena || povratForm.napomena || "Povrat u magacin";
 
@@ -2770,6 +2776,15 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
                         hilzna: effectiveForm.hilzna || null,
                         lokacija: novaLokacija || null,
                         nalog_ref: povratRoll?.dodeljeno_nalogu || null,
+                        // Potrošeno na nalogu (razlika) + materijal — za Analizu materijala
+                        potroseno_m: potrosenoM,
+                        potroseno_kg: potrosenoKg,
+                        vrsta: povratRoll?.vrsta || null,
+                        pod_vrsta: povratRoll?.pod_vrsta || null,
+                        oznaka: povratRoll?.oznaka_materijala || povratRoll?.oznaka || null,
+                        debljina: number(povratRoll?.debljina) || null,
+                        sirina: number(povratRoll?.sirina) || null,
+                        dobavljac: povratRoll?.dobavljac || povratRoll?.proizvodjac || null,
                         operater: reserverName || operater?.ime || _operaterIme || "—",
                         operater_id: userProfile?.id || null,
                         opis: `Ø ${effectiveForm.spoljasnjiPrecnik} mm / ${effectiveForm.hilzna} → ${fmt(meters, 0)} m · ${fmt(kg, 2)} kg · ${novaLokacija}`,
