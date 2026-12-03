@@ -3912,7 +3912,7 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
 
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 }}>
                     {mobileActions.map((a) => (
-                        <button key={a.key} onClick={() => { if (a.key === "popis" || a.key === "povrat" || a.key === "posalji_stamp" || a.key === "vrati_stamp") openMobileScanner(a.key); else { setActiveTab(a.key); if (a.key === "unos") setInputMode("rucno"); } }} style={{
+                        <button key={a.key} onClick={() => { if (a.key === "povrat" || a.key === "posalji_stamp" || a.key === "vrati_stamp") openMobileScanner(a.key); else { setActiveTab(a.key); if (a.key === "unos") setInputMode("rucno"); } }} style={{
                             border: a.active ? "2px solid #0f172a" : "1px solid #e2e8f0",
                             background: a.active ? "#0f172a" : "#fff",
                             color: a.active ? "#fff" : "#0f172a",
