@@ -32,7 +32,7 @@ function isoNedeljaG(d) {
 
 // ── PRIKAZ ───────────────────────────────────────────────────────────────────
 // Prikazuje se cela nedelja (pon–NED); klizač na dnu vodi u sledeće nedelje.
-const IME_PX = 150, RED_PX = 108;
+const IME_PX = 150, RED_PX = 128;
 
 export default function GanttPlanPRO({ machines, plan, orderMap, opStatusi, dragStart, dropToMachine }) {
     const [nedelja, setNedelja] = useState(0); // pomeranje pogleda po nedeljama
@@ -267,7 +267,7 @@ export default function GanttPlanPRO({ machines, plan, orderMap, opStatusi, drag
                                                         return (
                                                             <div draggable={!!dragStart} onDragStart={(e) => dragStart && dragStart(e, s.o.id)}
                                                                 title={s.o.id + " · " + (s.o.title || "") + (s.o.customer ? " · " + s.o.customer : "") + "\nstart: " + fmtT(s.start) + "\ngotov: " + fmtT(s.end) + (rokTxt ? "\nrok: " + rokTxt : "") + (s.pretpostavka ? "\n(pretpostavljen povratak iz štamparije)" : "")}
-                                                                style={{ position: "absolute", left: x1, width: w, top: 12, bottom: 12, borderRadius: 12, background: boja, color: "#fff", padding: srednje ? "9px 13px" : "5px 7px", overflow: "hidden", boxSizing: "border-box", cursor: "grab", boxShadow: "0 4px 12px rgba(15,23,42,.2)", opacity: s.o.status === "u_radu" ? 1 : .94, outline: s.probija ? "2px solid #fecaca" : "none", zIndex: 1, display: "flex", flexDirection: "column", gap: 4, justifyContent: "center" }}>
+                                                                style={{ position: "absolute", left: x1, width: w, top: 8, bottom: 8, borderRadius: 12, background: boja, color: "#fff", padding: srednje ? "7px 11px" : "5px 7px", overflow: "hidden", boxSizing: "border-box", cursor: "grab", boxShadow: "0 4px 12px rgba(15,23,42,.2)", opacity: s.o.status === "u_radu" ? 1 : .94, outline: s.probija ? "2px solid #fecaca" : "none", zIndex: 1, display: "flex", flexDirection: "column", gap: 2, justifyContent: "flex-start" }}>
                                                                 <div style={{ fontSize: srednje ? 13 : 11, fontWeight: 900, lineHeight: 1.15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                                                     {s.eksterno ? "📦 " : (s.o.opIkona ? s.o.opIkona + " " : "")}{kratak}{srednje && kupacKratak ? " · " + kupacKratak : ""}
                                                                 </div>
