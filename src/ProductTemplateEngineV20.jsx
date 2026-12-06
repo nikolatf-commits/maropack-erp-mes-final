@@ -3492,9 +3492,15 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
         let ziv = true;
         (async () => {
             try {
-                const raw = localStorage.getItem("maropack_pending_template_edit");
-                if (!raw) return;
-                const payload = JSON.parse(raw);
+                // Prenos iz Baze proizvoda: PRVO iz memorije (radi i kad je localStorage pun),
+                // pa tek onda iz localStorage-a (rezerva / drugi tab).
+                let payload = null;
+                try { if (typeof window !== "undefined" && window.__MAROPACK_PENDING_TEMPLATE__) payload = window.__MAROPACK_PENDING_TEMPLATE__; } catch (e) { }
+                if (!payload) {
+                    const raw = localStorage.getItem("maropack_pending_template_edit");
+                    if (!raw) return;
+                    payload = JSON.parse(raw);
+                }
                 let tpl = payload?.template;
 
                 // SKALABILNO (2000+ proizvoda): hand-off iz Baze nosi SAMO referencu (product_id/
@@ -3524,6 +3530,35 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                             const { data } = await supabase.from("proizvodi").select("*").eq("product_master_id", pmid).order("id", { ascending: true }).limit(1);
                             prod = (data && data[0]) || null;
                         }
+                        // DODATNI FALLBACK-OVI — da se PUN template UVEK nađe (ne osnovni):
+                        const _lite = payload?.lite || {};
+                        // 5) brojčani id izvučen iz "PROD-12"/"TPL-12"/"PRD-12"
+                        if (!prod) {
+                            const _m = String(pmid || _lite.product_master_id || "").match(/(\d{3,})/)
+                                || String(tid || _lite.template_id || "").match(/(\d{3,})/)
+                                || String(pidAny || "").match(/^\D*(\d{3,})/);
+                            const _n = _m ? Number(_m[1]) : 0;
+                            if (Number.isInteger(_n) && _n > 0) {
+                                const { data } = await supabase.from("proizvodi").select("*").eq("id", _n).limit(1);
+                                prod = (data && data[0]) || null;
+                            }
+                        }
+                        // 6) po ŠIFRI proizvoda
+                        const _sifra = _lite.sifra || payload?.sifra;
+                        if (!prod && _sifra) {
+                            const { data } = await supabase.from("proizvodi").select("*").eq("sifra", String(_sifra)).order("id", { ascending: true }).limit(1);
+                            prod = (data && data[0]) || null;
+                        }
+                        // 7) po NAZIVU (+ kupac ako ima više istih)
+                        if (!prod && _lite.naziv) {
+                            const { data } = await supabase.from("proizvodi").select("*").eq("naziv", _lite.naziv).order("id", { ascending: true }).limit(10);
+                            let _arr = data || [];
+                            if (_arr.length > 1 && _lite.kupac) {
+                                const _f = _arr.filter((x) => String(x.kupac || "") === String(_lite.kupac));
+                                if (_f.length) _arr = _f;
+                            }
+                            prod = _arr[0] || null;
+                        }
                     } catch (eFetch) { /* padamo na poruku ispod */ }
                     if (prod) {
                         // Pun templejt u bazi stoji u (redom): data → template → res.template → standardi.record.data
@@ -3546,9 +3581,20 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                     }
                 }
                 if (!tpl || typeof tpl !== "object") {
-                    try { localStorage.removeItem("maropack_pending_template_edit"); } catch (e) { }
-                    msg && msg("Template nije pronađen u Product Master bazi", "err");
-                    return;
+                    // GARANCIJA: template se UVEK otvori. Ako pun zapis ne može da se povuče (pun localStorage,
+                    // mreža, nedostaje id, prazan zapis) — otvori bar OSNOVNI template iz „lite" snapshota
+                    // (tip + naziv + kupac + šifra), umesto greške i praznog ekrana.
+                    const lite = payload && payload.lite;
+                    if (lite && (lite.type || lite.naziv || lite.sifra)) {
+                        tpl = { type: String(lite.type || "folija"), naziv: lite.naziv || "", kupac: lite.kupac || "", sifra: String(lite.sifra || ""), _delimicnoUcitano: true };
+                        if (lite.product_master_id) tpl.product_master_id = lite.product_master_id;
+                        if (lite.template_id) tpl.template_id = lite.template_id;
+                    } else {
+                        try { localStorage.removeItem("maropack_pending_template_edit"); } catch (e) { }
+                        try { if (typeof window !== "undefined") window.__MAROPACK_PENDING_TEMPLATE__ = null; } catch (e) { }
+                        msg && msg("Template nije pronađen u Product Master bazi", "err");
+                        return;
+                    }
                 }
                 const t = clone(tpl);
                 const tip = t.type || form?.type || "folija";
@@ -3596,9 +3642,13 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                 setForm(next);
                 setActiveTab(next.type || "folija");
                 localStorage.removeItem("maropack_pending_template_edit");
-                msg && msg(payload.fromCalc
-                    ? (baza ? "Podaci iz kalkulacije upisani u postojeći templejt „" + (next.naziv || "") + "“ — proveri i klikni Sačuvaj izmene" : "Podaci iz kalkulacije učitani u templejt")
-                    : "Template učitan iz Product Master baze");
+                try { if (typeof window !== "undefined") window.__MAROPACK_PENDING_TEMPLATE__ = null; } catch (e) { }
+                msg && msg(tpl._delimicnoUcitano
+                    ? "Otvoren osnovni template (tip + naziv) — pune detalje nisam uspeo da povučem; proveri i dopuni."
+                    : (payload.fromCalc
+                        ? (baza ? "Podaci iz kalkulacije upisani u postojeći templejt „" + (next.naziv || "") + "“ — proveri i klikni Sačuvaj izmene" : "Podaci iz kalkulacije učitani u templejt")
+                        : "Template učitan iz Product Master baze"),
+                    tpl._delimicnoUcitano ? "err" : undefined);
             } catch (e) {
                 msg && msg("Template nije učitan: " + (e?.message || e), "err");
             }

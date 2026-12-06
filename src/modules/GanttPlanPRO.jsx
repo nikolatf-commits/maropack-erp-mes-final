@@ -32,7 +32,7 @@ function isoNedeljaG(d) {
 
 // ── PRIKAZ ───────────────────────────────────────────────────────────────────
 // Prikazuje se cela nedelja (pon–NED); klizač na dnu vodi u sledeće nedelje.
-const IME_PX = 210, RED_PX = 134;
+const IME_PX = 150, RED_PX = 108;
 
 export default function GanttPlanPRO({ machines, plan, orderMap, opStatusi, dragStart, dropToMachine }) {
     const [nedelja, setNedelja] = useState(0); // pomeranje pogleda po nedeljama
@@ -40,13 +40,16 @@ export default function GanttPlanPRO({ machines, plan, orderMap, opStatusi, drag
     const [danPomak, setDanPomak] = useState(0);     // pomeranje po danima (dnevni prikaz)
     const [prikaziPrazne, setPrikaziPrazne] = useState(false); // prazne mašine samo na zahtev
     const [grupa, setGrupa] = useState('sve');
+    // v58: izgled nedeljnog prikaza — 'tabela' (mašine × dani) ili 'dani' (vertikalno, dan po dan). Pamti se.
+    const [nedeljniStil, setNedeljniStil] = useState(() => { try { return localStorage.getItem('mp_kalendar_stil') || 'dani'; } catch (e) { return 'dani'; } });
+    const promeniStil = (s) => { setNedeljniStil(s); try { localStorage.setItem('mp_kalendar_stil', s); } catch (e) { } };
     const wrapRef = React.useRef(null);
     const [sirina, setSirina] = useState(1100);
     useEffect(() => {
         const meri = () => { if (wrapRef.current) setSirina(wrapRef.current.clientWidth); };
         meri(); window.addEventListener('resize', meri); return () => window.removeEventListener('resize', meri);
     }, []);
-    const DAN_PX = Math.max(132, Math.floor((sirina - IME_PX) / 6.5)); // cela nedelja (7 dana), scroll za ostatak
+    const DAN_PX = Math.max(168, Math.floor((sirina - IME_PX) / 5)); // šire kolone dana da naziv/kupac stanu; ostatak klizačem
     const DAN_PX_JEDAN = Math.max(640, sirina - IME_PX - 4);           // dnevni prikaz: jedan dan preko cele širine
     const jeDan = prikaz === 'dan';
     // "sada" se osvežava na minut
@@ -161,6 +164,10 @@ export default function GanttPlanPRO({ machines, plan, orderMap, opStatusi, drag
                         <button onClick={() => setPrikaz("dan")} style={{ border: "none", cursor: "pointer", fontWeight: 900, fontSize: 12.5, padding: "6px 14px", background: jeDan ? "#0f172a" : "#fff", color: jeDan ? "#fff" : "#334155" }}>Dan</button>
                         <button onClick={() => setPrikaz("nedelja")} style={{ border: "none", cursor: "pointer", fontWeight: 900, fontSize: 12.5, padding: "6px 14px", background: !jeDan ? "#0f172a" : "#fff", color: !jeDan ? "#fff" : "#334155" }}>Nedelja</button>
                     </span>
+                    {!jeDan && <span style={{ display: "inline-flex", border: "1px solid #cbd5e1", borderRadius: 999, overflow: "hidden" }}>
+                        <button onClick={() => promeniStil("dani")} style={{ border: "none", cursor: "pointer", fontWeight: 900, fontSize: 12.5, padding: "6px 13px", background: nedeljniStil === "dani" ? "#1d4ed8" : "#fff", color: nedeljniStil === "dani" ? "#fff" : "#334155" }}>📋 Po danima</button>
+                        <button onClick={() => promeniStil("tabela")} style={{ border: "none", cursor: "pointer", fontWeight: 900, fontSize: 12.5, padding: "6px 13px", background: nedeljniStil === "tabela" ? "#1d4ed8" : "#fff", color: nedeljniStil === "tabela" ? "#fff" : "#334155" }}>▦ Tabela</button>
+                    </span>}
                     {jeDan ? (
                         <>
                             <button onClick={() => setDanPomak(danPomak - 1)} style={{ ...chip, cursor: "pointer", fontWeight: 900 }}>‹ pret.</button>
@@ -189,7 +196,7 @@ export default function GanttPlanPRO({ machines, plan, orderMap, opStatusi, drag
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><span style={{ width: 3, height: 14, borderRadius: 2, background: "#dc2626" }} />Rok</span>
             </div>
 
-            <div ref={wrapRef} style={{ ...kartica, overflowX: "auto", overflowY: "hidden" }}>
+            {(jeDan || nedeljniStil === "tabela") && <div ref={wrapRef} style={{ ...kartica, overflowX: "auto", overflowY: "hidden" }}>
                 <div style={{ minWidth: dani.ukupno + 8 }}>
                     {/* zaglavlje dana */}
                     <div style={{ display: "flex", borderBottom: "2px solid #e2e8f0", position: "sticky", top: 0, background: "#fff", zIndex: 3 }}>
@@ -280,10 +287,15 @@ export default function GanttPlanPRO({ machines, plan, orderMap, opStatusi, drag
                                                 {dani.lista.map((c, i) => {
                                                     const ds = new Date(c.datum); ds.setHours(0, 0, 0, 0);
                                                     const de = new Date(c.datum); de.setHours(23, 59, 59, 999);
-                                                    const naDan = mojiV.filter((s) => s.start >= ds && s.start <= de).sort((a, b) => a.start - b.start);
+                                                    const naDan = mojiV.filter((s) => s.start <= de && s.end >= ds).sort((a, b) => a.start - b.start);
                                                     return <div key={i} onDragOver={(e) => e.preventDefault()} onDrop={(e) => dropToMachine && dropToMachine(m.id, e)} style={{ width: c.w, flex: "0 0 " + c.w + "px", borderLeft: "1px solid #f1f5f9", background: c.subota ? "#fffdf5" : undefined, padding: 5, display: "flex", flexDirection: "column", gap: 5 }}>
                                                         {naDan.map((s, j) => {
                                                             const boja = s.eksterno ? "#7c3aed" : (OP_BOJA[s.o.opTip] || "#64748b");
+                                                            const s0 = new Date(s.start); s0.setHours(0, 0, 0, 0);
+                                                            const e0 = new Date(s.end); e0.setHours(0, 0, 0, 0);
+                                                            const ukD = Math.max(1, Math.round((e0 - s0) / 86400000) + 1);   // koliko dana traje
+                                                            const danX = Math.round((ds - s0) / 86400000) + 1;               // koji je dan u toku
+                                                            const visednevni = ukD > 1, poslednjiDan = ds.getTime() === e0.getTime();
                                                             const kratak = (String(s.o.id).match(/\d{4}-(\d{3,})/) || [])[1] || (String(s.o.id).match(/(\d{3,})/) || [String(s.o.id)])[0];
                                                             const kw = s.o.nedelja || (s.o.rok ? isoNedeljaG(new Date(s.o.rok)) : "");
                                                             const rokTxt = [kw, s.o.rok ? new Date(s.o.rok).toLocaleDateString("sr-RS") : ""].filter(Boolean).join(" · ");
@@ -292,7 +304,7 @@ export default function GanttPlanPRO({ machines, plan, orderMap, opStatusi, drag
                                                                 style={{ background: boja, color: "#fff", borderRadius: 9, padding: "6px 8px", cursor: "grab", boxShadow: "0 3px 8px rgba(15,23,42,.16)", opacity: s.o.status === "u_radu" ? 1 : .95, outline: s.probija ? "2px solid #fecaca" : "none", display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
                                                                 <div style={{ fontSize: 12, fontWeight: 900, lineHeight: 1.1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.eksterno ? "📦 " : (s.o.opIkona ? s.o.opIkona + " " : "")}{kratak}{s.o.customer ? " · " + s.o.customer : ""}</div>
                                                                 {s.o.title && <div style={{ fontSize: 10.5, fontWeight: 700, opacity: .95, lineHeight: 1.15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.o.title}</div>}
-                                                                <div style={{ fontSize: 10, fontWeight: 800, opacity: .92, whiteSpace: "nowrap" }}>{s.eksterno ? "povratak " + fmtD(s.end) : "gotov " + s.end.toLocaleTimeString("sr-RS", { hour: "2-digit", minute: "2-digit" })}{s.probija ? " ⚠+" + s.kasniDana + "d" : ""}{s.o.perforacija ? " · ✂️" : ""}</div>
+                                                                <div style={{ fontSize: 10, fontWeight: 800, opacity: .92, whiteSpace: "nowrap" }}>{visednevni ? ("dan " + danX + "/" + ukD + (poslednjiDan ? " · gotov " + s.end.toLocaleTimeString("sr-RS", { hour: "2-digit", minute: "2-digit" }) + " ✓" : " →")) : (s.eksterno ? "povratak " + fmtD(s.end) : "gotov " + s.end.toLocaleTimeString("sr-RS", { hour: "2-digit", minute: "2-digit" }))}{s.probija ? " ⚠+" + s.kasniDana + "d" : ""}{s.o.perforacija ? " · ✂️" : ""}</div>
                                                             </div>;
                                                         })}
                                                     </div>;
@@ -317,7 +329,63 @@ export default function GanttPlanPRO({ machines, plan, orderMap, opStatusi, drag
                         );
                     })}
                 </div>
-            </div>
+            </div>}
+
+            {/* v58: "PO DANIMA" — vertikalni prikaz, dan po dan; svaki dan ima mašine sa nalozima (pun naziv, bez bočnog klizanja). Višednevni nalog se vidi u svakom danu sa "dan X/Y". */}
+            {!jeDan && nedeljniStil === "dani" && (
+                <div style={{ ...kartica, overflow: "hidden" }}>
+                    {(() => {
+                        const danas0 = new Date(); danas0.setHours(0, 0, 0, 0);
+                        const sekcije = dani.lista.map((c) => {
+                            const d0 = new Date(c.datum); d0.setHours(0, 0, 0, 0);
+                            const dEnd = new Date(c.datum); dEnd.setHours(23, 59, 59, 999);
+                            const segs = raspored.filter((s) => s.start <= dEnd && s.end >= d0 && (grupa === "sve" || (poId[s.masinaId] && poId[s.masinaId].type === grupa)));
+                            return { c, d0, segs };
+                        }).filter((x) => x.segs.length);
+                        if (!sekcije.length) return <div style={{ padding: 26, textAlign: "center", color: "#94a3b8", fontWeight: 800 }}>Nema zakazanih naloga za izabrani filter.</div>;
+                        return sekcije.map((sek, si) => {
+                            const c = sek.c, d0 = sek.d0, jeDanas = d0.getTime() === danas0.getTime();
+                            const poMas = {};
+                            sek.segs.forEach((s) => { (poMas[s.masinaId] = poMas[s.masinaId] || []).push(s); });
+                            const masIds = machines.map((m) => m.id).filter((id) => poMas[id]);
+                            return <div key={si} style={{ borderBottom: "1px solid #e2e8f0" }}>
+                                <div style={{ display: "flex", alignItems: "baseline", gap: 10, padding: "10px 14px", background: jeDanas ? "#eff6ff" : (c.subota ? "#fffbeb" : "#f8fafc"), position: "sticky", top: 0, zIndex: 2 }}>
+                                    <span style={{ fontWeight: 900, fontSize: 15, color: jeDanas ? "#1d4ed8" : (c.subota ? "#b45309" : "#0f172a"), textTransform: "uppercase" }}>{c.datum.toLocaleDateString("sr-RS", { weekday: "long" })}</span>
+                                    <span style={{ fontSize: 12.5, color: "#64748b", fontWeight: 700 }}>{c.datum.getDate()}. {c.datum.toLocaleDateString("sr-RS", { month: "short" })}{jeDanas ? " · danas" : (c.subota ? " · vikend" : "")}</span>
+                                    <span style={{ marginLeft: "auto", fontSize: 11.5, color: "#94a3b8", fontWeight: 800 }}>{sek.segs.length} {sek.segs.length === 1 ? "nalog" : "naloga"}</span>
+                                </div>
+                                {masIds.map((mid) => {
+                                    const m = poId[mid];
+                                    return <div key={mid} onDragOver={(e) => e.preventDefault()} onDrop={(e) => dropToMachine && dropToMachine(mid, e)} style={{ display: "grid", gridTemplateColumns: "150px 1fr", gap: 12, padding: "9px 14px", borderTop: "1px solid #f1f5f9" }}>
+                                        <div style={{ fontSize: 12.5, minWidth: 0 }}><b style={{ fontSize: 13, color: "#0f172a", display: "block" }}>{m.code} {m.name}</b><span style={{ color: "#94a3b8" }}>{(m.group || m.type || "").toString()}</span></div>
+                                        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                                            {poMas[mid].sort((a, b) => a.start - b.start).map((s, j) => {
+                                                const boja = s.eksterno ? "#7c3aed" : (OP_BOJA[s.o.opTip] || "#64748b");
+                                                const kratak = (String(s.o.id).match(/\d{4}-(\d{3,})/) || [])[1] || (String(s.o.id).match(/(\d{3,})/) || [String(s.o.id)])[0];
+                                                const s0 = new Date(s.start); s0.setHours(0, 0, 0, 0);
+                                                const e0b = new Date(s.end); e0b.setHours(0, 0, 0, 0);
+                                                const ukD = Math.max(1, Math.round((e0b - s0) / 86400000) + 1);
+                                                const danX = Math.round((d0 - s0) / 86400000) + 1;
+                                                const visednevni = ukD > 1, poslednjiDan = d0.getTime() === e0b.getTime();
+                                                const kw = s.o.nedelja || (s.o.rok ? isoNedeljaG(new Date(s.o.rok)) : "");
+                                                const rokTxt = [kw, s.o.rok ? new Date(s.o.rok).toLocaleDateString("sr-RS") : ""].filter(Boolean).join(" · ");
+                                                const metri = s.o.metri ? Number(s.o.metri).toLocaleString("sr-RS") + " m" : "";
+                                                return <div key={s.o.id + j} draggable={!!dragStart} onDragStart={(e) => dragStart && dragStart(e, s.o.id)}
+                                                    title={s.o.id + " · " + (s.o.title || "") + (s.o.customer ? " · " + s.o.customer : "") + "\nstart: " + fmtT(s.start) + "\ngotov: " + fmtT(s.end) + (rokTxt ? "\nrok: " + rokTxt : "")}
+                                                    style={{ background: boja, color: "#fff", borderRadius: 10, padding: "8px 11px", cursor: "grab", boxShadow: "0 3px 8px rgba(15,23,42,.16)", opacity: s.o.status === "u_radu" ? 1 : .96, outline: s.probija ? "2px solid #fecaca" : "none", minWidth: 210, flex: "0 1 260px" }}>
+                                                    <div style={{ fontSize: 13, fontWeight: 900, lineHeight: 1.15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.eksterno ? "📦 " : (s.o.opIkona ? s.o.opIkona + " " : "")}{kratak}{s.o.customer ? " · " + s.o.customer : ""}{visednevni ? "  · dan " + danX + "/" + ukD + (poslednjiDan ? " ✓" : " →") : ""}</div>
+                                                    {s.o.title && <div style={{ fontSize: 11, fontWeight: 700, opacity: .96, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.o.title}{metri ? " · " + metri : ""}{s.o.perforacija ? " · ✂️" : ""}</div>}
+                                                    <div style={{ fontSize: 10.5, fontWeight: 800, opacity: .92, whiteSpace: "nowrap" }}>{s.eksterno ? "povratak " + fmtD(s.end) : (visednevni && !poslednjiDan ? "nastavlja se →" : "gotov " + fmtT(s.end))}{rokTxt ? " · rok " + rokTxt : ""}{s.probija ? " · ⚠+" + s.kasniDana + "d" : ""}</div>
+                                                </div>;
+                                            })}
+                                        </div>
+                                    </div>;
+                                })}
+                            </div>;
+                        });
+                    })()}
+                </div>
+            )}
 
             <div style={{ color: "#64748b", fontSize: 11.5, marginTop: 10, fontWeight: 700 }}>
                 💡 Prevuci traku na drugu mašinu — svi datumi se odmah preračunaju. Redosled unutar mašine menjaš strelicama ▲▼ na tabu "Mašine".

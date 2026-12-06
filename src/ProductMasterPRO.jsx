@@ -671,6 +671,8 @@ export default function ProductMasterPRO({ db, setDb, setPage, msg }) {
             template_id: product.template_id || null,
             product_master_id: product.product_master_id || null,
         };
+        // PRENOS KROZ MEMORIJU (radi i kad je localStorage PUN — čest uzrok da se template „ne otvori").
+        try { if (typeof window !== "undefined") window.__MAROPACK_PENDING_TEMPLATE__ = ref; } catch (e) { }
         const ok = lsSetSafePM("maropack_pending_template_edit", ref);
         // Krajnji fallback: ako čak i mala referenca ne prođe, očisti bloat i pokušaj ponovo.
         if (!ok) {
