@@ -485,14 +485,14 @@ export default function AnalizaMaterijalStavke({ msg }) {
     }
 
     const card = { background: "#fff", border: "1px solid #e2e8f0", borderRadius: 16, padding: 18, boxShadow: "0 8px 24px rgba(15,23,42,0.05)" };
-    const th = { textAlign: "left", padding: "9px 10px", fontSize: 10, textTransform: "uppercase", color: "#475569", fontWeight: 800, borderBottom: "1px solid #e2e8f0", background: "#f8fafc" };
-    const td = { padding: "9px 10px", borderBottom: "1px solid #f1f5f9", fontWeight: 600, fontSize: 13 };
+    const th = { textAlign: "left", padding: "8px 8px", fontSize: 10, textTransform: "uppercase", color: "#475569", fontWeight: 800, borderBottom: "1px solid #e2e8f0", background: "#f8fafc", whiteSpace: "nowrap" };
+    const td = { padding: "8px 8px", borderBottom: "1px solid #f1f5f9", fontWeight: 600, fontSize: 12.5 };
     const tabBtn = (k) => ({ border: "none", borderRadius: 10, padding: "9px 15px", fontWeight: 900, cursor: "pointer", fontSize: 13.5, background: tab === k ? "#0f172a" : "#f1f5f9", color: tab === k ? "#fff" : "#334155" });
     const perBtn2 = (active) => ({ border: "1px solid #e2e8f0", borderRadius: 9, padding: "7px 11px", fontWeight: 800, cursor: "pointer", fontSize: 12.5, background: active ? "#0ea5e9" : "#fff", color: active ? "#fff" : "#475569" });
     const selSt = { border: "1px solid #cbd5e1", borderRadius: 9, padding: "7px 10px", fontWeight: 800, fontSize: 12.5, background: "#fff", color: "#334155" };
 
     return (
-        <div style={{ maxWidth: 1400, margin: "0 auto", padding: "8px 12px 40px" }}>
+        <div style={{ maxWidth: "min(1680px, 98vw)", margin: "0 auto", padding: "8px 12px 40px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6, flexWrap: "wrap" }}>
                 <div style={{ fontSize: 22, fontWeight: 950 }}>📊 Analiza potrošnje materijala</div>
                 <div style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
@@ -606,7 +606,7 @@ export default function AnalizaMaterijalStavke({ msg }) {
                                         return (
                                             <tr key={i} style={imaOtpad ? { background: "#fff7ed" } : null}>
                                                 <td style={{ ...td, fontWeight: 900, whiteSpace: "nowrap" }}>{x.nalog || "—"}</td>
-                                                <td style={{ ...td, maxWidth: 180 }}>{x.proizvod || "—"}</td>
+                                                <td style={{ ...td, maxWidth: 150 }}>{x.proizvod || "—"}</td>
                                                 <td style={{ ...td, fontWeight: 900 }}>{x.vrsta}</td>
                                                 <td style={td}>{x.oznaka || "—"}</td>
                                                 <td style={td}>{x.pod_vrsta || "—"}</td>

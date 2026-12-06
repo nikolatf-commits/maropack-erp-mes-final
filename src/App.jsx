@@ -1350,7 +1350,17 @@ function MainAppContent() {
                 // u istu mašinsku kolonu → svaki kreće od „sada" → dva ista naloga dobiju ISTO vreme.
                 // Zato ovde vučemo `operativni_nalozi` i gradimo orderMap 1:1 kao MachineSchedulerPRO.orders.
                 let operativni = [];
-                try { const { data } = await supabase.from("operativni_nalozi").select("*").limit(2000); if (Array.isArray(data)) operativni = data; } catch (e) { /* fallback ispod */ }
+                // PAGINACIJA (2000+ naloga/god): povuci SVE operativne u stranicama po 1000, bez tvrdog limita.
+                try {
+                    const PAGE = 1000;
+                    for (let od = 0; od < 500000; od += PAGE) {
+                        const { data, error } = await supabase.from("operativni_nalozi").select("*").range(od, od + PAGE - 1);
+                        if (error) break;
+                        if (!data || !data.length) break;
+                        operativni = operativni.concat(data);
+                        if (data.length < PAGE) break;
+                    }
+                } catch (e) { /* fallback ispod */ }
                 const izvor = operativni.length ? operativni : (db.nalozi || []);
                 if (!izvor.length) { if (ziv) setZavrsetakMap({}); return; }
                 const [plan, masine] = await Promise.all([loadProductionPlan(), loadMachines()]);
@@ -1570,12 +1580,21 @@ function MainAppContent() {
                 const gm2 = Number(l.gm2 || l.tezina || 0) || 0;
                 const needKg = Number(l.kg || 0) || (gm2 && kolicina && sirina ? gm2 * (kolicina / 1000) * (sirina / 1000) : 0);
                 let rows = [];
+                // PAGINACIJA: povuci SVE slobodne rolne te vrste (ne samo prvih 80) — FIFO po datumu.
                 try {
-                    const { data } = await supabase.from("magacin")
-                        .select("id,kg_neto,kg_bruto,metraza_ost,oznaka_materijala,deb,vrsta,dodeljeno_nalogu,status,datum_proizvodnje")
-                        .eq("status", "Na stanju").ilike("vrsta", "%" + vrsta + "%")
-                        .order("datum_proizvodnje", { ascending: true }).limit(80);
-                    rows = (data || []).filter((r) => !r.dodeljeno_nalogu);
+                    const PAGE = 1000;
+                    let svi = [];
+                    for (let od = 0; od < 100000; od += PAGE) {
+                        const { data, error } = await supabase.from("magacin")
+                            .select("id,kg_neto,kg_bruto,metraza_ost,oznaka_materijala,deb,vrsta,dodeljeno_nalogu,status,datum_proizvodnje")
+                            .eq("status", "Na stanju").ilike("vrsta", "%" + vrsta + "%")
+                            .order("datum_proizvodnje", { ascending: true }).range(od, od + PAGE - 1);
+                        if (error) break;
+                        if (!data || !data.length) break;
+                        svi = svi.concat(data);
+                        if (data.length < PAGE) break;
+                    }
+                    rows = svi.filter((r) => !r.dodeljeno_nalogu);
                 } catch (e) { rows = []; }
                 if (oznaka) { const ex = rows.filter((r) => String(r.oznaka_materijala || "").toUpperCase().includes(String(oznaka).toUpperCase())); if (ex.length) rows = ex; }
                 if (deb) { const ex = rows.filter((r) => Number(r.deb || 0) === deb); if (ex.length) rows = ex; }

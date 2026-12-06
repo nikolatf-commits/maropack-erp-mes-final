@@ -318,6 +318,9 @@ export default function KalkulacijaTabaka({ setPage }) {
             const form = {
                 type: 'tabak',
                 naziv, kupac,
+                // CENA IZ KALKULACIJE → prodajna cena na templejtu (€/1000 kom)
+                prodajnaCena: (rez && n(rez.konacna) > 0) ? String(Math.round(n(rez.konacna) * 100) / 100) : '',
+                prodajnaJedinica: '1000kom',
                 tabak: {
                     naziv,
                     kolicina: String(kolicina || ''),

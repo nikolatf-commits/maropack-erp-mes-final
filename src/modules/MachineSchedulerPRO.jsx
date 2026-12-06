@@ -11,6 +11,7 @@ import { DEFAULT_MACHINES, ORDER_STATUSES, canMachineRun, getTraceLog, loadMachi
 import { extraktNalog, procenaMinNaMasini, mapaOperacija, nadjiBlokadu, OP_LABELE, canonRef, opKljuc, autoRasporedPlan, metriZaMasinu, imaPerforaciju } from '../utils/nalogMetrika.js';
 // v59: „Izvezi izveštaj (Excel)" — profi izveštaj (pregled + analize) iz plana.
 import { izveziPlanExcel } from '../utils/planIzvestaj.js';
+import { izracunajRaspored, radnoSada } from '../utils/planRaspored.js';
 // v54: tab "Kalendar" — Gantt po mašinama sa datumima (isti plan, ista drag/drop logika)
 import GanttPlanPRO from './GanttPlanPRO.jsx';
 // v54.1: živo osvežavanje naloga — kad radnik preko QR-a startuje/završi operaciju
@@ -362,8 +363,17 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
         let ziv = true;
         async function sveziNalozi() {
             try {
-                const { data } = await supabase.from('operativni_nalozi').select('*').limit(2000);
-                if (ziv && Array.isArray(data)) setNaloziZivi(data);
+                // PAGINACIJA (2000+ naloga/god): povuci SVE operativne u stranicama po 1000, bez tvrdog limita.
+                const PAGE = 1000;
+                let svi = [];
+                for (let od = 0; od < 500000; od += PAGE) {
+                    const { data, error } = await supabase.from('operativni_nalozi').select('*').range(od, od + PAGE - 1);
+                    if (error) break;
+                    if (!data || !data.length) break;
+                    svi = svi.concat(data);
+                    if (data.length < PAGE) break;
+                }
+                if (ziv && svi.length >= 0) setNaloziZivi(svi);
             } catch (e) { /* zadrži poslednje poznato */ }
         }
         const ch = supabase.channel('plan-nalozi-' + Math.random().toString(36).slice(2))
@@ -484,6 +494,22 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
     // Faze idu REDOM (štampa → kaширanje → rezanje), svaka na svojoj mašini sa svojim smenama.
     // Ne sabira se samo zbir minuta: kaширanje može da napreduje tek vikendom, pa „gotov"
     // zavisi od redosleda i kalendara smena svake mašine. Rezultat: ukupno min, broj faza, datum „gotov".
+    // STVARNI završetak = iz pravog rasporeda (izracunajRaspored) koji SLAŽE naloge u red
+    // po mašini (drugi nalog čeka prvi). Bez ovoga je „gotov" računat nezavisno od „danas"
+    // za svaki nalog, pa su dva naloga na istoj mašini pogrešno pokazivala ISTI datum.
+    const rasporedKraj = useMemo(() => {
+        try {
+            const sidro = radnoSada();
+            const r = izracunajRaspored({ machines, plan, orderMap, opStatusi, sidro });
+            const map = {};
+            (r || []).forEach((s) => {
+                const ref = canonRef(s.o.id);
+                if (!map[ref] || (s.endDate && s.endDate > map[ref])) map[ref] = s.endDate;
+            });
+            return map;
+        } catch (e) { return {}; }
+    }, [machines, plan, orderMap, opStatusi]);
+
     const nalogUkupno = useMemo(() => {
         const danas = new Date(); danas.setHours(0, 0, 0, 0);
         const grupe = {};
@@ -506,10 +532,12 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
                 gotov = kraj;
                 cursor = new Date(kraj); cursor.setDate(cursor.getDate() + 1);   // sledeća faza kreće sutradan
             });
-            acc[ref] = { min, faza, gotovDatum: gotov };
+            // „gotov" iz pravog rasporeda (slaganje u red na mašini) ima prednost; projekcija je rezerva.
+            const gotovStvarni = rasporedKraj[ref] || gotov;
+            acc[ref] = { min, faza, gotovDatum: gotovStvarni };
         });
         return acc;
-    }, [orders, orderMachine, machineById, machineByType]);
+    }, [orders, orderMachine, machineById, machineByType, rasporedKraj]);
     // FIX: iz "Nalozi za raspored" izbaci i ZAVRŠENE naloge (ne samo one koji su na mašini) —
     // završena operacija se više ne raspoređuje, pa ne treba da visi u bazenu.
     const unplanned = orders.filter(o => !plannedIds.has(o.id) && o.status !== 'zavrseno');

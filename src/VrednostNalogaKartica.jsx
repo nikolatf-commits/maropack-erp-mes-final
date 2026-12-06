@@ -18,7 +18,7 @@ const KRE_BOJE = ["#0d9488", "#2563eb", "#d97706", "#7c3aed", "#db2777", "#0891b
 
 function safeJson(s) { try { return JSON.parse(s); } catch (e) { return {}; } }
 function _N(v) { return Number(String(v ?? "").replace(",", ".")) || 0; }
-function _jedZaTip(tip) { return tip === "kesa" ? "1000kom" : tip === "spulna" ? "m2" : "m"; }
+function _jedZaTip(tip) { return (tip === "kesa" || tip === "tabak") ? "1000kom" : tip === "spulna" ? "m2" : "m"; }
 // Vrednost naloga sa FALLBACK-om:
 //  1) snimljeno polje vrednost_naloga (novi nalozi),
 //  2) snimljeni cena × prodata_kolicina (već u ispravnoj jedinici),
@@ -37,6 +37,9 @@ function vrednostNaloga(p, tipProizvoda) {
     if (tip === "kesa") {
         var kom = _N(tpl.kesa && tpl.kesa.kolicina) || _N(p.porucena_kolicina);
         qty = jed === "1000kom" ? kom / 1000 : kom;
+    } else if (tip === "tabak") {
+        var komT = _N(tpl.tabak && tpl.tabak.kolicina) || _N(p.porucena_kolicina);
+        qty = jed === "1000kom" ? komT / 1000 : komT;
     } else if (tip === "spulna") {
         qty = _N(tpl.spulna && tpl.spulna.kolicina) || _N(p.porucena_kolicina);   // približno (ista jedinica)
     } else {

@@ -3962,8 +3962,9 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                             <select value={form.prodajnaJedinica || prodajnaJedinicaZaTip(form.type)} onChange={e => update("prodajnaJedinica", e.target.value)}
                                 style={{ ...fieldStyle(), width: 120, fontWeight: 900, color: GREEN, background: "#dcfce7", cursor: "pointer" }}>
                                 {(form.type === "kesa" ? [["1000kom", "€ / 1000 kom"]]
-                                    : form.type === "spulna" ? [["m2", "€ / m²"], ["spulna", "€ / špulni"], ["1000m", "€ / 1000 m"]]
-                                        : [["m", "€ / m"], ["kg", "€ / kg"], ["1000m", "€ / 1000 m"]]).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                                    : form.type === "tabak" ? [["1000kom", "€ / 1000 kom"], ["kom", "€ / kom"]]
+                                        : form.type === "spulna" ? [["m2", "€ / m²"], ["spulna", "€ / špulni"], ["1000m", "€ / 1000 m"]]
+                                            : [["m", "€ / m"], ["kg", "€ / kg"], ["1000m", "€ / 1000 m"]]).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                             </select>
                         </div>
                     </div>

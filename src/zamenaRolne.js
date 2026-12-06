@@ -73,30 +73,57 @@ export function nadjiZamenske(sveRolne, stara, opts = {}) {
     // „Delimično rezervisano" (za druge naloge) se I DALJE nude — za svoje SLOBODNE metre —
     // tako da rolne koje POSTOJE na stanju više ne „nestaju" iz zamene.
     const ZAUZETO = /utros|utroš|iskoris|iskorišć|prodat|isporu|otpis|storn|obrisan|arhiv|zavrsen|završen|proizvodnj|u proizv|blokir|oštećen|ostecen|u štampar|u stampar|zamenjen/i;
-    const list = (sveRolne || []).filter((r) => {
+
+    // SUŠTINSKI (uvek obavezno — rolna fizički mora da odgovara): nije sama stara, nije tvrdo
+    // zauzeta, ima slobodnih metara, dovoljno je široka, ista VRSTA i DEBLJINA (±3µ).
+    const base = String(stara.materijal || "").trim().split(" ")[0].toUpperCase();
+    const deb = num(stara.debljina);
+    const pool = (sveRolne || []).filter((r) => {
         if (!r || r.id == null) return false;
-        if (String(r.id) === String(stara.rolna_id)) return false;          // ne sama stara
-        if (ZAUZETO.test(String(r.status || ""))) return false;             // ne tvrdo zauzete/blokirane/oštećene
-        if (slobodnoM(r) <= 1) return false;                                // mora imati SLOBODNIH metara (ukupno − rezervisano)
-        if (ideal && sirRolne(r) + 1 < ideal) return false;                 // dovoljno široka (samo ako znamo idealnu)
-        if (!istiMaterijal(r, stara)) return false;                         // isti materijal
+        if (String(r.id) === String(stara.rolna_id)) return false;
+        if (ZAUZETO.test(String(r.status || ""))) return false;
+        if (slobodnoM(r) <= 1) return false;
+        if (ideal && sirRolne(r) + 1 < ideal) return false;                 // dovoljno široka (ako znamo idealnu)
+        if (base && !String(r.vrsta || r.tip || "").toUpperCase().startsWith(base)) return false;   // VRSTA
+        if (deb) { const rd = num(r.deb || r.debljina); if (!(rd > 0 && Math.abs(rd - deb) <= 3)) return false; } // DEBLJINA ±3µ
         return true;
     });
+
+    // POPUSTLJIVI kriterijumi (oznaka > pod-vrsta > proizvođač). Ako se tačna rolna ne nađe,
+    // ponudi NAJBLIŽU i jasno je označi (_priblizno), umesto da vrati prazno.
+    const ozn = String(stara.oznaka || "").trim();
+    const podv = String(stara.pod_vrsta || "").trim();
+    const proiz = String(stara.proizvodjac || "").trim();
+    const miss = (r) => {
+        let s = 0; const razl = [];
+        if (ozn) { const ro = String(rolnaOznaka(r)).trim(); if (!(ro && txtEq(ro, ozn))) { s += 100; razl.push("druga oznaka"); } }
+        if (podv) { const rp = String(rolnaPodVrsta(r)).trim(); if (!(rp && txtEq(rp, podv))) { s += 10; razl.push("druga pod-vrsta"); } }
+        if (proiz) { const rpr = String(r.dobavljac || r.proizvodjac || r.snap_dobavljac || "").trim(); if (!(rpr && txtEq(rpr, proiz))) { s += 1; razl.push("drugi proizvođač"); } }
+        return { s, razl };
+    };
+    const scored = pool.map((r) => { const m = miss(r); return { r, miss: m.s, razl: m.razl }; });
+    const tacne = scored.filter((x) => x.miss === 0);
+    // Ako ima BAR JEDNA tačna (ista oznaka/pod-vrsta/proizvođač) — ponašanje je kao do sad.
+    // Ako NEMA — vrati približne (najmanje odstupanje prvo), svaku označenu razlogom.
+    const use = tacne.length ? tacne : scored;
+
     const refW = ideal || sirRolne(stara) || num(stara.sirina) || 0;
-    return list.sort((a, b) => {
-        // 1) NAJBLIŽA idealnoj širini = PRIORITET. Kad na stanju postoje rolne iste/slične idealnoj
-        //    širini, one idu PRVE, a ŠIRE rolne tek posle. (Ranije su šire znale da iskoče napred
-        //    jer same pokrivaju metražu — pa je nudio šire iako ima bližih idealnoj.)
+    use.sort((A, B) => {
+        // 0) manje odstupanje od traženog materijala (tačne uvek pre približnih)
+        if (A.miss !== B.miss) return A.miss - B.miss;
+        const a = A.r, b = B.r;
+        // 1) NAJBLIŽA idealnoj širini
         if (refW) { const wa = Math.abs(sirRolne(a) - refW), wb = Math.abs(sirRolne(b) - refW); if (wa !== wb) return wa - wb; }
-        // 2) na istoj širini: rolna koja SAMA pokriva potrebu (manje rolni za kombinovanje)
+        // 2) na istoj širini: rolna koja SAMA pokriva potrebu
         const am = (!trebaM || slobodnoM(a) >= trebaM - 1) ? 0 : 1;
         const bm = (!trebaM || slobodnoM(b) >= trebaM - 1) ? 0 : 1;
         if (am !== bm) return am - bm;
-        // 3) FIFO (starija proizvodnja prva), 4) više slobodnih metara
+        // 3) FIFO (starija prva), 4) više slobodnih metara
         const da = rolnaDatum(a), db = rolnaDatum(b);
         if (da !== db) return da - db;
         return slobodnoM(b) - slobodnoM(a);
     });
+    return use.map((x) => x.miss > 0 ? { ...x.r, _priblizno: true, _pribliznoRazlog: x.razl.join(", ") } : x.r);
 }
 
 // ── DIJAGNOSTIKA: zašto nema kandidata (gde filter otpada) ──
