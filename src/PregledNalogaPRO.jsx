@@ -701,8 +701,19 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
     async function otvoriZamenu(stavka) {
         setZamStara(stavka); setZamSelIds([]); setZamKand([]); setZamOpen(true); setZamLoad(true); setZamBlokiraj(true); setZamDijag(""); setZamQ("");
         try {
-            const { data } = await supabase.from("magacin")
-                .select("*").limit(3000);
+            // PAGINACIJA: učitaj CEO magacin (ne samo prvih 3000) — inače novije rolne na stanju
+            // ispadaju iz zamene iako postoje. Dovlači po 1000 dok ima.
+            let data = [];
+            {
+                const PAGE = 1000;
+                for (let od = 0; od < 200000; od += PAGE) {
+                    const { data: d, error } = await supabase.from("magacin").select("*").neq("status", "obrisano").range(od, od + PAGE - 1);
+                    if (error) break;
+                    if (!d || !d.length) break;
+                    data = data.concat(d);
+                    if (d.length < PAGE) break;
+                }
+            }
             const kand = nadjiZamenske(data || [], stavka, { ideal: _znum(stavka.format_ciljna) || 0, trebaM: _znum(stavka.alocirano_m) });
             setZamKand(kand);
             // Predlog: automatski izaberi rolne redom dok se metraža ne pokrije.
