@@ -183,6 +183,8 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
     const [zamOpen, setZamOpen] = useState(false);
     const [zamBlokiraj, setZamBlokiraj] = useState(true);   // stara rolna: true → blokirana (oštećena); false → vrati na stanje
     const [zamDijag, setZamDijag] = useState("");           // dijagnostika kad nema kandidata
+    const [zamQ, setZamQ] = useState("");                   // ručna pretraga zamenske rolne po broju (ceo magacin)
+    const [zamQBusy, setZamQBusy] = useState(false);        // pretraga u toku
     const _znum = (v) => Number(String(v ?? "").replace(",", ".")) || 0;
     const _zfmt = (n) => { const x = Number(n || 0); return Number.isFinite(x) ? x.toLocaleString("sr-RS", { maximumFractionDigits: 0 }) : "—"; };
 
@@ -697,7 +699,7 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
             : [...prev, id]);   // dodaje na kraj → redosled = prioritet punjenja
     }
     async function otvoriZamenu(stavka) {
-        setZamStara(stavka); setZamSelIds([]); setZamKand([]); setZamOpen(true); setZamLoad(true); setZamBlokiraj(true); setZamDijag("");
+        setZamStara(stavka); setZamSelIds([]); setZamKand([]); setZamOpen(true); setZamLoad(true); setZamBlokiraj(true); setZamDijag(""); setZamQ("");
         try {
             const { data } = await supabase.from("magacin")
                 .select("*").limit(3000);
@@ -710,6 +712,33 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
             setZamDijag(kand.length ? "" : (zamenaDijag(data || [], stavka, { ideal: _znum(stavka.format_ciljna) || 0 }).tekst));
         } catch (e) { alert("Ne mogu da učitam zamenske rolne: " + (e?.message || e)); }
         setZamLoad(false);
+    }
+
+    // RUČNA PRETRAGA PO BROJU — traži u CELOM magacinu (direktno u bazi, ne samo učitane rolne),
+    // pa dodaje nađenu rolnu kao zamensku (čak i ako je auto-filter nije našao).
+    async function zamDodajPoBroju() {
+        const q = String(zamQ || "").trim().replace(/[(),%]/g, "");
+        if (!q) return;
+        setZamQBusy(true);
+        let r = null;
+        try {
+            // 1) tačan pogodak po broju / QR
+            const { data: d1 } = await supabase.from("magacin").select("*").or(`br_rolne.eq.${q},qr_code.eq.${q},lot.eq.${q}`).neq("status", "obrisano").limit(3);
+            r = (d1 || [])[0] || null;
+            // 2) delimično poklapanje (ako nema tačnog)
+            if (!r) {
+                const { data: d2 } = await supabase.from("magacin").select("*").or(`br_rolne.ilike.%${q}%,qr_code.ilike.%${q}%`).neq("status", "obrisano").limit(8);
+                const arr = d2 || [];
+                if (arr.length > 1) { setZamQBusy(false); alert("Više rolni odgovara „" + q + "“ (" + arr.length + "). Unesi tačniji / ceo broj rolne."); return; }
+                r = arr[0] || null;
+            }
+        } catch (e) { setZamQBusy(false); alert("Greška u pretrazi: " + (e?.message || e)); return; }
+        setZamQBusy(false);
+        if (!r) { alert("Rolna „" + q + "“ nije pronađena u magacinu."); return; }
+        if (String(r.id) === String(zamStara && zamStara.rolna_id)) { alert("To je ista (stara) rolna koju menjaš."); return; }
+        setZamKand((prev) => prev.some((x) => String(x.id) === String(r.id)) ? prev : [{ ...r, _rucno: true }, ...prev]);
+        setZamSelIds((prev) => prev.some((x) => String(x) === String(r.id)) ? prev : [...prev, r.id]);
+        setZamQ("");
     }
     async function potvrdiZamenu() {
         if (!zamStara || !zamSelIds.length) return;
@@ -819,6 +848,15 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
                             <button onClick={() => setZamBlokiraj(true)} style={{ flex: 1, padding: "9px 10px", borderRadius: 10, border: "2px solid " + (zamBlokiraj ? "#dc2626" : "#e2e8f0"), background: zamBlokiraj ? "#fef2f2" : "#fff", color: zamBlokiraj ? "#b91c1c" : "#64748b", fontWeight: 900, fontSize: 12.5, cursor: "pointer" }}>{zamBlokiraj ? "● " : "○ "}🚫 Blokiraj (oštećena)</button>
                             <button onClick={() => setZamBlokiraj(false)} style={{ flex: 1, padding: "9px 10px", borderRadius: 10, border: "2px solid " + (!zamBlokiraj ? "#16a34a" : "#e2e8f0"), background: !zamBlokiraj ? "#f0fdf4" : "#fff", color: !zamBlokiraj ? "#15803d" : "#64748b", fontWeight: 900, fontSize: 12.5, cursor: "pointer" }}>{!zamBlokiraj ? "● " : "○ "}✓ Vrati na stanje</button>
                         </div>
+                        {/* RUČNA PRETRAGA PO BROJU — traži u CELOM magacinu i dodaj kao zamensku */}
+                        <div style={{ marginBottom: 12 }}>
+                            <div style={{ fontSize: 11, fontWeight: 900, color: "#64748b", textTransform: "uppercase", letterSpacing: .5, marginBottom: 5 }}>Ručno dodaj rolnu po broju (ceo magacin)</div>
+                            <div style={{ display: "flex", gap: 7 }}>
+                                <input value={zamQ} onChange={(e) => setZamQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") zamDodajPoBroju(); }}
+                                    placeholder="🔎 Broj rolne / QR / LOT (ROLNA-2026-…)" style={{ flex: 1, border: "1.5px solid #cbd5e1", borderRadius: 10, padding: "9px 12px", fontSize: 13, fontWeight: 700 }} />
+                                <button onClick={zamDodajPoBroju} disabled={zamQBusy || !zamQ.trim()} style={{ border: "none", borderRadius: 10, padding: "9px 16px", background: (zamQBusy || !zamQ.trim()) ? "#cbd5e1" : "#0f172a", color: "#fff", fontWeight: 900, fontSize: 13, cursor: "pointer", whiteSpace: "nowrap" }}>{zamQBusy ? "Tražim…" : "+ Dodaj"}</button>
+                            </div>
+                        </div>
                         {zamLoad ? (
                             <div style={{ textAlign: "center", padding: 24, color: "#64748b", fontWeight: 800 }}>⏳ Tražim zamenske rolne…</div>
                         ) : zamKand.length === 0 ? (
@@ -843,7 +881,7 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
                                         <div key={r.id} onClick={() => zamToggle(r.id)}
                                             style={{ border: "2px solid " + (sel ? "#16a34a" : "#e2e8f0"), background: sel ? "#f0fdf4" : "#fff", borderRadius: 11, padding: "10px 12px", cursor: "pointer" }}>
                                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                                                <div style={{ fontWeight: 900, fontSize: 13.5 }}>{sel ? "☑ " : "☐ "}{r.br_rolne || r.qr_code || "—"}{sel && alloc > 0 ? <span style={{ marginLeft: 7, fontSize: 10.5, fontWeight: 900, color: "#0f766e", background: "#ccfbf1", borderRadius: 999, padding: "2px 8px" }}>uzima {_zfmt(alloc)} m</span> : null}{i === 0 && !sel ? <span style={{ marginLeft: 7, fontSize: 10, fontWeight: 900, color: "#15803d", background: "#dcfce7", borderRadius: 999, padding: "2px 8px" }}>predlog</span> : null}{r._priblizno ? <span style={{ marginLeft: 7, fontSize: 10, fontWeight: 900, color: "#92400e", background: "#fef3c7", borderRadius: 999, padding: "2px 8px" }}>≈ približno{r._pribliznoRazlog ? " (" + r._pribliznoRazlog + ")" : ""}</span> : null}</div>
+                                                <div style={{ fontWeight: 900, fontSize: 13.5 }}>{sel ? "☑ " : "☐ "}{r.br_rolne || r.qr_code || "—"}{sel && alloc > 0 ? <span style={{ marginLeft: 7, fontSize: 10.5, fontWeight: 900, color: "#0f766e", background: "#ccfbf1", borderRadius: 999, padding: "2px 8px" }}>uzima {_zfmt(alloc)} m</span> : null}{i === 0 && !sel ? <span style={{ marginLeft: 7, fontSize: 10, fontWeight: 900, color: "#15803d", background: "#dcfce7", borderRadius: 999, padding: "2px 8px" }}>predlog</span> : null}{r._priblizno ? <span style={{ marginLeft: 7, fontSize: 10, fontWeight: 900, color: "#92400e", background: "#fef3c7", borderRadius: 999, padding: "2px 8px" }}>≈ približno{r._pribliznoRazlog ? " (" + r._pribliznoRazlog + ")" : ""}</span> : null}{r._rucno ? <span style={{ marginLeft: 7, fontSize: 10, fontWeight: 900, color: "#1d4ed8", background: "#dbeafe", borderRadius: 999, padding: "2px 8px" }}>✍ ručno</span> : null}</div>
                                                 <div style={{ fontSize: 12, fontWeight: 900, color: "#0f766e" }}>slobodno {_zfmt(slob)} m</div>
                                             </div>
                                             <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 2 }}>{(r.vrsta || "")}{r.oznaka_materijala ? " · " + r.oznaka_materijala : ""}{r.deb ? " · " + r.deb + "µ" : ""} · š {r.sirina || "—"} mm · 📍 {r.lokacija || r.palet || "—"}{r.lot ? " · LOT " + r.lot : ""}</div>

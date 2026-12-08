@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zamena rolne — preview</title>
+<style>
+  :root{ --ink:#0f172a; --mut:#64748b; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:#1f2937; font-family:Inter,system-ui,Arial,sans-serif; color:var(--ink);
+        display:flex; justify-content:center; padding:18px; }
+  .modal{ background:#fff; border-radius:16px; width:100%; max-width:560px; padding:18px;
+          box-shadow:0 24px 70px rgba(0,0,0,.45); }
+  .h{ font-weight:950; font-size:18px; color:#b91c1c; }
+  .sub{ font-size:13px; color:#475569; margin:4px 0 12px; }
+  .muted{ color:#94a3b8; margin-top:2px; }
+  b.g{ color:#0f766e; }
+  .row{ display:flex; gap:8px; }
+  .btn{ flex:1; padding:9px 10px; border-radius:10px; font-weight:900; font-size:12.5px; cursor:pointer; }
+  .blk{ border:2px solid #dc2626; background:#fef2f2; color:#b91c1c; }
+  .vrati{ border:2px solid #e2e8f0; background:#fff; color:#64748b; }
+  .lbl{ font-size:11px; font-weight:900; color:var(--mut); text-transform:uppercase; letter-spacing:.5px; }
+  .search{ margin:12px 0; }
+  .search .box{ display:flex; gap:7px; margin-top:5px; }
+  .search input{ flex:1; border:1.5px solid #cbd5e1; border-radius:10px; padding:9px 12px; font-size:13px; font-weight:700; color:#0f172a; }
+  .search input::placeholder{ color:#94a3b8; font-weight:600; }
+  .add{ border:none; border-radius:10px; padding:9px 16px; background:#0f172a; color:#fff; font-weight:900; font-size:13px; cursor:pointer; white-space:nowrap; }
+  .cover{ border-radius:10px; padding:9px 12px; background:#f0fdf4; border:1px solid #86efac; font-size:12.5px; font-weight:900; color:#15803d; margin:8px 0; }
+  .hint{ font-size:11px; font-weight:900; color:var(--mut); text-transform:uppercase; letter-spacing:.5px; margin-bottom:6px; }
+  .card{ border:2px solid #e2e8f0; border-radius:11px; padding:10px 12px; margin-bottom:8px; cursor:pointer; }
+  .card.sel{ border-color:#16a34a; background:#f0fdf4; }
+  .top{ display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .num{ font-weight:900; font-size:13.5px; }
+  .pill{ font-size:10px; font-weight:900; border-radius:999px; padding:2px 8px; margin-left:7px; white-space:nowrap; }
+  .p-uzima{ color:#0f766e; background:#ccfbf1; }
+  .p-predlog{ color:#15803d; background:#dcfce7; }
+  .p-pribl{ color:#92400e; background:#fef3c7; }
+  .p-rucno{ color:#1d4ed8; background:#dbeafe; }
+  .slob{ font-size:12px; font-weight:900; color:#0f766e; white-space:nowrap; }
+  .meta{ font-size:11.5px; color:var(--mut); margin-top:3px; }
+  .foot{ display:flex; gap:8px; margin-top:14px; justify-content:flex-end; }
+  .cancel{ padding:10px 16px; border-radius:10px; border:1.5px solid #cbd5e1; background:#fff; color:#334155; font-weight:900; cursor:pointer; }
+  .confirm{ padding:10px 16px; border-radius:10px; border:none; background:#16a34a; color:#fff; font-weight:900; cursor:pointer; }
+  .tag{ display:inline-block; margin-top:8px; font-size:11px; font-weight:800; color:#92400e; background:#fffbeb; border:1px solid #fde68a; border-radius:7px; padding:4px 7px; }
+</style>
+</head>
+<body>
+  <div class="modal">
+    <div class="h">🔁 Zameni oštećenu rolnu</div>
+    <div class="sub">
+      Stara: <b>ROLNA-2026-101704139</b> · PET · 12µ · š 800 mm · planirano <b class="g">350 m</b>
+      <div class="muted">Nova rolna preuzima iste metre. Za staru rolnu izaberi gde ide:</div>
+    </div>
+
+    <div class="row">
+      <div class="btn blk">● 🚫 Blokiraj (oštećena)</div>
+      <div class="btn vrati">○ ✓ Vrati na stanje</div>
+    </div>
+
+    <!-- NOVO: ručna pretraga po broju kroz ceo magacin -->
+    <div class="search">
+      <div class="lbl">Ručno dodaj rolnu po broju (ceo magacin)</div>
+      <div class="box">
+        <input value="ROLNA-2026-55120033" readonly>
+        <button class="add">+ Dodaj</button>
+      </div>
+    </div>
+
+    <div class="hint">Izaberi jednu ili više rolni (pune se redom dok se metraža ne pokrije) · 3 rolni odgovaraju</div>
+    <div class="cover">✓ Pokriveno <b>350 m</b> / potrebno <b>350 m</b></div>
+
+    <!-- tačna rolna (predlog) -->
+    <div class="card sel">
+      <div class="top">
+        <div class="num">☑ ROLNA-2026-387020095
+          <span class="pill p-uzima">uzima 350 m</span>
+        </div>
+        <div class="slob">slobodno 6.374 m</div>
+      </div>
+      <div class="meta">PET · PET · 12µ · š 1020 mm · 📍 Magacin D2 · LOT B000160751</div>
+    </div>
+
+    <!-- bliža širina ali drugi proizvođač → približno -->
+    <div class="card">
+      <div class="top">
+        <div class="num">☐ ROLNA-2026-410228871
+          <span class="pill p-pribl">≈ približno (drugi proizvođač)</span>
+        </div>
+        <div class="slob">slobodno 5.000 m</div>
+      </div>
+      <div class="meta">PET · Transparent · PET · <b>Taghleef</b> · 12µ · š <b>800 mm</b> · 📍 Magacin D1</div>
+    </div>
+
+    <!-- ručno dodata po broju -->
+    <div class="card sel">
+      <div class="top">
+        <div class="num">☑ ROLNA-2026-55120033
+          <span class="pill p-uzima">uzima 0 m</span>
+          <span class="pill p-rucno">✍ ručno</span>
+        </div>
+        <div class="slob">slobodno 1.200 m</div>
+      </div>
+      <div class="meta">PET · Transparent · PET · Jindal · 12µ · š 800 mm · 📍 Magacin D3 · LOT B000190044</div>
+    </div>
+
+    <div class="foot">
+      <div class="cancel">Otkaži</div>
+      <div class="confirm">✓ Zameni rolnu</div>
+    </div>
+
+    <div class="tag">Preview — ovako izgleda dijalog. Polje „Ručno dodaj rolnu po broju" traži kroz CEO magacin (u bazi) i dodaje nađenu rolnu označenu „✍ ručno".</div>
+  </div>
+</body>
+</html>

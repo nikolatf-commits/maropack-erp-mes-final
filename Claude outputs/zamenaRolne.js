@@ -102,10 +102,11 @@ export function nadjiZamenske(sveRolne, stara, opts = {}) {
         return { s, razl };
     };
     const scored = pool.map((r) => { const m = miss(r); return { r, miss: m.s, razl: m.razl }; });
-    const tacne = scored.filter((x) => x.miss === 0);
-    // Ako ima BAR JEDNA tačna (ista oznaka/pod-vrsta/proizvođač) — ponašanje je kao do sad.
-    // Ako NEMA — vrati približne (najmanje odstupanje prvo), svaku označenu razlogom.
-    const use = tacne.length ? tacne : scored;
+    // UVEK prikaži SVE ispravne rolne (ista vrsta + debljina ±3µ + dovoljna širina + slobodni metri):
+    // tačne PRVE (bez oznake), pa približne (označene „≈ približno" sa razlogom). Tako rolna koja
+    // POSTOJI na stanju nikad ne nestane — npr. rolna bliže idealnoj širini ali drugog proizvođača
+    // se vidi UZ tačnu, i operater sam bira. (Ranije su se približne krile kad postoji tačna.)
+    const use = scored;
 
     const refW = ideal || sirRolne(stara) || num(stara.sirina) || 0;
     use.sort((A, B) => {
