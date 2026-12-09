@@ -50,6 +50,46 @@ function sadrziSveReci(tekst, upit) {
     return reci.every((r) => t.includes(r));
 }
 
+// Parsira parametri (JSON ili objekat) jednog radnog naloga.
+function parsirajParametre(m = {}) {
+    let par = m.parametri;
+    if (typeof par === "string") { try { par = JSON.parse(par); } catch (e) { par = {}; } }
+    return par || {};
+}
+// Izvlači broj naloga iz PIS-a i broj porudžbine iz radnog naloga (traži u parametri
+// i u template-u, pa i kao top-level kolonu — isti redosled kao NalogLayoutPRO).
+function metaNaloga(m = {}) {
+    const p = parsirajParametre(m);
+    const tpl = p.template || {};
+    const pis = T(p.pis_broj || p.pisBroj || tpl.pisBroj || tpl.pis_broj || m.pis_broj || m.pisBroj) || "";
+    const por = T(p.broj_porudzbine || p.brojPorudzbine || tpl.brojPorudzbine || tpl.broj_porudzbine || m.broj_porudzbine || m.brojPorudzbine) || "";
+    const nedelja = T(p.nedelja_isporuke || p.nedeljaIsporuke || tpl.nedeljaIsporuke || "") || "";
+    const datumIsp = T(p.datum_isporuke || p.datumIsporuke || tpl.datumIsporuke || "") || "";
+    return { pis_broj: pis, broj_porudzbine: por, nedelja_isporuke: nedelja, datum_isporuke: datumIsp, parametri: p };
+}
+// Da li se nalog (po PIS broju / porudžbini / kupcu / proizvodu / MP broju) poklapa sa upitom.
+function nalogPogadja(m, meta, upit) {
+    if (!T(upit)) return true;
+    const polje = [m.broj_naloga, meta.pis_broj, meta.broj_porudzbine, m.kupac, m.proizvod || m.naziv].filter(Boolean).join(" ");
+    return sadrziSveReci(polje, upit);
+}
+// Čitljiva faza proizvodnje iz operativnih naloga jednog radnog naloga.
+function fazaProizvodnje(ops = []) {
+    const zavrsen = (s) => /zavrs|završ|zatvor|gotov/i.test(T(s));
+    const utoku = (s) => /toku|u radu|radi|start|zapoc|započ|izrad/i.test(T(s));
+    if (!ops.length) return { faza: "bez operacija", opis: "Nalog nema operativne naloge." };
+    if (ops.every((o) => zavrsen(o.status))) return { faza: "zavrsen", opis: "Sve operacije završene — nalog gotov." };
+    const uRadu = ops.find((o) => utoku(o.status));
+    if (uRadu) return { faza: "u toku", opis: "U toku: " + (T(uRadu.tip_naloga) || "operacija") + (T(uRadu.status) ? " (" + T(uRadu.status) + ")" : "") };
+    const sledeca = ops.find((o) => !zavrsen(o.status));
+    const zavrseno = ops.filter((o) => zavrsen(o.status)).map((o) => T(o.tip_naloga)).filter(Boolean);
+    return {
+        faza: "ceka",
+        opis: "Čeka: " + (T(sledeca && sledeca.tip_naloga) || "sledeća operacija") + (T(sledeca && sledeca.status) ? " (" + T(sledeca.status) + ")" : "")
+            + (zavrseno.length ? " · završeno: " + zavrseno.join(", ") : ""),
+    };
+}
+
 // Stavke ponude (više proizvoda) — mogu stajati kao niz, JSON-string, u r.stavke ili podaci.stavke.
 function parsirajStavke(red = {}, pod = {}) {
     let s = red.stavke != null ? red.stavke : (pod.stavke != null ? pod.stavke : null);
@@ -390,37 +430,62 @@ export const ALATI = {
 
     lista_naloga: {
         cita: true,
-        opis: "Spisak naloga sa statusom. Koristi za pitanja o tome šta je u radu, šta kasni, šta je završeno.",
-        ulaz: { status: { type: "string", description: "Opciono: aktivni | zavrseni | svi" } },
-        async izvrsi({ status }) {
+        opis: "Spisak naloga sa statusom i FAZOM proizvodnje. Svaki nalog nosi i BROJ IZ PIS-a i BROJ PORUDŽBINE. Koristi za pitanja o tome šta je u radu, šta kasni, šta je završeno, i da nađeš nalog po PIS broju / porudžbini / kupcu / proizvodu.",
+        ulaz: {
+            status: { type: "string", description: "Opciono: aktivni | zavrseni | svi" },
+            trazi: { type: "string", description: "Opciono: deo broja naloga iz PIS-a, broja porudžbine, kupca, naziva proizvoda ili MP broja — filtrira spisak." },
+        },
+        async izvrsi({ status, trazi }) {
             const master = await sve("radni_nalozi");
             const ops = await sve("operativni_nalozi");
             const zavrsen = (s) => /zavrs|završ|zatvor/i.test(T(s));
-            const lista = master.map((m) => {
+            let lista = master.map((m) => {
                 const mine = ops.filter((o) => o.glavni_nalog_id === m.id);
                 const gotov = mine.length > 0 && mine.every((o) => zavrsen(o.status));
+                const meta = metaNaloga(m);
+                const fz = fazaProizvodnje(mine);
                 return {
-                    broj: m.broj_naloga, proizvod: m.proizvod || m.naziv, kupac: m.kupac,
+                    broj: m.broj_naloga, pis_broj: meta.pis_broj || null, broj_porudzbine: meta.broj_porudzbine || null,
+                    proizvod: m.proizvod || m.naziv, kupac: m.kupac,
                     status: gotov ? "zavrsen" : (mine.length ? "aktivan" : "bez operacija"),
+                    faza: fz.faza, faza_opis: fz.opis,
                     operacija_ukupno: mine.length,
                     operacija_zavrseno: mine.filter((o) => zavrsen(o.status)).length,
-                    datum: m.created_at,
+                    nedelja_isporuke: meta.nedelja_isporuke || null, datum_isporuke: meta.datum_isporuke || null,
+                    datum: m.created_at, _meta: meta, _m: m,
                 };
             }).filter((x) => x.status !== "bez operacija");
-            const f = status === "aktivni" ? lista.filter((x) => x.status === "aktivan")
-                : status === "zavrseni" ? lista.filter((x) => x.status === "zavrsen") : lista;
+            if (T(trazi)) lista = lista.filter((x) => nalogPogadja(x._m, x._meta, trazi));
+            const f = (status === "aktivni" ? lista.filter((x) => x.status === "aktivan")
+                : status === "zavrseni" ? lista.filter((x) => x.status === "zavrsen") : lista)
+                .map(({ _meta, _m, ...rest }) => rest);
             return { ukupno: f.length, nalozi: f.slice(0, 30) };
         },
     },
 
     detalji_naloga: {
         cita: true,
-        opis: "Pokazuje jedan nalog do detalja: sve operacije, status, i DA LI NOSI TEMPLEJT (slojeve). Koristi posle kreiranja naloga da proveriš da li će se ispravno odštampati.",
-        ulaz: { broj_naloga: { type: "string", description: "npr. MP-2026-0021" } },
+        opis: "Pokazuje jedan nalog do detalja: FAZA proizvodnje (šta je u toku / čeka / završeno), sve operacije, status, broj iz PIS-a, broj porudžbine, i DA LI NOSI TEMPLEJT (slojeve). Nalog se traži po MP broju, po BROJU IZ PIS-a ili po BROJU PORUDŽBINE. Koristi kad korisnik pita „u kojoj je fazi nalog X“, „gde je porudžbina Y“, ili posle kreiranja naloga da proveriš da li će se ispravno odštampati.",
+        ulaz: { broj_naloga: { type: "string", description: "MP broj (MP-2026-0021), broj iz PIS-a ili broj porudžbine." } },
         async izvrsi({ broj_naloga }) {
             const broj = T(broj_naloga);
-            const { data: m } = await supabase.from("radni_nalozi").select("*").eq("broj_naloga", broj).maybeSingle();
-            if (!m) return { greska: "Nalog " + broj + " nije nađen u radni_nalozi." };
+            let m = null;
+            const { data: direkt } = await supabase.from("radni_nalozi").select("*").eq("broj_naloga", broj).maybeSingle();
+            m = direkt || null;
+            if (!m) {
+                // Nije MP broj — traži po PIS broju / porudžbini / kupcu / proizvodu kroz sve naloge.
+                const svi = await sve("radni_nalozi");
+                const kandidati = svi.filter((x) => nalogPogadja(x, metaNaloga(x), broj));
+                if (!kandidati.length) return { greska: "Nalog „" + broj + "“ nije nađen (ni po MP broju, ni po PIS broju / porudžbini / kupcu)." };
+                if (kandidati.length > 1) {
+                    return {
+                        vise_pogodaka: kandidati.length,
+                        napomena: "Više naloga odgovara „" + broj + "“ — izaberi MP broj:",
+                        nalozi: kandidati.slice(0, 15).map((x) => { const mt = metaNaloga(x); return { broj: x.broj_naloga, pis_broj: mt.pis_broj || null, broj_porudzbine: mt.broj_porudzbine || null, proizvod: x.proizvod || x.naziv, kupac: x.kupac }; }),
+                    };
+                }
+                m = kandidati[0];
+            }
             const { data: ops } = await supabase.from("operativni_nalozi").select("*").eq("glavni_nalog_id", m.id);
             const operacije = (ops || []).map((o) => {
                 let par = o.parametri;
@@ -442,9 +507,14 @@ export const ALATI = {
                 };
             });
             const bez = operacije.filter((o) => !o.nosi_templejt);
+            const meta = metaNaloga(m);
+            const fz = fazaProizvodnje(ops || []);
             return {
-                broj: m.broj_naloga, proizvod: m.proizvod || m.naziv, kupac: m.kupac,
+                broj: m.broj_naloga, pis_broj: meta.pis_broj || null, broj_porudzbine: meta.broj_porudzbine || null,
+                proizvod: m.proizvod || m.naziv, kupac: m.kupac,
                 status: m.status, datum: m.created_at,
+                faza: fz.faza, faza_opis: fz.opis,
+                nedelja_isporuke: meta.nedelja_isporuke || null, datum_isporuke: meta.datum_isporuke || null,
                 operacija_ukupno: operacije.length,
                 operacije,
                 upozorenje: bez.length
@@ -580,11 +650,11 @@ export const ALATI = {
 
     potrosnja_materijala: {
         cita: true,
-        opis: "Koliko je POTROŠENO tačno određenog materijala (vrsta / oznaka / debljina / širina) u nekom periodu — iz istorije magacina. Vraća ukupno potrošenih metara i (procena) kg, razbijeno po nalogu i po mesecu, plus otpad/škart. Koristi kad korisnik pita „koliko sam potrošio BOPP FXCB 25mic 500mm“ ili „koliko tog materijala je otišlo ovog meseca“.",
+        opis: "Koliko je POTROŠENO određenog materijala (vrsta / oznaka / debljina / širina) u periodu. RAČUNA ISTO KAO EKRAN „Analiza materijala“: iskorišćene rolne (cela rolna = pun knjiženi kg) + delimična potrošnja iz povrata (povrati_magacin: stara − nova metraža). Vraća ukupno m i kg, odvojeno iz iskorišćenih vs iz povrata, i razbijeno po nalogu i po mesecu. Koristi kad korisnik pita „koliko sam potrošio BOPP FXCB 25mic 500mm“ ili „koliko tog materijala je otišlo ovog meseca“.",
         ulaz: {
             vrsta: { type: "string", description: "Vrsta materijala, npr. BOPP" },
             oznaka: { type: "string", description: "Oznaka materijala, npr. FXCB" },
-            debljina: { type: "number", description: "Debljina u µ, npr. 25" },
+            debljina: { type: "number", description: "Debljina u \u00b5, npr. 25" },
             sirina_mm: { type: "number", description: "Opciono: tačna širina rolne u mm, npr. 500" },
             pod_vrsta: { type: "string", description: "Opciono: pod vrsta / kvalitet, npr. transparent" },
             dana: { type: "number", description: "Koliko dana unazad (podrazumevano 90). Ignoriše se ako su dati od/do." },
@@ -592,33 +662,16 @@ export const ALATI = {
             do: { type: "string", description: "Datum DO (YYYY-MM-DD), opciono" },
         },
         async izvrsi(a) {
-            // ── period ──────────────────────────────────────────────────────────
-            let odDate, doDate = null;
+            // ── period ──
+            let odDate, doDate;
             if (T(a.od)) odDate = new Date(a.od + "T00:00:00");
             else { odDate = new Date(); odDate.setDate(odDate.getDate() - (N(a.dana) || 90)); }
-            if (T(a.do)) doDate = new Date(a.do + "T23:59:59");
+            doDate = T(a.do) ? new Date(a.do + "T23:59:59") : new Date();
+            const period = { od: odDate.toISOString().slice(0, 10), do: doDate.toISOString().slice(0, 10) };
+            const opis_mat = [T(a.vrsta), T(a.pod_vrsta), T(a.oznaka), N(a.debljina) ? N(a.debljina) + "\u00b5" : "", N(a.sirina_mm) ? N(a.sirina_mm) + "mm" : ""].filter(Boolean).join(" \u00b7 ") || "svi materijali";
+            const uPeriodu = (iso) => { if (!iso) return false; const d = new Date(iso); return !isNaN(d) && d >= odDate && d <= doDate; };
 
-            let q = supabase.from("magacin_istorija").select("*").gte("created_at", odDate.toISOString());
-            if (doDate) q = q.lte("created_at", doDate.toISOString());
-            const { data, error } = await q.order("created_at", { ascending: false }).limit(5000);
-            if (error) return { greska: "magacin_istorija: " + error.message };
-            const redovi = data || [];
-
-            const period = { od: odDate.toISOString().slice(0, 10), do: (doDate || new Date()).toISOString().slice(0, 10) };
-            const opis_mat = [T(a.vrsta), T(a.pod_vrsta), T(a.oznaka), N(a.debljina) ? N(a.debljina) + "µ" : "", N(a.sirina_mm) ? N(a.sirina_mm) + "mm" : ""].filter(Boolean).join(" · ") || "svi materijali";
-            if (!redovi.length) return { materijal: opis_mat, period, zapisa: 0, ukupno_potroseno_m: 0, napomena: "Nema zapisa u istoriji magacina za taj period." };
-
-            // ── spoj istorije sa magacinom po broju rolne / id (za materijal) ─────
-            const mapRolne = {};
-            try {
-                const mag = await sve("magacin");
-                mag.forEach((r) => { if (r.br_rolne) mapRolne[String(r.br_rolne)] = r; if (r.id != null) mapRolne["id:" + r.id] = r; });
-            } catch (e) { /* ako ne uspe, ide bez detalja materijala */ }
-
-            const ULAZ = /ULAZ|PRIJEM|POVRAT NA STANJE|VRA[ĆC]ENO IZ [ŠS]TAMPAR/i;
-            const IZLAZ = /UTRO[ŠS]|IZLAZ|REZAN|SE[ČC]EN|FORMATIR|ISPORU|POTRO[ŠS]|PRODAT|POSLATO U [ŠS]TAMPAR|OTPIS|[ŠS]KART|OTPAD/i;
-            const OTPAD = /[ŠS]KART|OTPAD/i;
-
+            // match materijala — radi i na magacin rolni i na redu iz povrati_magacin
             const rolnaOdg = (rol) => {
                 if (!rol) return false;
                 if (T(a.vrsta) && !UP(rol.vrsta).includes(UP(a.vrsta))) return false;
@@ -628,9 +681,7 @@ export const ALATI = {
                 if (N(a.sirina_mm) && Math.abs(N(rol.sirina) - N(a.sirina_mm)) > 2) return false;
                 return true;
             };
-            // procena kg po metru: prvo iz odnosa kg/m same rolne, pa iz gustina × debljina × širina
             const kgPoM = (rol) => {
-                if (!rol) return 0;
                 const kg = N(rol.kg_neto ?? rol.kg_bruto ?? rol.kg), m = N(rol.metraza ?? rol.metraza_ost);
                 if (kg && m) return kg / m;
                 const deb = N(rol.deb ?? rol.debljina), sir = N(rol.sirina);
@@ -638,46 +689,66 @@ export const ALATI = {
                 return 0;
             };
 
-            let uk_m = 0, uk_kg = 0, otpad_m = 0, zapisa = 0, bez_rolne = 0;
+            const POTROSENA = ["iskorišćeno", "iskorisceno", "potrošena", "potrosena", "potroseno", "potrošeno", "used"];
+            const jeIskoriscena = (st) => POTROSENA.includes(T(st).toLowerCase());
+
             const poNalogu = {}, poMesecu = {};
-            const rolneSet = new Set();
-            redovi.forEach((r) => {
-                const tekst = UP(r.akcija) + " " + UP(r.tip_promene) + " " + UP(r.napomena);
-                if (ULAZ.test(tekst)) return;                      // ulazi i povrati nisu potrošnja
-                const promena = N(r.promena_m);
-                const jeIzlaz = promena < 0 || IZLAZ.test(tekst);   // izlaz = negativna promena ili tekst kaže utrošak/rez/isporuka/škart
-                if (!jeIzlaz) return;
-                const rol = mapRolne[String(r.br_rolne)] || mapRolne["id:" + r.rolna_id];
-                // rolna više nije u magacinu (potpuno potrošena/obrisana) → ne možemo potvrditi materijal.
-                // Ako je zadat filter materijala, samo prijavimo koliko takvih izlaza ima; ne ubrajamo ih.
-                if (!rol) { if (T(a.vrsta) || T(a.oznaka) || N(a.debljina) || N(a.sirina_mm)) bez_rolne++; return; }
-                if (!rolnaOdg(rol)) return;
-                const m = Math.abs(promena);
-                if (!m) return;
-                uk_m += m; zapisa++;
-                if (rol.br_rolne) rolneSet.add(String(rol.br_rolne));
-                const kg = m * kgPoM(rol); uk_kg += kg;
-                if (OTPAD.test(tekst)) otpad_m += m;
-                const nk = T(r.nalog_ponbr) || "bez naloga";
+            const dodaj = (nalog, datum, m, kg) => {
+                const nk = T(nalog) || "bez naloga";
                 poNalogu[nk] = poNalogu[nk] || { nalog: nk, m: 0, kg: 0 };
                 poNalogu[nk].m += m; poNalogu[nk].kg += kg;
-                const mes = String(r.created_at || "").slice(0, 7);
-                poMesecu[mes] = poMesecu[mes] || { mesec: mes, m: 0, kg: 0 };
-                poMesecu[mes].m += m; poMesecu[mes].kg += kg;
-            });
+                const mk = String(datum || "").slice(0, 7) || "—";
+                poMesecu[mk] = poMesecu[mk] || { mesec: mk, m: 0, kg: 0 };
+                poMesecu[mk].m += m; poMesecu[mk].kg += kg;
+            };
+
+            let isk_m = 0, isk_kg = 0, isk_rolni = 0, pov_m = 0, pov_kg = 0, pov_zapisa = 0;
+
+            // 1) ISKORIŠĆENE rolne (cela rolna = pun kg) — kao ekran „Analiza materijala“
+            try {
+                const mag = await sve("magacin");
+                mag.forEach((r) => {
+                    if (!jeIskoriscena(r.status)) return;
+                    if (!rolnaOdg(r)) return;
+                    const datum = r.updated_at || r.datum_iskoriscenja || r.datum || r.created_at;
+                    if (!uPeriodu(datum)) return;
+                    const m = N(r.metraza ?? r.metraza_ost);
+                    let kg = N(r.kg_neto) || N(r.kg_bruto) || N(r.kg);
+                    if (!kg) kg = m * kgPoM(r);
+                    isk_m += m; isk_kg += kg; isk_rolni++;
+                    const ref = r.nalog_ponbr || r.dodeljeno_nalogu || r.za_nalog || (r.nalog_id != null ? String(r.nalog_id) : null);
+                    dodaj(ref, datum, m, kg);
+                });
+            } catch (e) { /* ignore */ }
+
+            // 2) DELIMIČNA potrošnja iz POVRATA (stara − nova metraža) — rolna se koristi više puta
+            try {
+                const pov = await sve("povrati_magacin");
+                pov.forEach((p) => {
+                    const m = N(p.potroseno_m);
+                    if (!(m > 0)) return;
+                    if (!rolnaOdg(p)) return;
+                    const datum = p.created_at || p.datum || p.vreme;
+                    if (!uPeriodu(datum)) return;
+                    const kg = N(p.potroseno_kg);
+                    pov_m += m; pov_kg += kg; pov_zapisa++;
+                    dodaj(p.nalog_ref, datum, m, kg);
+                });
+            } catch (e) { /* tabela/kolone možda još ne postoje */ }
+
+            const uk_m = isk_m + pov_m, uk_kg = isk_kg + pov_kg;
+            if (!uk_m && !uk_kg) return { materijal: opis_mat, period, ukupno_potroseno_m: 0, napomena: "Nema potrošnje tog materijala u periodu (iskorišćene rolne + povrati). Proveri oznaku/debljinu ili produži period (parametar „dana“)." };
 
             return {
                 materijal: opis_mat,
                 period,
-                zapisa,
-                razlicitih_rolni: rolneSet.size,
                 ukupno_potroseno_m: Math.round(uk_m),
-                ukupno_potroseno_kg_procena: Math.round(uk_kg),
-                otpad_skart_m: Math.round(otpad_m),
-                po_nalogu: Object.values(poNalogu).map((x) => ({ nalog: x.nalog, metara: Math.round(x.m), kg_procena: Math.round(x.kg) })).sort((p, q) => q.metara - p.metara).slice(0, 20),
-                po_mesecu: Object.values(poMesecu).map((x) => ({ mesec: x.mesec, metara: Math.round(x.m), kg_procena: Math.round(x.kg) })).sort((p, q) => (p.mesec < q.mesec ? 1 : -1)),
-                napomena: (zapisa ? "kg je PROCENA (iz odnosa kg/m rolne, ili gustina × debljina × širina)." : "Nema potrošnje tog materijala u periodu — proveri oznaku/debljinu ili produži period (parametar „dana“).") +
-                    (bez_rolne ? ` Napomena: ${bez_rolne} izlaza je sa rolni koje više NISU u magacinu (potpuno potrošene/obrisane), pa se za njih materijal ne može potvrditi i nisu ubrojani.` : ""),
+                ukupno_potroseno_kg: Math.round(uk_kg),
+                iz_iskoriscenih_rolni: { rolni: isk_rolni, metara: Math.round(isk_m), kg: Math.round(isk_kg) },
+                iz_povrata_delimicno: { zapisa: pov_zapisa, metara: Math.round(pov_m), kg: Math.round(pov_kg) },
+                po_nalogu: Object.values(poNalogu).map((x) => ({ nalog: x.nalog, metara: Math.round(x.m), kg: Math.round(x.kg) })).sort((p, q) => q.metara - p.metara).slice(0, 20),
+                po_mesecu: Object.values(poMesecu).map((x) => ({ mesec: x.mesec, metara: Math.round(x.m), kg: Math.round(x.kg) })).sort((p, q) => (p.mesec < q.mesec ? 1 : -1)),
+                napomena: "Računato kao ekran „Analiza materijala“: iskorišćene rolne (pun knjiženi kg) + delimična potrošnja iz povrata (stara − nova metraža). Zbir svih povrata + finalni ostatak = cela rolna, bez duplog brojanja. Gde kg rolne nije knjižen, procenjen je iz gustina × debljina × širina. Ivični otpad po širini vidi na ekranu „Analiza materijala“.",
             };
         },
     },
@@ -774,9 +845,10 @@ export const ALATI = {
 
     procitaj_narudzbine: {
         cita: true,
-        opis: "Čita karticu NARUDŽBINE (poručivanje materijala): šta je poručeno, koje NEDELJE (KW) stiže, šta još čeka, a šta je već stiglo (ko i kada). NEZAVISNO od stanja rolni — „stiglo“ ovde ne dodaje robu na stanje. Koristi za: „šta nam stiže ove nedelje“, „šta još čekamo“, „da li je stigao taj materijal“, „šta je poručeno od tog dobavljača“, „šta kasni iz nabavke“.",
+        opis: "Čita karticu NARUDŽBINE (poručivanje materijala): šta je poručeno, koje NEDELJE (KW) stiže, šta još čeka, a šta je već stiglo (ko i kada). U NAPOMENI narudžbine obično piše ZA KOGA / ZA KOJU PORUDŽBINU / BROJ NALOGA IZ PIS-a / KUPAC / NAZIV PROIZVODA se čeka taj materijal — zato polje `trazi` pretražuje i napomenu. NEZAVISNO od stanja rolni — „stiglo“ ovde ne dodaje robu na stanje. Koristi za: „šta nam stiže ove nedelje“, „šta još čekamo“, „da li je stigao materijal za porudžbinu X / PIS Y / kupca Z“, „koje nedelje stiže materijal za taj nalog“, „šta kasni iz nabavke“.",
         ulaz: {
             materijal: { type: "string", description: "Deo naziva materijala ili dobavljača (vrsta/pod-vrsta/oznaka/proizvođač)" },
+            trazi: { type: "string", description: "Za koga/šta se čeka: broj porudžbine, broj naloga iz PIS-a, kupac ili naziv proizvoda — pretražuje i napomenu narudžbine." },
             status: { type: "string", description: "ceka | stiglo — filtriraj po statusu (prazno = sve)" },
             koliko: { type: "number", description: "Koliko najskorijih (podrazumevano 40)" },
         },
@@ -787,7 +859,13 @@ export const ALATI = {
                 return { greska: "narudzbine: " + error.message };
             }
             let red = data || [];
-            if (T(a.materijal)) red = red.filter((r) => sadrziSveReci([r.vrsta, r.pod_vrsta, r.oznaka, r.proizvodjac].filter(Boolean).join(" "), a.materijal));
+            // Ceo opis materijala — uključuje i debljinu i širinu, pa radi i „BOPP 20mic 500mm".
+            const opisMat = (r) => [r.vrsta, r.pod_vrsta, r.oznaka, r.proizvodjac, (N(r.debljina) ? N(r.debljina) : r.debljina), r.sirina].filter((x) => x != null && x !== "").join(" ");
+            // Skida jedinice uz broj (20mic→20, 500mm→500) da se poklopi sa bazom gde stoji goli broj.
+            const bezJed = (s) => BEZKV(s).replace(/(\d)\s*(mic|µm|um|mm|mikrona?|mikron|kom|kg|gr?|g\/m2)\b/g, "$1").replace(/\b(mic|µm|um|mm|mikrona?|mikron)\b/g, " ");
+            if (T(a.materijal)) red = red.filter((r) => sadrziSveReci(bezJed(opisMat(r)), bezJed(a.materijal)));
+            // „trazi" gleda i napomenu (tu stoje porudžbina / PIS / kupac / proizvod) + ceo opis materijala.
+            if (T(a.trazi)) red = red.filter((r) => sadrziSveReci(bezJed([opisMat(r), r.napomena].filter(Boolean).join(" ")), bezJed(a.trazi)));
             if (T(a.status)) { const s = BEZKV(a.status); if (s.includes("stig")) red = red.filter((r) => r.stiglo); else if (s.includes("cek") || s.includes("ček")) red = red.filter((r) => !r.stiglo); }
             const ukupnoCeka = (data || []).filter((r) => !r.stiglo).length;
             return {
@@ -795,9 +873,13 @@ export const ALATI = {
                 narudzbine: red.slice(0, N(a.koliko) || 40).map((r) => ({
                     materijal: [T(r.vrsta), T(r.oznaka), (N(r.debljina) ? N(r.debljina) + "µ" : T(r.debljina)), (T(r.sirina) ? T(r.sirina) + " mm" : "")].filter(Boolean).join(" · ") || "—",
                     pod_vrsta: r.pod_vrsta || null, proizvodjac: r.proizvodjac || null,
-                    poruceno: r.poruceno || null, stize_nedelja: r.stiglo ? null : (r.nedelja || null),
+                    poruceno: r.poruceno || null,
+                    stize_nedelja: r.stiglo ? null : (r.nedelja || null),
+                    status_isporuke: r.stiglo
+                        ? ("stiglo" + (r.stiglo_ts ? " (" + String(r.stiglo_ts).slice(0, 10) + ")" : ""))
+                        : (T(r.nedelja) ? "stiže " + T(r.nedelja) : "čeka (nedelja nije uneta)"),
                     stiglo: !!r.stiglo, stiglo_datum: r.stiglo ? (r.stiglo_ts || null) : null, stiglo_oznacio: r.ko_stiglo || null,
-                    napomena: r.napomena || null, poruceno_uneo: r.kreirao || null,
+                    za_koga_napomena: r.napomena || null, napomena: r.napomena || null, poruceno_uneo: r.kreirao || null,
                 })),
             };
         },
@@ -873,16 +955,16 @@ export const ALATI = {
 
     pregled_tabele: {
         cita: true,
-        opis: "Čita ostale sačuvane podatke koje nemaju svoj alat: mašine, radnici, zastoji, kontrola kvaliteta, gotovi proizvodi, faze proizvodnje, kalkulacije (opšte), plan proizvodnje. Koristi kad korisnik pita nešto van magacina/naloga/kalkulacija.",
+        opis: "Čita ostale sačuvane podatke koje nemaju svoj alat: mašine, radnici (users), zastoji, kontrola kvaliteta, gotovi proizvodi, faze proizvodnje, kalkulacije (opšte), plan proizvodnje, aktivnosti naloga, POPIS (popisne sesije — očekivano/prebrojano/fali/višak), RADNE SESIJE (ko je kad radio na nalogu/mašini, minuti), DOKUMENTI PROIZVODA (KPDF/tehnički/slike/atesti), istorija lokacija rolni, traceability. Koristi kad korisnik pita nešto van magacina/naloga/kalkulacija.",
         ulaz: {
-            tabela: { type: "string", description: "masine | radnici | zastoji | qc_kontrole | magacin_gotovi_proizvodi | faze_proizvodnje | kalkulacije | plan_proizvodnje | nalog_aktivnosti" },
-            trazi: { type: "string", description: "Opciono: reč koja se traži bilo gde u redu" },
+            tabela: { type: "string", description: "masine | radnici | zastoji | qc_kontrole | magacin_gotovi_proizvodi | faze_proizvodnje | kalkulacije | plan_proizvodnje | nalog_aktivnosti | popis | rad_sesije | dokumenti_proizvoda | istorija_lokacija_rolni | traceability | porucivanje_status" },
+            trazi: { type: "string", description: "Opciono: reč koja se traži bilo gde u redu (broj naloga, QR, ime radnika, naziv proizvoda…)" },
             koliko: { type: "number", description: "Koliko redova (podrazumevano 30, najviše 100)" },
         },
         async izvrsi(a) {
             // Bela lista + zamene imena ako se tabela drugačije zove.
             const DOZVOLJENO = {
-                masine: ["masine"], radnici: ["radnici"],
+                masine: ["masine"], radnici: ["radnici", "users"],
                 zastoji: ["zastoji", "nalog_zastoji"],
                 qc_kontrole: ["qc_kontrole", "qc_zapisnici"],
                 magacin_gotovi_proizvodi: ["magacin_gotovi_proizvodi"],
@@ -892,6 +974,12 @@ export const ALATI = {
                 nalog_aktivnosti: ["nalog_aktivnosti"],
                 mes_sesije: ["mes_sesije"],
                 material_master: ["material_master", "materijali"],
+                popis: ["popis_sesije"],
+                rad_sesije: ["rad_sesije"],
+                dokumenti_proizvoda: ["proizvod_dokumenti"],
+                istorija_lokacija_rolni: ["istorija_lokacija_rolni"],
+                traceability: ["traceability_log"],
+                porucivanje_status: ["porucivanje_status"],
             };
             const kljuc = T(a.tabela).toLowerCase();
             const kandidati = DOZVOLJENO[kljuc];
@@ -921,6 +1009,52 @@ export const ALATI = {
                 return o;
             };
             return { tabela: koriscena, ukupno: red.length, redovi: red.slice(0, lim).map(skrati) };
+        },
+    },
+
+    potrosni_materijal: {
+        cita: true,
+        opis: "POTROŠNI materijal (hilzne, kutije, palete, etikete, trake, lepak…): stanje, minimalna zaliha (alarm „naruči“ kad stanje ≤ min), cena po jedinici i dobavljač. Opciono daje i POTROŠNJU po nalogu (potrosni_stavke). Koristi za: „koliko hilzni/kutija imam“, „šta od potrošnog treba da naručim“, „ima li dovoljno etiketa“, „koliko je potrošnog otišlo na nalog MP-2026-0021“.",
+        ulaz: {
+            naziv: { type: "string", description: "Deo naziva ili kategorije (hilzna, kutija, paleta, etiketa, traka, lepak…)" },
+            samo_alarm: { type: "boolean", description: "true = vrati samo artikle ispod minimalne zalihe (treba naručiti)" },
+            nalog: { type: "string", description: "Opciono: broj naloga — vrati potrošnju potrošnog materijala za taj nalog." },
+        },
+        async izvrsi(a) {
+            const { data, error } = await supabase.from("potrosni_materijal").select("*").neq("status", "obrisano").limit(1000);
+            if (error) {
+                if (error.code === "42P01" || /does not exist|relation|schema cache/i.test(error.message || "")) return { nadjeno: 0, napomena: "Potrošni materijal još nije postavljen u bazi (pokreni potrosni_materijal_setup.sql)." };
+                return { greska: "potrosni_materijal: " + error.message };
+            }
+            let red = data || [];
+            if (T(a.naziv)) red = red.filter((r) => sadrziSveReci([r.naziv, r.kategorija, r.dobavljac, r.dimenzija].filter(Boolean).join(" "), a.naziv));
+            const ispodMin = (r) => N(r.min_zaliha) > 0 && N(r.stanje) <= N(r.min_zaliha);
+            if (a.samo_alarm === true) red = red.filter(ispodMin);
+            const artikli = red.slice(0, 60).map((r) => ({
+                naziv: r.naziv, kategorija: r.kategorija || null,
+                stanje: N(r.stanje), jedinica: r.jedinica || "kom",
+                min_zaliha: N(r.min_zaliha) || null,
+                treba_naruciti: ispodMin(r),
+                cena: N(r.cena) || null, dobavljac: r.dobavljac || null,
+                dimenzija: r.dimenzija || null,
+                hilzna: (N(r.precnik) || N(r.debljina) || N(r.duzina)) ? { precnik_mm: N(r.precnik) || null, debljina_mm: N(r.debljina) || null, duzina_mm: N(r.duzina) || null } : null,
+            }));
+            const rezultat = {
+                nadjeno: artikli.length,
+                za_narucivanje: (data || []).filter(ispodMin).length,
+                artikli,
+            };
+            // Potrošnja po nalogu (opciono)
+            if (T(a.nalog)) {
+                const { data: st, error: e2 } = await supabase.from("potrosni_stavke").select("*").eq("nalog_ref", T(a.nalog)).limit(500);
+                if (!e2 && st) {
+                    rezultat.potrosnja_naloga = {
+                        nalog: T(a.nalog), stavki: st.length,
+                        stavke: st.map((s) => ({ naziv: s.naziv, kolicina: N(s.kolicina), jedinica: s.jedinica || "kom", status: s.status || null, cena: N(s.cena) || null, korisnik: s.korisnik || null, kada: s.created_at ? String(s.created_at).slice(0, 10) : null })),
+                    };
+                }
+            }
+            return rezultat;
         },
     },
 
@@ -2254,8 +2388,8 @@ export const ALATI = {
 
     plan_zavrsetak_naloga: {
         cita: true,
-        opis: "Kalendarski raspored naloga po SADAŠNJEM planu proizvodnje: kad svaka operacija (štampa/kaширanje/rezanje...) počinje i završava i kad je ceo nalog gotov. Koristi ISTI proračun kao vizuelni Plan proizvodnje (Gantt): 2 smene/dan, subota 1 smena, vikend stoji, čekanje prethodne operacije i povratak iz štamparije. NE čita tabelu plan_proizvodnje (ona je prazna) — računa termine iz reda čekanja po mašinama. Koristi kad korisnik pita 'kad će nalog biti gotov po planu', 'koji je termin', 'stiže li do roka'.",
-        ulaz: { broj_naloga: { type: "string", description: "Glavni ili operativni broj, npr. MP-2026-0001 (daje sve operacije naloga)" } },
+        opis: "Kalendarski raspored naloga po SADAŠNJEM planu proizvodnje: kad svaka operacija (štampa/kaширanje/rezanje...) počinje i završava i kad je ceo nalog gotov. Nalog se nađe po MP broju ILI po NAZIVU PROIZVODA / KUPCU (npr. „maxi spanać“). Koristi ISTI proračun kao vizuelni Plan proizvodnje (Gantt): 2 smene/dan, subota 1 smena, vikend stoji, čekanje prethodne operacije i povratak iz štamparije. NE čita tabelu plan_proizvodnje (ona je prazna) — računa termine iz reda čekanja po mašinama. Koristi kad korisnik pita 'kad će nalog biti gotov po planu', 'kad će maxi spanać', 'koji je termin', 'stiže li do roka'.",
+        ulaz: { broj_naloga: { type: "string", description: "MP/operativni broj (MP-2026-0001) ILI naziv proizvoda / kupac (npr. „maxi spanać“)." } },
         async izvrsi(a) {
             const trazen = canonRef(T(a.broj_naloga));
             const [masine, plan] = await Promise.all([loadMachines(), loadProductionPlan()]);
@@ -2283,7 +2417,23 @@ export const ALATI = {
             const raspored = izracunajRaspored({ machines: Array.isArray(masine) ? masine : [], plan: plan || {}, orderMap, opStatusi, sidro });
             const imeMasine = {}; (Array.isArray(masine) ? masine : []).forEach((m) => { imeMasine[m.id] = m.name || m.code; });
             const fmt = (d) => (d instanceof Date && !Number.isNaN(d.getTime())) ? d.toLocaleString("sr-RS", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : null;
-            const mine = raspored.filter((s) => canonRef(s.o.id) === trazen).sort((x, y) => x.start - y.start);
+            // Ciljni nalozi: prvo tačan MP/operativni broj, pa po nazivu proizvoda / kupcu.
+            const q = T(a.broj_naloga);
+            let ciljevi = [...new Set(raspored.filter((s) => canonRef(s.o.id) === trazen).map((s) => s.o.id))];
+            if (!ciljevi.length && q) {
+                ciljevi = [...new Set(raspored.filter((s) => sadrziSveReci([s.o.title, s.o.customer, s.o.id].filter(Boolean).join(" "), q)).map((s) => s.o.id))];
+            }
+            if (!ciljevi.length) return { ok: false, poruka: "Nalog „" + q + "“ nije nađen na planu proizvodnje (ni po broju, ni po nazivu/kupcu) — možda nije raspoređen na mašine ili ne postoji." };
+            if (ciljevi.length > 1) {
+                const lista = ciljevi.slice(0, 15).map((id) => {
+                    const segs = raspored.filter((s) => s.o.id === id);
+                    const zav = segs.reduce((mx, s) => (s.end > mx ? s.end : mx), segs[0].end);
+                    return { nalog: id, proizvod: segs[0].o.title || null, kupac: segs[0].o.customer || null, zavrsetak_celog_naloga: fmt(zav) };
+                });
+                return { ok: true, vise_naloga: ciljevi.length, napomena: "Više naloga odgovara „" + q + "“ — evo završetka za svaki:", nalozi: lista };
+            }
+            const ciljId = ciljevi[0];
+            const mine = raspored.filter((s) => s.o.id === ciljId).sort((x, y) => x.start - y.start);
             if (!mine.length) return { ok: false, poruka: "Nalog " + T(a.broj_naloga) + " nije raspoređen na plan proizvodnje (nijedna operacija nije na mašini) ili ne postoji." };
             const operacije = mine.map((s) => {
                 const r = { operacija: OP_LABELE[s.o.opTip] || s.o.opTip, masina: imeMasine[s.masinaId] || s.masinaId, start: fmt(s.start), kraj: fmt(s.end) };
@@ -2295,7 +2445,9 @@ export const ALATI = {
             const zavrsetak = mine.reduce((mx, s) => (s.end > mx ? s.end : mx), mine[0].end);
             return {
                 ok: true,
-                nalog: trazen,
+                nalog: ciljId,
+                proizvod: mine[0].o.title || null,
+                kupac: mine[0].o.customer || null,
                 zavrsetak_celog_naloga: fmt(zavrsetak),
                 operacije,
                 napomena: "Termini se računaju u letu iz plana (2 smene/dan, subota 1 smena, vikend stoji; štampa i eksterno lakiranje čekaju „stiglo iz štamparije\"). Isti proračun kao vizuelni Plan proizvodnje.",
@@ -2488,6 +2640,95 @@ export const ALATI = {
                 ok: true, period_dana: dana || "sve",
                 ukupno_zastoja: filt.length, ukupno_min: Math.round(ukMin),
                 po_masini: srt(poMasini).slice(0, 15), po_razlogu: srt(poRazlogu).slice(0, 15),
+            };
+        },
+    },
+
+    analiza_proizvodnje: {
+        cita: true,
+        opis: "MENADŽERSKA ANALIZA proizvodnje na jednom mestu: spaja OTPAD/potrošnju, ZASTOJE (koja mašina/razlog najviše stoji), KAŠNJENJA (nalozi koji probijaju rok), TAČNOST PROCENA (plan vs stvarno vreme po mašini), UČINAK radnika i ALARME ZALIHA (potrošni materijal ispod minimuma). Vraća rangirane NALAZE + predloge za poboljšanje i smanjenje gubitaka. Koristi kad korisnik traži da se analizira proizvodnja, gde se gubi, šta da se poboljša, kako smanjiti otpad/zastoje/kašnjenja, ili traži „presek kao menadžer proizvodnje“.",
+        ulaz: {
+            dana: { type: "number", description: "Period unazad za otpad/zastoje/radnike (podrazumevano 30)." },
+            fokus: { type: "string", description: "Opciono: otpad | zastoji | rokovi | tacnost | radnici | zalihe | sve (podrazumevano sve)." },
+        },
+        async izvrsi(a) {
+            const dana = N(a.dana) || 30;
+            const fokus = BEZKV(a.fokus || "sve");
+            const hoces = (k) => !fokus || fokus === "sve" || fokus.includes(k);
+            const bezno = async (p) => { try { return await p; } catch (e) { return { greska: e && e.message || String(e) }; } };
+            const detalji = {};
+            const nalazi = [];
+            const dodaj = (vaznost, oblast, nalaz, predlog) => nalazi.push({ vaznost, oblast, nalaz, predlog: predlog || null });
+
+            // 1) KAŠNJENJA / ROKOVI
+            if (hoces("rok")) {
+                const r = await bezno(ALATI.rokovi_naloga.izvrsi({}));
+                detalji.rokovi = r;
+                const pr = (r && r.probijaju_rok) || [];
+                if (pr.length) {
+                    const naj = pr[0];
+                    dodaj(10, "Rokovi", `${pr.length} nalog(a) probija rok. Najgori: ${naj.proizvod || naj.nalog} (+${naj.kasni_dana} dana).`,
+                        "Preraspodeli red na mašinama (hitne prvo), ili razdvoji veliki nalog; proveri čeka li materijal/štampariju.");
+                }
+            }
+            // 2) ZASTOJI
+            if (hoces("zastoj")) {
+                const z = await bezno(ALATI.zastoji.izvrsi({ dana }));
+                detalji.zastoji = z;
+                if (z && z.ukupno_min) {
+                    const m = (z.po_masini || [])[0], razlog = (z.po_razlogu || [])[0];
+                    dodaj(9, "Zastoji", `Ukupno ${Math.round(z.ukupno_min)} min zastoja (${z.ukupno_zastoja} zastoja) za ${dana} dana.`
+                        + (m ? ` Najviše stoji: ${m.masina || m.kljuc || m.ime} (${Math.round(m.min || m.minuta || 0)} min).` : "")
+                        + (razlog ? ` Glavni razlog: ${razlog.razlog || razlog.kljuc || razlog.ime}.` : ""),
+                        "Napadni glavni razlog zastoja (najčešće setup/čekanje materijala/kvar) — to je najjeftiniji dobitak kapaciteta.");
+                }
+            }
+            // 3) OTPAD / POTROŠNJA
+            if (hoces("otpad")) {
+                const o = await bezno(ALATI.analiza_otpada.izvrsi({ dana }));
+                detalji.otpad = o;
+                if (o && (o.ukupno_otpad_m || o.ukupno_skart_m || o.ukupno_utroseno_m)) {
+                    const ot = N(o.ukupno_otpad_m || o.ukupno_skart_m);
+                    const ut = N(o.ukupno_utroseno_m);
+                    const pct = ut > 0 && ot > 0 ? Math.round((ot / ut) * 100) : null;
+                    dodaj(8, "Otpad", `Za ${dana} dana utrošeno ~${Math.round(ut)} m` + (ot ? `, otpad ~${Math.round(ot)} m${pct != null ? ` (${pct}%)` : ""}.` : "."),
+                        "Pogledaj naloge sa najvećom potrošnjom i širine matičnih rolni — formatiranje na tačnu širinu smanjuje ivični otpad.");
+                }
+            }
+            // 4) TAČNOST PROCENA (plan vs stvarno)
+            if (hoces("tacn")) {
+                const t = await bezno(ALATI.analiza_vremena_masina.izvrsi({}));
+                detalji.tacnost = t;
+                const masine = (t && t.masine) || [];
+                const odstupa = masine.filter((m) => m.odstupanje_pct != null && Math.abs(m.odstupanje_pct) >= 15)
+                    .sort((x, y) => Math.abs(y.odstupanje_pct) - Math.abs(x.odstupanje_pct));
+                if (odstupa.length) {
+                    const m = odstupa[0];
+                    dodaj(6, "Tačnost procena", `Procene vremena odstupaju na ${odstupa.length} mašin(a). Najviše: ${m.masina} (${m.odstupanje_pct > 0 ? "+" : ""}${m.odstupanje_pct}%).`,
+                        `Podesi brzinu mašine ${m.masina}${m.predlog_brzine_m_min ? ` na ~${m.predlog_brzine_m_min} m/min` : ""} da plan proizvodnje bude realan.`);
+                }
+            }
+            // 5) UČINAK RADNIKA
+            if (hoces("radnic") || hoces("radnik")) {
+                const u = await bezno(ALATI.ucinak_radnika.izvrsi({ dana }));
+                detalji.radnici = u;
+            }
+            // 6) ALARMI ZALIHA (potrošni materijal)
+            if (hoces("zalih")) {
+                const p = await bezno(ALATI.potrosni_materijal.izvrsi({ samo_alarm: true }));
+                detalji.zalihe_potrosni = p;
+                if (p && p.nadjeno) dodaj(7, "Zalihe", `${p.nadjeno} potrošnih artikala ispod minimuma — treba naručiti.`,
+                    "Naruči na vreme da zastoj ne nastane zbog nedostatka hilzni/kutija/etiketa.");
+            }
+
+            nalazi.sort((x, y) => y.vaznost - x.vaznost);
+            return {
+                period_dana: dana,
+                fokus: fokus || "sve",
+                broj_nalaza: nalazi.length,
+                nalazi: nalazi.length ? nalazi : [{ vaznost: 0, oblast: "Sve", nalaz: "Nema upadljivih problema u izabranom periodu/fokusu.", predlog: null }],
+                detalji,
+                uputstvo_za_ai: "Na osnovu `nalazi` daj kratak menadžerski presek: 2–4 najveća problema, svaki sa konkretnim predlogom i očekivanim efektom. Budi konkretan (koji nalog, koja mašina, koliko). Ako treba dublje, pozovi ciljani alat (analiza_otpada, zastoji, analiza_vremena_masina, potrosnja_materijala, rokovi_naloga).",
             };
         },
     },

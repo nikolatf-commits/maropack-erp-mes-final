@@ -5120,8 +5120,9 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                         <BojeStampeEditor value={form.tabak.stampa.boje} onChange={v => update("tabak.stampa.boje", v)} />
                     </div>
                     <div style={{ marginTop: 12, borderTop: "1px dashed #cbd5e1", paddingTop: 10 }}>
-                        <div style={{ fontSize: 12.5, fontWeight: 900, color: "#0e7490", marginBottom: 6 }}>🎨 Skica štampe (dizajn na tabaku) — učitaj sliku, pa okreni ↺ ↻ i zrcalo ⇆</div>
-                        <RolnaDizajnEditor value={form.tabak.stampa.dizajn || {}} onChange={v => update("tabak.stampa.dizajn", v)} hidePreview />
+                        <div style={{ fontSize: 12.5, fontWeight: 900, color: "#0e7490", marginBottom: 6 }}>🎨 Dizajn na rolni (štampa) — učitaj sliku, pa okreni ↺ ↻ i zrcalo ⇆</div>
+                        <RolnaDizajnEditor value={form.tabak.stampa.dizajn || {}} onChange={v => update("tabak.stampa.dizajn", v)} />
+                        <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 6 }}>Štampa ide na matičnu rolnu (isti prozor kao kod folije). Raspored dizajna po tabaku se vidi dole u „Prikaz — raspored tabaka iz matične rolne".</div>
                     </div>
                 </>}
             </Section>

@@ -99,6 +99,7 @@ import DashboardPRO from './DashboardPRO.jsx';
 import VrednostNalogaKartica from './VrednostNalogaKartica.jsx';
 import ObjedinjenNalog from './ObjedinjenNalog.jsx';
 import NarudzbineTab from './modules/NarudzbineTab.jsx';
+import ProdajaCRM from './modules/ProdajaCRM.jsx';
 import { imeKorisnika } from './dashboardShared.js';
 import MobileApp from './MobileApp.jsx';
 
@@ -2440,6 +2441,12 @@ function MainAppContent() {
                     {page === "narudzbine" && (
                         <div style={{ padding: 16 }}>
                             <NarudzbineTab operater={userProfile?.ime || imeKorisnika(user?.email) || ""} msg={msg} />
+                        </div>
+                    )}
+
+                    {page === "prodaja_crm" && (
+                        <div style={{ padding: 16 }}>
+                            <ProdajaCRM operater={userProfile?.ime || imeKorisnika(user?.email) || ""} msg={msg} />
                         </div>
                     )}
 
