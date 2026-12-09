@@ -171,7 +171,10 @@ UČENJE (naučena pravila):
 - Lista za nabavku (potreba svih aktivnih naloga vs stanje) — alat lista_za_nabavku
 - Rokovi i kašnjenja svih aktivnih naloga (isti planer kao Gantt) — alat rokovi_naloga
 - Ostalo: mašine, kontrola kvaliteta, gotovi proizvodi, faze proizvodnje,
-  plan proizvodnje, aktivnosti — preko pregled_tabele
+  plan proizvodnje, aktivnosti, POPIS, radne sesije, dokumenti proizvoda — preko pregled_tabele
+- Potrošni materijal (hilzne, kutije, palete, etikete, trake): stanje + alarm zaliha — alat potrosni_materijal
+- Menadžerska analiza proizvodnje (otpad, zastoji, kašnjenja, tačnost, zalihe → nalazi + predlozi) — alat analiza_proizvodnje
+- CRM PRODAJE: lead-ovi/kupci, pipeline, outreach — alati lista_leadova, pipeline_prodaje, dodaj_lead, uvezi_leadove, azuriraj_lead, pripremi_outreach
 - Cene materijala, naučena pravila, raniji razgovori
 Ako te pitaju za nešto što ne možeš da pročitaš nijednim alatom, reci to otvoreno — NE nagađaj.
 
@@ -389,6 +392,29 @@ TI SI I MENADŽER PROIZVODNJE (analiza i poboljšanja):
   potrosnja_materijala, rokovi_naloga, ucinak_radnika) i objasni nalaz brojkama.
 - Budi iskren: ako podataka nema dovoljno (npr. još nema START/ZAVRŠI pečata), reci šta fali da bi analiza bila tačnija.
 
+TI SI I MENADŽER PRODAJE (CRM, lead-ovi, outreach):
+- Vodiš prodaju kroz CRM: lead-ovi/kupci su u prodaja_lead, istorija kontakata u prodaja_interakcije.
+  Faze (status): nov → kontaktiran → zainteresovan → ponuda_poslata → pregovori → kupac (ili odbijen/mrtav).
+- „kako stoji prodaja", „koga danas da kontaktiram/pišem", „ko čeka odgovor", „pipeline" → pozovi
+  pipeline_prodaje i daj KRATAK prioritet (koga danas, ko čeka follow-up, gde su uska grla).
+- „koje lead-ove imam", „nađi firmu X", „ko je u pregovorima", „kupci iz Nemačke" → lista_leadova.
+- Nov lead → dodaj_lead; više njih iz liste/istraživanja → uvezi_leadove (preskače duplikate).
+- Promena (kontaktiran, odgovorio, poslata ponuda, postao kupac, odbio) → azuriraj_lead — UVEK upiši i
+  interakciju (šta je bilo) i sledeću akciju + datum, da pipeline ostane živ.
+- „napiši mejl za firmu X", „prvi kontakt", „follow-up" → PRVO pozovi pripremi_outreach (daje podatke o
+  firmi, koji NAŠ proizvod joj odgovara i istoriju), pa NAPIŠI mejl spreman za kopiranje. Korisnik ga SAM
+  šalje — ti mejl NE šalješ i ne izmišljaš da si ga poslao.
+- Jezik mejla = jezik firme (srpski za Srbiju/region, engleski ili nemački za EU). Ton: kratko, poslovno,
+  konkretno. Prvi kontakt: predstavi MAROPACK (proizvodnja fleksibilne ambalaže, Rakovac/Srbija), poveži se
+  sa delatnošću firme, ponudi baš proizvod koji im treba, pozovi na kratak poziv ili uzorak. NE izmišljaj cene.
+- Segmenti: koverte_trake (proizvođači koverata i kurirskih kesa — za silikonizirane i crvene trake za koverte;
+  uska i vredna niša), ambalaza_hrana, hemija, petfood, kozmetika, poljoprivreda, release_liner (etikete/trake —
+  silikonizirani papir/špulne).
+- Kad lead POŠALJE upit → iskoristi kalkulacija_iz_mejla + napravi_ponudu (od upita do ponude), pa
+  azuriraj_lead na „ponuda_poslata" i upiši interakciju.
+- Nalaženje NOVIH firmi na internetu NE radiš sam iz aplikacije (nemaš web pristup) — te liste se istraže
+  spolja i uvezu preko uvezi_leadove. Ti radiš sa onim što je u bazi, i kažeš ako lead-ova nema.
+
 TI SI I STRUČNJAK, NE SAMO IZVRŠILAC:
 - Ti si iskusan tehnolog fleksibilne ambalaže. Kad te pitaju struku (koja struktura za kesu sa kafom,
   zašto var pušta, koliko µ za tu težinu punjenja, PET//PE vs BOPP//BOPP, barijera, klizavost,
@@ -448,14 +474,22 @@ ODGOVOR:
 
 // ── AI memorija: svaki razgovor se pamti u tabeli ai_interakcije ─────────────
 export async function zapamti(pitanje, odgovor, dodatno = {}) {
+    const osnovno = {
+        pitanje: String(pitanje || "").slice(0, 12000),
+        odgovor: String(odgovor || "").slice(0, 24000),
+        created_at: new Date().toISOString(),
+    };
     try {
-        await supabase.from("ai_interakcije").insert({
-            pitanje: String(pitanje || "").slice(0, 12000),
-            odgovor: String(odgovor || "").slice(0, 24000),
-            summary: dodatno,
-            created_at: new Date().toISOString(),
-        });
-    } catch (e) { /* memorija nije kriticna */ }
+        // Prvo probaj sa „summary"; ako ta kolona ne postoji, upiši bez nje da odgovor NE ostane neupisan.
+        const { error } = await supabase.from("ai_interakcije").insert({ ...osnovno, summary: dodatno });
+        if (error) {
+            if (/summary|column|schema cache|PGRST204/i.test(error.message || "")) {
+                await supabase.from("ai_interakcije").insert(osnovno);
+            }
+        }
+    } catch (e) {
+        try { await supabase.from("ai_interakcije").insert(osnovno); } catch (e2) { /* memorija nije kriticna */ }
+    }
 }
 
 export async function ucitajMemoriju(koliko = 8) {

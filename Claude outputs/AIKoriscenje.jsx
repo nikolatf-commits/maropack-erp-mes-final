@@ -45,16 +45,28 @@ export default function AIKoriscenje() {
         return m;
     }, [odgIzMemorije]);
 
-    // Nađi odgovor za jedan upit: prvo iz samog reda (ako ai_koriscenje ima kolonu),
-    // pa iz memorije po istom pitanju i najbližem vremenu.
+    // Nađi odgovor za jedan upit:
+    //  1) iz samog reda (ako ai_koriscenje ima kolonu „odgovor"),
+    //  2) po ISTOM pitanju + najbližem vremenu,
+    //  3) fallback: odgovor upisan neposredno POSLE pitanja (do 6 min) — jer se odgovor
+    //     snima odmah nakon pitanja, pa je vreme pouzdano i kad se tekst malo razlikuje.
     function nadjiOdgovor(r) {
         if (r.odgovor) return r.odgovor;
-        const kand = odgovorIndeks[norm(r.pitanje)];
-        if (!kand || !kand.length) return "";
         const tr = ms(r.created_at);
-        let best = kand[0], bestD = Math.abs(kand[0].t - tr);
-        for (const c of kand) { const d = Math.abs(c.t - tr); if (d < bestD) { best = c; bestD = d; } }
-        return best.odgovor || "";
+        const kand = odgovorIndeks[norm(r.pitanje)];
+        if (kand && kand.length) {
+            let best = kand[0], bestD = Math.abs(kand[0].t - tr);
+            for (const c of kand) { const d = Math.abs(c.t - tr); if (d < bestD) { best = c; bestD = d; } }
+            return best.odgovor || "";
+        }
+        let best = null, bestD = Infinity;
+        const WIN = 6 * 60 * 1000;
+        for (const x of (odgIzMemorije || [])) {
+            if (!x.odgovor) continue;
+            const d = ms(x.created_at) - tr;                 // odgovor dolazi posle pitanja
+            if (d >= -60000 && d <= WIN && Math.abs(d) < bestD) { best = x; bestD = Math.abs(d); }
+        }
+        return best ? best.odgovor : "";
     }
 
     const poKorisniku = useMemo(() => {

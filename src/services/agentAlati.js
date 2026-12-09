@@ -270,7 +270,7 @@ function parseDatum(v) {
     const s = String(v).trim();
     let m;
     if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return new Date(+m[1], +m[2] - 1, +m[3]);
-    if ((m = s.match(/^(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})/))) return new Date(+m[3], +m[2] - 1, +m[1]);
+    if ((m = s.match(/^(\d{1,2})\s*[.\/]\s*(\d{1,2})\s*[.\/]\s*(\d{4})/))) return new Date(+m[3], +m[2] - 1, +m[1]);
     const d = new Date(s);
     return Number.isNaN(d.getTime()) ? null : d;
 }
@@ -280,6 +280,41 @@ function isoLokalno(d) {
     if (!(d instanceof Date) || Number.isNaN(d.getTime())) return null;
     const p = (n) => String(n).padStart(2, "0");
     return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
+
+// Datum iz broja nedelje (KW 48 / „48. nedelja" / 48) — vraća petak te ISO nedelje.
+function datumIzNedelje(ned, god) {
+    const s = String(ned || "");
+    const m = s.match(/(\d{1,2})/);
+    if (!m) return null;
+    const kw = +m[1];
+    if (!kw || kw > 53) return null;
+    const g = god || new Date().getFullYear();
+    const prvi = new Date(g, 0, 1 + (kw - 1) * 7);
+    const dow = prvi.getDay();                       // 0=ned..6=sub
+    const ponedeljak = new Date(prvi);
+    ponedeljak.setDate(prvi.getDate() + (dow <= 4 ? 1 - dow : 8 - dow)); // na ISO ponedeljak
+    const petak = new Date(ponedeljak);
+    petak.setDate(ponedeljak.getDate() + 4);
+    return petak;
+}
+// Rok naloga kao Date: iz datum_isporuke, pa iz nedelje_isporuke (KW), inače null.
+function rokDatumNaloga(m) {
+    const meta = metaNaloga(m);
+    const d = parseDatum(meta.datum_isporuke);
+    if (d) return d;
+    if (meta.nedelja_isporuke) {
+        const cd = parseDatum(m && m.created_at);
+        return datumIzNedelje(meta.nedelja_isporuke, cd ? cd.getFullYear() : null);
+    }
+    return null;
+}
+// Razlika u danima (end − rok), po kalendarskim danima (ignoriše sat).
+function kasnjenjeDana(endDate, rokDate) {
+    if (!(endDate instanceof Date) || !(rokDate instanceof Date)) return 0;
+    const a = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate());
+    const b = new Date(rokDate.getFullYear(), rokDate.getMonth(), rokDate.getDate());
+    return Math.round((a - b) / 86400000);
 }
 
 export const ALATI = {
@@ -2339,16 +2374,26 @@ export const ALATI = {
         async izvrsi() {
             const [masine, plan] = await Promise.all([loadMachines(), loadProductionPlan()]);
             const ops = await sve("operativni_nalozi");
+            const radni = await sve("radni_nalozi");
+            // Rok (datum/nedelja isporuke) stoji na GLAVNOM nalogu — mapiraj ga po master broju.
+            const rokMap = {}, titleMap = {}, custMap = {};
+            (radni || []).forEach((m) => {
+                const k = canonRef(m.broj_naloga); if (!k) return;
+                const rd = rokDatumNaloga(m); if (rd) rokMap[k] = rd;
+                if (T(m.proizvod || m.naziv)) titleMap[k] = T(m.proizvod || m.naziv);
+                if (T(m.kupac)) custMap[k] = T(m.kupac);
+            });
             const norm = (st) => { const x = T(st).toLowerCase(); if (/^zavr/.test(x)) return "zavrseno"; if (/radi|toku|proizvodnj/.test(x)) return "u_radu"; return x || "ceka"; };
             const orderMap = {};
             ops.forEach((o) => {
                 const id = T(o.broj_naloga || o.broj); if (!id) return;
+                const rd = rokMap[canonRef(id)];
                 orderMap[id] = {
                     id, opTip: opKljuc(o), metri: metriZaMasinu(o, opKljuc(o)),
                     trajanjeRucno: N(o.trajanje_min), durationMin: N(o.durationMin),
                     status: norm(o.status), statusRaw: T(o.status),
                     start_ts: o.start_ts || o.pocetak_ts || null,
-                    rok: extraktNalog(o).rok || o.rok || null,
+                    rok: extraktNalog(o).rok || o.rok || (rd ? isoLokalno(rd) : null),
                     title: T(o.proizvod || o.naziv), customer: T(o.kupac || o.klijent),
                 };
             });
@@ -2367,6 +2412,16 @@ export const ALATI = {
                 if (!g.title && s.o.title) g.title = s.o.title;
                 if (!g.customer && s.o.customer) g.customer = s.o.customer;
             });
+            // Rok sa glavnog naloga + kašnjenje = planirani završetak vs rok (ne oslanjaj se samo na s.probija).
+            Object.values(po).forEach((g) => {
+                const rd = rokMap[g.master];
+                if (!g.title && titleMap[g.master]) g.title = titleMap[g.master];
+                if (!g.customer && custMap[g.master]) g.customer = custMap[g.master];
+                if (rd) {
+                    g.rok = isoLokalno(rd);
+                    if (g.end) { const dd = kasnjenjeDana(g.end, rd); if (dd > 0) { g.probija = true; g.kasniDana = Math.max(g.kasniDana, dd); } }
+                }
+            });
 
             const svi = Object.values(po);
             const probijaju = svi.filter((g) => g.probija).map((g) => ({ nalog: g.master, proizvod: g.title, kupac: g.customer, rok: g.rok || null, zavrsetak_po_planu: fmt(g.end), kasni_dana: g.kasniDana })).sort((x, y) => y.kasni_dana - x.kasni_dana);
@@ -2381,7 +2436,7 @@ export const ALATI = {
                 probijaju_rok: probijaju,
                 zavrsetak_po_planu: zavrseci,
                 nisu_na_planu: vanPlana,
-                napomena: "Rok se procenjuje samo kad je upisan na nalogu. „Probija rok“ računa isti planer kao Gantt. Nalozi „nisu na planu“ nemaju nijednu operaciju na mašini — raspored ih ne vidi dok ih ne staviš u plan.",
+                napomena: "Rok se čita sa GLAVNOG naloga (datum isporuke ili nedelja/KW). „Probija rok“ = planirani završetak je posle roka (isti planer kao Gantt). Nalozi „nisu na planu“ nemaju nijednu operaciju na mašini — raspored ih ne vidi dok ih ne staviš u plan.",
             };
         },
     },
@@ -2443,14 +2498,22 @@ export const ALATI = {
                 return r;
             });
             const zavrsetak = mine.reduce((mx, s) => (s.end > mx ? s.end : mx), mine[0].end);
+            // Rok (datum/nedelja isporuke) sa glavnog naloga + da li planirani završetak probija rok.
+            const radni = await sve("radni_nalozi");
+            const mRok = (radni || []).find((m) => canonRef(m.broj_naloga) === ciljId || T(m.broj_naloga) === ciljId);
+            const rokD = mRok ? rokDatumNaloga(mRok) : null;
+            const kasni = (rokD && zavrsetak) ? kasnjenjeDana(zavrsetak, rokD) : null;
             return {
                 ok: true,
                 nalog: ciljId,
                 proizvod: mine[0].o.title || null,
                 kupac: mine[0].o.customer || null,
                 zavrsetak_celog_naloga: fmt(zavrsetak),
+                rok: rokD ? isoLokalno(rokD) : null,
+                probija_rok: kasni != null && kasni > 0,
+                kasni_dana: (kasni != null && kasni > 0) ? kasni : 0,
                 operacije,
-                napomena: "Termini se računaju u letu iz plana (2 smene/dan, subota 1 smena, vikend stoji; štampa i eksterno lakiranje čekaju „stiglo iz štamparije\"). Isti proračun kao vizuelni Plan proizvodnje.",
+                napomena: "Termini se računaju u letu iz plana (2 smene/dan, subota 1 smena, vikend stoji; štampa i eksterno lakiranje čekaju „stiglo iz štamparije\"). Rok se čita sa glavnog naloga (datum ili nedelja isporuke). Isti proračun kao vizuelni Plan proizvodnje.",
             };
         },
     },
@@ -2729,6 +2792,251 @@ export const ALATI = {
                 nalazi: nalazi.length ? nalazi : [{ vaznost: 0, oblast: "Sve", nalaz: "Nema upadljivih problema u izabranom periodu/fokusu.", predlog: null }],
                 detalji,
                 uputstvo_za_ai: "Na osnovu `nalazi` daj kratak menadžerski presek: 2–4 najveća problema, svaki sa konkretnim predlogom i očekivanim efektom. Budi konkretan (koji nalog, koja mašina, koliko). Ako treba dublje, pozovi ciljani alat (analiza_otpada, zastoji, analiza_vremena_masina, potrosnja_materijala, rokovi_naloga).",
+            };
+        },
+    },
+
+    // ─────────────────────────────────────────────────────────────────────
+    // CRM PRODAJE — lead-ovi, pipeline, outreach (AI kao menadžer prodaje)
+    // ─────────────────────────────────────────────────────────────────────
+    lista_leadova: {
+        cita: true,
+        opis: "Spisak lead-ova / kupaca iz CRM-a prodaje. Filtrira po statusu, segmentu, zemlji ili slobodnoj reči (firma, kontakt, delatnost). Koristi za: „koje lead-ove imam“, „ko je u pregovorima“, „kupci iz Nemačke“, „nađi firmu X“, „ima li lead-ova za trake za koverte“.",
+        ulaz: {
+            status: { type: "string", description: "nov | kontaktiran | zainteresovan | ponuda_poslata | pregovori | kupac | odbijen | mrtav" },
+            segment: { type: "string", description: "koverte_trake | ambalaza_hrana | hemija | petfood | kozmetika | poljoprivreda | release_liner | ostalo" },
+            zemlja: { type: "string", description: "Deo naziva zemlje (Srbija, Nemačka…)" },
+            trazi: { type: "string", description: "Deo naziva firme / kontakta / delatnosti / napomene." },
+            koliko: { type: "number", description: "Koliko (podrazumevano 40)." },
+        },
+        async izvrsi(a) {
+            const { data, error } = await supabase.from("prodaja_lead").select("*").order("id", { ascending: false }).limit(5000);
+            if (error) {
+                if (error.code === "42P01" || /does not exist|relation|schema cache/i.test(error.message || "")) return { nadjeno: 0, napomena: "CRM prodaje još nije postavljen u bazi (pokreni prodaja_crm_setup.sql)." };
+                return { greska: "prodaja_lead: " + error.message };
+            }
+            let red = data || [];
+            if (T(a.status)) red = red.filter((r) => BEZKV(r.status) === BEZKV(a.status));
+            if (T(a.segment)) red = red.filter((r) => BEZKV(r.segment).includes(BEZKV(a.segment)));
+            if (T(a.zemlja)) red = red.filter((r) => BEZKV(r.zemlja).includes(BEZKV(a.zemlja)));
+            if (T(a.trazi)) red = red.filter((r) => sadrziSveReci([r.firma, r.kontakt_osoba, r.delatnost, r.email, r.web, r.proizvod_interes, r.napomena].filter(Boolean).join(" "), a.trazi));
+            return {
+                nadjeno: red.length,
+                leadovi: red.slice(0, N(a.koliko) || 40).map((r) => ({
+                    id: r.id, firma: r.firma, segment: r.segment || null, zemlja: r.zemlja || null, grad: r.grad || null,
+                    status: r.status || "nov", potencijal: N(r.potencijal) || null,
+                    proizvod_interes: r.proizvod_interes || null,
+                    kontakt: [r.kontakt_osoba, r.email, r.telefon].filter(Boolean).join(" · ") || null,
+                    web: r.web || null,
+                    sledeca_akcija: r.sledeca_akcija || null, sledeca_akcija_datum: r.sledeca_akcija_datum || null,
+                    zasto_lead: r.zasto_lead || null, napomena: r.napomena || null,
+                })),
+            };
+        },
+    },
+
+    pipeline_prodaje: {
+        cita: true,
+        opis: "PRODAJNI PRESEK (pipeline): koliko lead-ova po fazi, KOGA DANAS treba kontaktirati (sledeća akcija je za danas ili ranije), ko ČEKA ODGOVOR (kontaktiran / poslata ponuda), i konverzija. Koristi za „šta danas u prodaji“, „koga da zovem/pišem“, „kako stoji pipeline“, „koliko je u pregovorima“.",
+        ulaz: {},
+        async izvrsi() {
+            const { data, error } = await supabase.from("prodaja_lead").select("*").limit(5000);
+            if (error) {
+                if (error.code === "42P01" || /does not exist|relation|schema cache/i.test(error.message || "")) return { napomena: "CRM prodaje još nije postavljen u bazi (pokreni prodaja_crm_setup.sql)." };
+                return { greska: "prodaja_lead: " + error.message };
+            }
+            const red = data || [];
+            const danas = new Date(); danas.setHours(23, 59, 59, 999);
+            const mrtvi = (s) => /kupac|odbij|mrtav/i.test(T(s));
+            const po_statusu = {};
+            red.forEach((r) => { const s = T(r.status) || "nov"; po_statusu[s] = (po_statusu[s] || 0) + 1; });
+            const zaKontakt = red.filter((r) => !mrtvi(r.status) && r.sledeca_akcija_datum && new Date(r.sledeca_akcija_datum) <= danas)
+                .sort((x, y) => new Date(x.sledeca_akcija_datum) - new Date(y.sledeca_akcija_datum))
+                .slice(0, 30).map((r) => ({ id: r.id, firma: r.firma, status: r.status, akcija: r.sledeca_akcija || "—", rok: r.sledeca_akcija_datum }));
+            const cekaOdgovor = red.filter((r) => /kontaktiran|ponuda_poslata/i.test(T(r.status)))
+                .sort((x, y) => new Date(x.poslednji_kontakt || 0) - new Date(y.poslednji_kontakt || 0))
+                .slice(0, 30).map((r) => ({ id: r.id, firma: r.firma, status: r.status, poslednji_kontakt: r.poslednji_kontakt ? String(r.poslednji_kontakt).slice(0, 10) : null }));
+            const kupci = red.filter((r) => /kupac/i.test(T(r.status))).length;
+            const konv = red.length ? Math.round((kupci / red.length) * 100) : 0;
+            return {
+                ukupno_leadova: red.length,
+                po_statusu,
+                za_kontakt_danas: { broj: zaKontakt.length, lista: zaKontakt },
+                ceka_odgovor: { broj: cekaOdgovor.length, lista: cekaOdgovor },
+                kupci, konverzija_pct: konv,
+                uputstvo_za_ai: "Daj kratak presek: koga danas kontaktirati (prioritet), ko čeka odgovor (predloži follow-up), i gde je uska grla u pipeline-u. Za pisanje mejla pozovi pripremi_outreach.",
+            };
+        },
+    },
+
+    dodaj_lead: {
+        cita: false,
+        opis: "Dodaje NOV lead/kupca u CRM prodaje. MENJA BAZU — traži potvrdu.",
+        ulaz: {
+            firma: { type: "string", description: "Naziv firme (obavezno)." },
+            segment: { type: "string", description: "koverte_trake | ambalaza_hrana | hemija | petfood | kozmetika | poljoprivreda | release_liner | ostalo" },
+            delatnost: { type: "string", description: "Čime se firma bavi." },
+            zemlja: { type: "string" }, grad: { type: "string" }, web: { type: "string" },
+            kontakt_osoba: { type: "string" }, email: { type: "string" }, telefon: { type: "string" },
+            proizvod_interes: { type: "string", description: "Koji NAŠ proizvod mu treba (folija, kese, trake za koverte, špulne…)." },
+            izvor: { type: "string", description: "web | uvoz | preporuka | sajam | postojeci_kupac" },
+            potencijal: { type: "number", description: "1..5" },
+            zasto_lead: { type: "string", description: "Zašto je dobar lead (obrazloženje)." },
+            sledeca_akcija: { type: "string" }, sledeca_akcija_datum: { type: "string", description: "YYYY-MM-DD" },
+            napomena: { type: "string" },
+        },
+        opisPlana: (a) => `Dodaj lead: ${T(a.firma)}${T(a.zemlja) ? " (" + T(a.zemlja) + ")" : ""}`,
+        async izvrsi(a) {
+            if (!T(a.firma)) return { ok: false, poruka: "Naziv firme je obavezan." };
+            const red = {
+                firma: T(a.firma), segment: T(a.segment) || null, delatnost: T(a.delatnost) || null,
+                zemlja: T(a.zemlja) || null, grad: T(a.grad) || null, web: T(a.web) || null,
+                kontakt_osoba: T(a.kontakt_osoba) || null, email: T(a.email) || null, telefon: T(a.telefon) || null,
+                proizvod_interes: T(a.proizvod_interes) || null, izvor: T(a.izvor) || "web",
+                potencijal: N(a.potencijal) || null, zasto_lead: T(a.zasto_lead) || null,
+                status: "nov", sledeca_akcija: T(a.sledeca_akcija) || null,
+                sledeca_akcija_datum: T(a.sledeca_akcija_datum) || null, napomena: T(a.napomena) || null, kreirao: "AI",
+            };
+            const { data, error } = await insertOtporno("prodaja_lead", red);
+            if (error) return { ok: false, poruka: "Lead nije dodat: " + (error.message || error) };
+            return { ok: true, poruka: "Dodat lead: " + red.firma, id: data && data.id };
+        },
+    },
+
+    uvezi_leadove: {
+        cita: false,
+        opis: "Uvozi VIŠE lead-ova odjednom (iz istraživanja/liste). MENJA BAZU — traži potvrdu. Preskače firme koje već postoje u bazi (po nazivu).",
+        ulaz: {
+            leadovi: {
+                type: "array", description: "Niz lead-ova.",
+                items: { type: "object", properties: {
+                    firma: { type: "string" }, segment: { type: "string" }, delatnost: { type: "string" },
+                    zemlja: { type: "string" }, grad: { type: "string" }, web: { type: "string" },
+                    kontakt_osoba: { type: "string" }, email: { type: "string" }, telefon: { type: "string" },
+                    proizvod_interes: { type: "string" }, potencijal: { type: "number" }, zasto_lead: { type: "string" },
+                }, required: ["firma"] },
+            },
+        },
+        opisPlana: (a) => `Uvezi ${(a.leadovi || []).length} lead-ova u CRM prodaje`,
+        async izvrsi(a) {
+            const ulaz = Array.isArray(a.leadovi) ? a.leadovi : [];
+            if (!ulaz.length) return { ok: false, poruka: "Lista lead-ova je prazna." };
+            const { data: post } = await supabase.from("prodaja_lead").select("firma").limit(5000);
+            const postoje = new Set((post || []).map((r) => BEZKV(r.firma)));
+            let dodato = 0, preskoceno = 0; const greske = [];
+            for (const L of ulaz) {
+                const firma = T(L.firma); if (!firma) { continue; }
+                if (postoje.has(BEZKV(firma))) { preskoceno++; continue; }
+                const red = {
+                    firma, segment: T(L.segment) || null, delatnost: T(L.delatnost) || null,
+                    zemlja: T(L.zemlja) || null, grad: T(L.grad) || null, web: T(L.web) || null,
+                    kontakt_osoba: T(L.kontakt_osoba) || null, email: T(L.email) || null, telefon: T(L.telefon) || null,
+                    proizvod_interes: T(L.proizvod_interes) || null, potencijal: N(L.potencijal) || null,
+                    zasto_lead: T(L.zasto_lead) || null, izvor: "web", status: "nov", kreirao: "AI",
+                };
+                const { error } = await insertOtporno("prodaja_lead", red);
+                if (error) greske.push(firma + ": " + (error.message || error));
+                else { dodato++; postoje.add(BEZKV(firma)); }
+            }
+            return { ok: true, dodato, preskoceno_duplikata: preskoceno, greske: greske.slice(0, 10), poruka: `Uvezeno ${dodato}, preskočeno (duplikat) ${preskoceno}.` };
+        },
+    },
+
+    azuriraj_lead: {
+        cita: false,
+        opis: "Ažurira lead u CRM-u (status, sledeća akcija, potencijal, kontakt) i upisuje interakciju u istoriju. MENJA BAZU — traži potvrdu. Koristi kad je lead kontaktiran, odgovorio, poslata ponuda, postao kupac ili odbio.",
+        ulaz: {
+            firma_ili_id: { type: "string", description: "ID lead-a ili naziv firme." },
+            status: { type: "string", description: "nov | kontaktiran | zainteresovan | ponuda_poslata | pregovori | kupac | odbijen | mrtav" },
+            sledeca_akcija: { type: "string" }, sledeca_akcija_datum: { type: "string", description: "YYYY-MM-DD" },
+            potencijal: { type: "number", description: "1..5" },
+            kontakt_osoba: { type: "string" }, email: { type: "string" }, telefon: { type: "string" },
+            napomena: { type: "string" },
+            interakcija_tip: { type: "string", description: "mejl_poslat | odgovor | poziv | sastanak | ponuda | napomena | status_promena" },
+            interakcija_sazetak: { type: "string", description: "Šta je rečeno/urađeno (ide u istoriju)." },
+        },
+        opisPlana: (a) => `Ažuriraj lead ${T(a.firma_ili_id)}${T(a.status) ? " → " + T(a.status) : ""}`,
+        async izvrsi(a) {
+            const kljuc = T(a.firma_ili_id);
+            if (!kljuc) return { ok: false, poruka: "Daj ID ili naziv firme." };
+            const { data: svi, error: e0 } = await supabase.from("prodaja_lead").select("*").limit(5000);
+            if (e0) return { ok: false, poruka: "prodaja_lead: " + e0.message };
+            let lead = null;
+            if (/^\d+$/.test(kljuc)) lead = (svi || []).find((r) => String(r.id) === kljuc);
+            if (!lead) {
+                const pog = (svi || []).filter((r) => BEZKV(r.firma) === BEZKV(kljuc)) ;
+                const pog2 = pog.length ? pog : (svi || []).filter((r) => BEZKV(r.firma).includes(BEZKV(kljuc)));
+                if (pog2.length > 1) return { ok: false, poruka: "Više firmi odgovara „" + kljuc + "“: " + pog2.slice(0, 8).map((r) => r.firma + " (id " + r.id + ")").join("; ") + ". Daj ID." };
+                lead = pog2[0] || null;
+            }
+            if (!lead) return { ok: false, poruka: "Lead „" + kljuc + "“ nije nađen." };
+            const izmene = { updated_at: new Date().toISOString() };
+            if (T(a.status)) izmene.status = T(a.status);
+            if (T(a.sledeca_akcija)) izmene.sledeca_akcija = T(a.sledeca_akcija);
+            if (T(a.sledeca_akcija_datum)) izmene.sledeca_akcija_datum = T(a.sledeca_akcija_datum);
+            if (N(a.potencijal)) izmene.potencijal = N(a.potencijal);
+            if (T(a.kontakt_osoba)) izmene.kontakt_osoba = T(a.kontakt_osoba);
+            if (T(a.email)) izmene.email = T(a.email);
+            if (T(a.telefon)) izmene.telefon = T(a.telefon);
+            if (T(a.napomena)) izmene.napomena = T(a.napomena);
+            const imaInterakciju = T(a.interakcija_tip) || T(a.interakcija_sazetak);
+            if (imaInterakciju) izmene.poslednji_kontakt = new Date().toISOString();
+            const { error } = await supabase.from("prodaja_lead").update(izmene).eq("id", lead.id);
+            if (error) return { ok: false, poruka: "Nije ažurirano: " + error.message };
+            if (imaInterakciju) {
+                await insertOtporno("prodaja_interakcije", {
+                    lead_id: lead.id, firma: lead.firma, tip: T(a.interakcija_tip) || "napomena",
+                    sazetak: T(a.interakcija_sazetak) || null, kreirao: "AI",
+                });
+            }
+            return { ok: true, poruka: "Ažuriran lead: " + lead.firma + (izmene.status ? " (" + izmene.status + ")" : ""), id: lead.id };
+        },
+    },
+
+    pripremi_outreach: {
+        cita: true,
+        opis: "Priprema sve za pisanje OUTREACH mejla jednom lead-u: podaci o firmi, segment, koji NAŠ proizvod mu odgovara i istorija ranijih kontakata. Ti (AI) onda napiši mejl spreman za slanje — korisnik ga sam šalje. Koristi kad korisnik kaže „napiši mejl za firmu X“, „pripremi prvi kontakt“, „follow-up za Y“.",
+        ulaz: {
+            firma_ili_id: { type: "string", description: "ID lead-a ili naziv firme." },
+            tip: { type: "string", description: "prvi_kontakt | follow_up | odgovor_na_upit (podrazumevano prvi_kontakt)." },
+        },
+        async izvrsi(a) {
+            const kljuc = T(a.firma_ili_id);
+            if (!kljuc) return { greska: "Daj ID ili naziv firme." };
+            const { data: svi, error } = await supabase.from("prodaja_lead").select("*").limit(5000);
+            if (error) {
+                if (error.code === "42P01" || /does not exist|relation|schema cache/i.test(error.message || "")) return { napomena: "CRM prodaje još nije postavljen (pokreni prodaja_crm_setup.sql)." };
+                return { greska: "prodaja_lead: " + error.message };
+            }
+            let lead = /^\d+$/.test(kljuc) ? (svi || []).find((r) => String(r.id) === kljuc) : null;
+            if (!lead) {
+                const pog = (svi || []).filter((r) => BEZKV(r.firma) === BEZKV(kljuc));
+                const pog2 = pog.length ? pog : (svi || []).filter((r) => BEZKV(r.firma).includes(BEZKV(kljuc)));
+                if (pog2.length > 1) return { vise_pogodaka: pog2.slice(0, 8).map((r) => ({ id: r.id, firma: r.firma })) };
+                lead = pog2[0] || null;
+            }
+            if (!lead) return { greska: "Lead „" + kljuc + "“ nije nađen." };
+            const { data: hist } = await supabase.from("prodaja_interakcije").select("*").eq("lead_id", lead.id).order("id", { ascending: false }).limit(20);
+            const PROIZVOD_PO_SEGMENTU = {
+                koverte_trake: "silikonizirane i crvene trake za koverte (release liner za koverte/kurirske kese)",
+                ambalaza_hrana: "fleksibilna ambalaža i kese (štampane folije, doy-pack, laminati)",
+                hemija: "fleksibilna ambalaža i kese za kućnu hemiju",
+                petfood: "štampane kese i folije za hranu za ljubimce",
+                kozmetika: "fleksibilna ambalaža i doy-pack za kozmetiku",
+                poljoprivreda: "folije i kese za poljoprivredne proizvode",
+                release_liner: "silikonizirani papir / špulne (release liner za etikete i trake)",
+            };
+            return {
+                lead: {
+                    id: lead.id, firma: lead.firma, segment: lead.segment || null, delatnost: lead.delatnost || null,
+                    zemlja: lead.zemlja || null, kontakt_osoba: lead.kontakt_osoba || null, email: lead.email || null,
+                    web: lead.web || null, status: lead.status || "nov", proizvod_interes: lead.proizvod_interes || null,
+                    zasto_lead: lead.zasto_lead || null, napomena: lead.napomena || null,
+                },
+                nas_proizvod_za_njih: lead.proizvod_interes || PROIZVOD_PO_SEGMENTU[BEZKV(lead.segment)] || "fleksibilna ambalaža po potrebi",
+                istorija_kontakata: (hist || []).map((h) => ({ tip: h.tip, sazetak: h.sazetak, kada: h.datum ? String(h.datum).slice(0, 10) : (h.created_at ? String(h.created_at).slice(0, 10) : null) })),
+                tip_mejla: BEZKV(a.tip) || "prvi_kontakt",
+                uputstvo_za_ai: "Napiši KRATAK, poslovni mejl na jeziku firme (srpski za region, engleski/nemački za EU). Prvi kontakt: predstavi MAROPACK (proizvodnja fleksibilne ambalaže, Rakovac/Srbija), poveži se sa njihovom delatnošću, ponudi baš „nas_proizvod_za_njih“, i pozovi na kratak poziv/uzorak. Follow-up: podseti kratko i ljubazno, bez pritiska. NE izmišljaj cene — ponudu pravi tek na njihov upit. Mejl je spreman za kopiranje; korisnik ga sam šalje.",
             };
         },
     },

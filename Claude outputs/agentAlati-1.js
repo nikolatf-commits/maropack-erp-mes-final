@@ -270,7 +270,7 @@ function parseDatum(v) {
     const s = String(v).trim();
     let m;
     if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return new Date(+m[1], +m[2] - 1, +m[3]);
-    if ((m = s.match(/^(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})/))) return new Date(+m[3], +m[2] - 1, +m[1]);
+    if ((m = s.match(/^(\d{1,2})\s*[.\/]\s*(\d{1,2})\s*[.\/]\s*(\d{4})/))) return new Date(+m[3], +m[2] - 1, +m[1]);
     const d = new Date(s);
     return Number.isNaN(d.getTime()) ? null : d;
 }
@@ -280,6 +280,59 @@ function isoLokalno(d) {
     if (!(d instanceof Date) || Number.isNaN(d.getTime())) return null;
     const p = (n) => String(n).padStart(2, "0");
     return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
+
+// Datum iz broja nedelje (KW 48 / „48. nedelja" / 48) — vraća petak te ISO nedelje.
+function datumIzNedelje(ned, god) {
+    const s = String(ned || "");
+    const m = s.match(/(\d{1,2})/);
+    if (!m) return null;
+    const kw = +m[1];
+    if (!kw || kw > 53) return null;
+    const g = god || new Date().getFullYear();
+    const prvi = new Date(g, 0, 1 + (kw - 1) * 7);
+    const dow = prvi.getDay();                       // 0=ned..6=sub
+    const ponedeljak = new Date(prvi);
+    ponedeljak.setDate(prvi.getDate() + (dow <= 4 ? 1 - dow : 8 - dow)); // na ISO ponedeljak
+    const petak = new Date(ponedeljak);
+    petak.setDate(ponedeljak.getDate() + 4);
+    return petak;
+}
+// Rok naloga kao Date: iz datum_isporuke, pa iz nedelje_isporuke (KW), inače null.
+function rokDatumNaloga(m) {
+    const meta = metaNaloga(m);
+    const d = parseDatum(meta.datum_isporuke);
+    if (d) return d;
+    if (meta.nedelja_isporuke) {
+        const cd = parseDatum(m && m.created_at);
+        return datumIzNedelje(meta.nedelja_isporuke, cd ? cd.getFullYear() : null);
+    }
+    return null;
+}
+// Razlika u danima (end − rok), po kalendarskim danima (ignoriše sat).
+function kasnjenjeDana(endDate, rokDate) {
+    if (!(endDate instanceof Date) || !(rokDate instanceof Date)) return 0;
+    const a = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate());
+    const b = new Date(rokDate.getFullYear(), rokDate.getMonth(), rokDate.getDate());
+    return Math.round((a - b) / 86400000);
+}
+// Vrednost jednog radnog naloga (€) — ista logika kao kartica „Vrednost naloga":
+// 1) parametri.vrednost_naloga, 2) prodajna_cena × prodata_kolicina, 3) iz templejta (cena × količina).
+function vrednostNalogaRN(m) {
+    const p = parsirajParametre(m);
+    const v = N(p.vrednost_naloga); if (v > 0) return v;
+    const c = N(p.prodajna_cena), q = N(p.prodata_kolicina); if (c > 0 && q > 0) return c * q;
+    const tpl = p.template || {};
+    const tip = tpl.type || m.tip_proizvoda || p.tip_proizvoda || "";
+    const cena = N(tpl.prodajnaCena); if (!(cena > 0)) return 0;
+    const jedZaTip = (t) => (t === "kesa" || t === "tabak") ? "1000kom" : (t === "spulna" ? "m2" : "m");
+    const jed = tpl.prodajnaJedinica || jedZaTip(tip);
+    let qty = 0;
+    if (tip === "kesa") { const kom = N(tpl.kesa && tpl.kesa.kolicina) || N(p.porucena_kolicina); qty = jed === "1000kom" ? kom / 1000 : kom; }
+    else if (tip === "tabak") { const komT = N(tpl.tabak && tpl.tabak.kolicina) || N(p.porucena_kolicina); qty = jed === "1000kom" ? komT / 1000 : komT; }
+    else if (tip === "spulna") { qty = N(tpl.spulna && tpl.spulna.kolicina) || N(p.porucena_kolicina); }
+    else { const Q = N(tpl.porucenaKolicina) || N(p.porucena_kolicina); qty = jed === "1000m" ? Q / 1000 : Q; }
+    return cena * qty;
 }
 
 export const ALATI = {
@@ -2339,16 +2392,26 @@ export const ALATI = {
         async izvrsi() {
             const [masine, plan] = await Promise.all([loadMachines(), loadProductionPlan()]);
             const ops = await sve("operativni_nalozi");
+            const radni = await sve("radni_nalozi");
+            // Rok (datum/nedelja isporuke) stoji na GLAVNOM nalogu — mapiraj ga po master broju.
+            const rokMap = {}, titleMap = {}, custMap = {};
+            (radni || []).forEach((m) => {
+                const k = canonRef(m.broj_naloga); if (!k) return;
+                const rd = rokDatumNaloga(m); if (rd) rokMap[k] = rd;
+                if (T(m.proizvod || m.naziv)) titleMap[k] = T(m.proizvod || m.naziv);
+                if (T(m.kupac)) custMap[k] = T(m.kupac);
+            });
             const norm = (st) => { const x = T(st).toLowerCase(); if (/^zavr/.test(x)) return "zavrseno"; if (/radi|toku|proizvodnj/.test(x)) return "u_radu"; return x || "ceka"; };
             const orderMap = {};
             ops.forEach((o) => {
                 const id = T(o.broj_naloga || o.broj); if (!id) return;
+                const rd = rokMap[canonRef(id)];
                 orderMap[id] = {
                     id, opTip: opKljuc(o), metri: metriZaMasinu(o, opKljuc(o)),
                     trajanjeRucno: N(o.trajanje_min), durationMin: N(o.durationMin),
                     status: norm(o.status), statusRaw: T(o.status),
                     start_ts: o.start_ts || o.pocetak_ts || null,
-                    rok: extraktNalog(o).rok || o.rok || null,
+                    rok: extraktNalog(o).rok || o.rok || (rd ? isoLokalno(rd) : null),
                     title: T(o.proizvod || o.naziv), customer: T(o.kupac || o.klijent),
                 };
             });
@@ -2367,6 +2430,16 @@ export const ALATI = {
                 if (!g.title && s.o.title) g.title = s.o.title;
                 if (!g.customer && s.o.customer) g.customer = s.o.customer;
             });
+            // Rok sa glavnog naloga + kašnjenje = planirani završetak vs rok (ne oslanjaj se samo na s.probija).
+            Object.values(po).forEach((g) => {
+                const rd = rokMap[g.master];
+                if (!g.title && titleMap[g.master]) g.title = titleMap[g.master];
+                if (!g.customer && custMap[g.master]) g.customer = custMap[g.master];
+                if (rd) {
+                    g.rok = isoLokalno(rd);
+                    if (g.end) { const dd = kasnjenjeDana(g.end, rd); if (dd > 0) { g.probija = true; g.kasniDana = Math.max(g.kasniDana, dd); } }
+                }
+            });
 
             const svi = Object.values(po);
             const probijaju = svi.filter((g) => g.probija).map((g) => ({ nalog: g.master, proizvod: g.title, kupac: g.customer, rok: g.rok || null, zavrsetak_po_planu: fmt(g.end), kasni_dana: g.kasniDana })).sort((x, y) => y.kasni_dana - x.kasni_dana);
@@ -2381,7 +2454,7 @@ export const ALATI = {
                 probijaju_rok: probijaju,
                 zavrsetak_po_planu: zavrseci,
                 nisu_na_planu: vanPlana,
-                napomena: "Rok se procenjuje samo kad je upisan na nalogu. „Probija rok“ računa isti planer kao Gantt. Nalozi „nisu na planu“ nemaju nijednu operaciju na mašini — raspored ih ne vidi dok ih ne staviš u plan.",
+                napomena: "Rok se čita sa GLAVNOG naloga (datum isporuke ili nedelja/KW). „Probija rok“ = planirani završetak je posle roka (isti planer kao Gantt). Nalozi „nisu na planu“ nemaju nijednu operaciju na mašini — raspored ih ne vidi dok ih ne staviš u plan.",
             };
         },
     },
@@ -2443,14 +2516,22 @@ export const ALATI = {
                 return r;
             });
             const zavrsetak = mine.reduce((mx, s) => (s.end > mx ? s.end : mx), mine[0].end);
+            // Rok (datum/nedelja isporuke) sa glavnog naloga + da li planirani završetak probija rok.
+            const radni = await sve("radni_nalozi");
+            const mRok = (radni || []).find((m) => canonRef(m.broj_naloga) === ciljId || T(m.broj_naloga) === ciljId);
+            const rokD = mRok ? rokDatumNaloga(mRok) : null;
+            const kasni = (rokD && zavrsetak) ? kasnjenjeDana(zavrsetak, rokD) : null;
             return {
                 ok: true,
                 nalog: ciljId,
                 proizvod: mine[0].o.title || null,
                 kupac: mine[0].o.customer || null,
                 zavrsetak_celog_naloga: fmt(zavrsetak),
+                rok: rokD ? isoLokalno(rokD) : null,
+                probija_rok: kasni != null && kasni > 0,
+                kasni_dana: (kasni != null && kasni > 0) ? kasni : 0,
                 operacije,
-                napomena: "Termini se računaju u letu iz plana (2 smene/dan, subota 1 smena, vikend stoji; štampa i eksterno lakiranje čekaju „stiglo iz štamparije\"). Isti proračun kao vizuelni Plan proizvodnje.",
+                napomena: "Termini se računaju u letu iz plana (2 smene/dan, subota 1 smena, vikend stoji; štampa i eksterno lakiranje čekaju „stiglo iz štamparije\"). Rok se čita sa glavnog naloga (datum ili nedelja isporuke). Isti proračun kao vizuelni Plan proizvodnje.",
             };
         },
     },
@@ -2607,6 +2688,46 @@ export const ALATI = {
             }).sort((a, b) => b.zavrseno_faza - a.zavrseno_faza || b.kolicina_m - a.kolicina_m);
             if (!lista.length) return { ok: true, poruka: "Nema završenih operacija" + (dana ? " u zadnjih " + dana + " dana" : "") + " (radnici se pune čim završe operaciju preko QR START/ZAVRŠI).", radnici: [] };
             return { ok: true, period_dana: dana || "sve", radnici: lista };
+        },
+    },
+
+    dnevni_ucinak: {
+        cita: true,
+        opis: "DNEVNI IZVEŠTAJ po radniku: koliko je KO za jedan dan ZAVRŠIO operacija i na koliko RAZLIČITIH naloga, urađena količina (m) i VREDNOST naloga na kojima je radio (€). Podrazumevano danas; može i za zadati datum. Koristi za: 'ko je danas koliko uradio', 'dnevni izveštaj radnika', 'koliko vrednosti je danas odrađeno', 'ko je najviše uradio danas'.",
+        ulaz: { datum: { type: "string", description: "YYYY-MM-DD (podrazumevano današnji dan)." } },
+        async izvrsi(a) {
+            const ops = await sve("operativni_nalozi");
+            const radni = await sve("radni_nalozi");
+            const rnPoId = {}, rnPoBroj = {};
+            (radni || []).forEach((m) => { rnPoId[m.id] = m; const k = canonRef(m.broj_naloga); if (k) rnPoBroj[k] = m; });
+            const cilj = (T(a.datum) && parseDatum(a.datum)) || new Date();
+            const dstr = isoLokalno(cilj);
+            const istiDan = (ts) => { const d = parseDatum(ts); return !!d && isoLokalno(d) === dstr; };
+            const map = {};
+            const g0 = (ime) => (map[ime] = map[ime] || { radnik: ime, operacija: 0, nalozi: new Set(), vrednosti: new Set(), kolicina_m: 0, vrednost: 0 });
+            (ops || []).forEach((o) => {
+                if (!/^zavr/i.test(T(o.status))) return;
+                if (!istiDan(o.stop_ts || o.zavrseno_ts || o.updated_at || o.created_at)) return;
+                const ime = T(o.radnik) || "Ručno / bez radnika";
+                const g = g0(ime);
+                g.operacija++; g.kolicina_m += N(o.uradjeno);
+                const rn = rnPoId[o.glavni_nalog_id] || rnPoBroj[canonRef(o.broj_naloga || o.broj)];
+                const kljuc = rn ? "RN" + rn.id : canonRef(o.broj_naloga || o.broj);
+                g.nalozi.add(kljuc);
+                if (rn && !g.vrednosti.has(rn.id)) { g.vrednosti.add(rn.id); g.vrednost += vrednostNalogaRN(rn); }
+            });
+            const lista = Object.values(map).map((g) => ({
+                radnik: g.radnik, zavrseno_operacija: g.operacija, razlicitih_naloga: g.nalozi.size,
+                kolicina_m: Math.round(g.kolicina_m), vrednost_eur: Math.round(g.vrednost),
+            })).sort((x, y) => y.vrednost_eur - x.vrednost_eur || y.zavrseno_operacija - x.zavrseno_operacija);
+            if (!lista.length) return { ok: true, datum: dstr, poruka: "Nema završenih operacija za " + dstr + " (radnici se pune čim završe operaciju preko QR START/ZAVRŠI).", radnici: [] };
+            const uk = lista.reduce((s, x) => ({ op: s.op + x.zavrseno_operacija, v: s.v + x.vrednost_eur }), { op: 0, v: 0 });
+            return {
+                ok: true, datum: dstr,
+                ukupno_operacija: uk.op, ukupno_vrednost_eur: uk.v,
+                radnici: lista,
+                napomena: "Datum = kad je operacija ZAVRŠENA (stop_ts). 'Vrednost' je vrednost naloga na kojima je radnik radio tog dana; ako su dva radnika radila isti nalog, vrednost se broji kod oba (nije podela prihoda).",
+            };
         },
     },
 

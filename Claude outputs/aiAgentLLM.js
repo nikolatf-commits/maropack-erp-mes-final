@@ -165,6 +165,7 @@ UČENJE (naučena pravila):
 - Ponude i da li su iz njih nastali nalozi (procitaj_ponude) — mogu imati VIŠE proizvoda (stavke)
 - Narudžbine / poručivanje materijala — šta je poručeno, koje nedelje (KW) stiže, šta kasni, šta je stiglo (procitaj_narudzbine)
 - Učinak radnika (ko je koliko završio, količina, efikasnost) — alat ucinak_radnika
+- DNEVNI izveštaj radnika: ko je danas (ili za dati datum) završio koliko operacija/naloga i u KOJOJ VREDNOSTI (€) — alat dnevni_ucinak
 - Zastoji (koliko, koja mašina najviše stoji, razlozi) — alat zastoji
 - Potrošnja TAČNO određenog materijala (koliko m/kg je otišlo, po nalogu i mesecu) — alat potrosnja_materijala
 - Jutarnji/dnevni presek (šta danas, šta kasni, niske zalihe, prazne mašine, štamparija) — alat dnevni_pregled
@@ -474,14 +475,22 @@ ODGOVOR:
 
 // ── AI memorija: svaki razgovor se pamti u tabeli ai_interakcije ─────────────
 export async function zapamti(pitanje, odgovor, dodatno = {}) {
+    const osnovno = {
+        pitanje: String(pitanje || "").slice(0, 12000),
+        odgovor: String(odgovor || "").slice(0, 24000),
+        created_at: new Date().toISOString(),
+    };
     try {
-        await supabase.from("ai_interakcije").insert({
-            pitanje: String(pitanje || "").slice(0, 12000),
-            odgovor: String(odgovor || "").slice(0, 24000),
-            summary: dodatno,
-            created_at: new Date().toISOString(),
-        });
-    } catch (e) { /* memorija nije kriticna */ }
+        // Prvo probaj sa „summary"; ako ta kolona ne postoji, upiši bez nje da odgovor NE ostane neupisan.
+        const { error } = await supabase.from("ai_interakcije").insert({ ...osnovno, summary: dodatno });
+        if (error) {
+            if (/summary|column|schema cache|PGRST204/i.test(error.message || "")) {
+                await supabase.from("ai_interakcije").insert(osnovno);
+            }
+        }
+    } catch (e) {
+        try { await supabase.from("ai_interakcije").insert(osnovno); } catch (e2) { /* memorija nije kriticna */ }
+    }
 }
 
 export async function ucitajMemoriju(koliko = 8) {
