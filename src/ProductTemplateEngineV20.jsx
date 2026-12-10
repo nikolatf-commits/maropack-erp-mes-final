@@ -4263,7 +4263,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                                 kontekst={{
                                     sirinaStampe: form.folija.stampa.sirinaStampe,
                                     sirinaMat: form.folija.sirinaMaterijala || form.idealnaSirinaMaterijala,
-                                    gm2Sum: (form.folija.layers || []).reduce((a, l) => a + (bojeNum(l.gm2 ?? l.tezina ?? l.tezinaGm2) || (bojeNum(l.debljina) * bojeNum(l.koeficijent))), 0)
+                                    gm2Sum: (() => { const Lg = (form.folija.layers || []); const sel = Lg.filter(l => l.stampa); const base = sel.length ? sel : (Lg.length ? [Lg[0]] : []); return base.reduce((a, l) => a + (bojeNum(l.gm2 ?? l.tezina ?? l.tezinaGm2) || (bojeNum(l.debljina) * bojeNum(l.koeficijent))), 0); })()
                                 }} />
                         </div>
                         <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #e2e8f0" }}>
@@ -4292,7 +4292,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                             kontekst={{
                                 sirinaStampe: form.folija.stampa.sirinaStampe,
                                 sirinaMat: form.folija.sirinaMaterijala || form.idealnaSirinaMaterijala,
-                                gm2Sum: (form.folija.layers || []).reduce((a, l) => a + (bojeNum(l.gm2 ?? l.tezina ?? l.tezinaGm2) || (bojeNum(l.debljina) * bojeNum(l.koeficijent))), 0)
+                                gm2Sum: (() => { const Lg = (form.folija.layers || []); const sel = Lg.filter(l => l.stampa); const base = sel.length ? sel : (Lg.length ? [Lg[0]] : []); return base.reduce((a, l) => a + (bojeNum(l.gm2 ?? l.tezina ?? l.tezinaGm2) || (bojeNum(l.debljina) * bojeNum(l.koeficijent))), 0); })()
                             }} />
                     </div>
                     <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #e2e8f0" }}>
@@ -6055,6 +6055,7 @@ function TextArea({ label, value, onChange, placeholder = "", rows = 3 }) {
 var BOJE_CENE_TMPL = { cmyk: 5, pantone: 7.5, gold: 9, lak: 3, bela: 5, razr: 1.5 };
 function bojeNum(v) { var n = parseFloat(String(v == null ? "" : v).replace(/\s/g, "").replace(",", ".")); return isFinite(n) ? n : 0; }
 function bojeJeLak(b) { return /lak/.test(((b.tip || "") + (b.oznaka || "")).toLowerCase()); }
+function bojeJeBela(b) { return /bela|bijel|white/.test(((b.tip || "") + " " + (b.oznaka || "")).toLowerCase()); }
 function bojeCenaPoKg(b, cene) {
     var t = (b.tip || "").toLowerCase(), o = (b.oznaka || "").toLowerCase();
     if (/lak/.test(t) || /lak/.test(o)) return cene.lak;
@@ -6065,7 +6066,7 @@ function bojeCenaPoKg(b, cene) {
     return cene.pantone;
 }
 function bojeSplit(b) {
-    var def = (bojeJeLak(b) || /bela|bijel/i.test(b.tip || "")) ? [1, 2] : [1, 1];
+    var def = (bojeJeLak(b) || bojeJeBela(b)) ? [1, 2] : [1, 1];
     var a = def[0], r = def[1];
     var m = String(b.odnos || "").match(/(\d+(?:[.,]\d+)?)\s*[:\/]\s*(\d+(?:[.,]\d+)?)/);
     if (m) { a = bojeNum(m[1]); r = bojeNum(m[2]); }
@@ -6116,7 +6117,7 @@ function BojeStampeEditor({ value, onChange, kontekst }) {
             const eurPoM = bojaPoM * cena;                 // samo boja
             const eurRazrPoM = razrPoM * razrCena;         // samo razređivač
             const eurUkPoM = eurPoM + eurRazrPoM;
-            return { b, lak: bojeJeLak(b), pokr, anil, split, cena, brPoM, bojaPoM, razrPoM, eurPoM, eurRazrPoM, eurUkPoM, eurKg: kgPoM > 0 ? eurUkPoM / kgPoM : null };
+            return { b, lak: bojeJeLak(b), bela: bojeJeBela(b), pokr, anil, split, cena, brPoM, bojaPoM, razrPoM, eurPoM, eurRazrPoM, eurUkPoM, eurKg: kgPoM > 0 ? eurUkPoM / kgPoM : null };
         });
         const bojaEurKg = kgPoM > 0 ? red.filter(r => !r.lak).reduce((a, r) => a + r.eurPoM, 0) / kgPoM : null;
         const lakEurKg = kgPoM > 0 ? red.filter(r => r.lak).reduce((a, r) => a + r.eurPoM, 0) / kgPoM : null;
@@ -6146,7 +6147,7 @@ function BojeStampeEditor({ value, onChange, kontekst }) {
                         <input value={b.aniloks || ""} placeholder="aniloks" onChange={(e) => setRow(i, { aniloks: e.target.value })} style={fieldStyle()} />
                         <input value={b.pokrivenost || ""} placeholder="pokriv. %" title="Pokrivenost iz pripreme (npr. 21,35)" onChange={(e) => setRow(i, { pokrivenost: e.target.value })} style={fieldStyle()} />
                         <input value={b.klise || ""} placeholder="kliše" onChange={(e) => setRow(i, { klise: e.target.value })} style={fieldStyle()} />
-                        <input value={b.odnos || ""} placeholder={(b.tip === "Bela" || b.tip === "Lak") ? "1:2" : "1:1"} title="Odnos boja:razređivač (default 1:1, Bela/Lak 1:2)" onChange={(e) => setRow(i, { odnos: e.target.value })} style={fieldStyle()} />
+                        <input value={b.odnos || ""} placeholder={(bojeJeBela(b) || bojeJeLak(b)) ? "1:2" : "1:1"} title="Odnos boja:razređivač (default 1:1, Bela/Lak 1:2)" onChange={(e) => setRow(i, { odnos: e.target.value })} style={fieldStyle()} />
                         {auto
                             ? <span style={{ fontSize: 10, color: "#94a3b8", fontWeight: 800 }}>automatski</span>
                             : uBazi
@@ -6187,7 +6188,7 @@ function BojeStampeEditor({ value, onChange, kontekst }) {
                                         <td style={{ padding: "4px 6px", textAlign: "right" }}>{fmt(r.pokr, 2)}</td>
                                         <td style={{ padding: "4px 6px", textAlign: "right" }}>{r.anil || "—"}</td>
                                         <td style={{ padding: "4px 6px", textAlign: "right" }}>{fmt((r.pokr / 100) * r.anil * potro.FAKT, 2)}</td>
-                                        <td style={{ padding: "4px 6px", textAlign: "right" }}>{r.b.odnos || (r.lak ? "1:2" : "1:1")}</td>
+                                        <td style={{ padding: "4px 6px", textAlign: "right" }}>{r.b.odnos || ((r.lak || r.bela) ? "1:2" : "1:1")}</td>
                                         <td style={{ padding: "4px 6px", textAlign: "right" }}>{fmt(r.cena, 2)}</td>
                                         <td style={{ padding: "4px 8px", textAlign: "right", fontWeight: 700 }}>{r.eurKg == null ? "—" : fmt(r.eurKg, 3) + " €"}</td>
                                     </tr>

@@ -233,6 +233,8 @@ export function templejtIz(prod) {
             oznaka: T(l.oznaka || l.oznaka_materijala || l.komercijalnaOznaka),
             debljina: N(l.debljina || l.deb),
             gm2: N(l.gm2 || l.tezina),
+            stampa: !!(l.stampa || l.st || l["Š"]),
+            lak: !!(l.lak || l.lakira),
         })).filter((l) => l.vrsta),
         stampa: grana.stampa || t.stampa || null,
         kasiranje: grana.kasiranje || t.kasiranje || null,
@@ -473,6 +475,7 @@ export const ALATI = {
             const FAKT = 0.855;
             const CENE = { cmyk: 5, pantone: 7.5, gold: 9, lak: 3, bela: 5, razr: 1.5 };
             const jeLak = (b) => /lak/.test(((b.tip || "") + (b.oznaka || "")).toLowerCase());
+            const jeBela = (b) => /bela|bijel|white/.test(((b.tip || "") + " " + (b.oznaka || "")).toLowerCase());
             const cenaKg = (b) => {
                 const tp = (b.tip || "").toLowerCase(), o = (b.oznaka || "").toLowerCase();
                 if (/lak/.test(tp) || /lak/.test(o)) return CENE.lak;
@@ -483,7 +486,7 @@ export const ALATI = {
                 return CENE.pantone;
             };
             const split = (b) => {
-                const def = (jeLak(b) || /bela|bijel/i.test(b.tip || "")) ? [1, 2] : [1, 1];
+                const def = (jeLak(b) || jeBela(b)) ? [1, 2] : [1, 1];
                 let aa = def[0], rr = def[1];
                 const m = String(b.odnos || "").match(/(\d+(?:[.,]\d+)?)\s*[:\/]\s*(\d+(?:[.,]\d+)?)/);
                 if (m) { aa = N(m[1]); rr = N(m[2]); }
@@ -492,8 +495,13 @@ export const ALATI = {
 
             const Wmat = N(t.idealna_sirina) || 0;                                                   // širina materijala (mm)
             const Wst = N(a.sirina_stampe_mm) || N(t.stampa.sirinaStampe) || N(t.stampa.sirina_stampe) || Wmat; // širina štampe (mm)
-            const gsum = t.slojevi.reduce((s, l) => s + (N(l.gm2) || 0), 0);                          // g/m² svih slojeva
-            const kgPoM = (Wmat > 0 && gsum > 0) ? (Wmat / 1000) * gsum / 1000 : 0;                   // kg proizvoda po dužnom metru
+            // Osnova za €/kg = ODŠTAMPANI sloj (kroz štampu prolazi samo taj; laminacija je posle).
+            const slojStampa = t.slojevi.filter((l) => l.stampa);
+            const osnovaSloj = slojStampa.length ? slojStampa : (t.slojevi.length ? [t.slojevi[0]] : []);
+            const gsum = osnovaSloj.reduce((s, l) => s + (N(l.gm2) || 0), 0);                          // g/m² odštampanog sloja
+            const gsumSve = t.slojevi.reduce((s, l) => s + (N(l.gm2) || 0), 0);                        // g/m² celog laminata
+            const jeLaminat = t.slojevi.length > osnovaSloj.length;
+            const kgPoM = (Wmat > 0 && gsum > 0) ? (Wmat / 1000) * gsum / 1000 : 0;                   // kg (odštampanog sloja) po dužnom metru
 
             let L = N(a.kolicina_m) || 0;
             let izvorL = a.kolicina_m ? "kolicina_m" : "";
@@ -516,7 +524,7 @@ export const ALATI = {
                 return {
                     boja: b.oznaka || b.tip || "", tip: b.tip || "", lak: jeLak(b),
                     pokrivenost_pct: pokr, aniloks: anil,
-                    odnos: b.odnos || (jeLak(b) || /bela/i.test(b.tip || "") ? "1:2" : "1:1"),
+                    odnos: b.odnos || ((jeLak(b) || jeBela(b)) ? "1:2" : "1:1"),
                     cena_boje_eur_kg: c, cena_razredjivaca_eur_kg: razrCena,
                     eur_po_kg_proizvoda: kgPoM > 0 ? { boja: r4(eurBojaPoM / kgPoM), razredjivac: r4(eurRazrPoM / kgPoM), ukupno: r4(eurUkPoM / kgPoM) } : null,
                     serija: L > 0 ? { boja_razr_kg: r2(brPoM * L), boja_kg: r2(bojaPoM * L), razredjivac_kg: r2(razrPoM * L), boja_eur: r2(eurBojaPoM * L), razredjivac_eur: r2(eurRazrPoM * L), ukupno_eur: r2(eurUkPoM * L) } : null,
@@ -532,7 +540,8 @@ export const ALATI = {
 
             const out = {
                 proizvod: t.naziv, kupac: t.kupac || prod.kupac || "", proizvod_id: prod.id,
-                sirina_stampe_mm: Wst, sirina_materijala_mm: Wmat, gm2_slojeva: r2(gsum), faktor: FAKT,
+                sirina_stampe_mm: Wst, sirina_materijala_mm: Wmat,
+                gm2_odstampanog_sloja: r2(gsum), gm2_ceo_laminat: r2(gsumSve), laminat: jeLaminat, faktor: FAKT,
                 broj_boja: stavke.length,
                 cena_po_kg_proizvoda: kgPoM > 0
                     ? { boja_eur_kg: bojaEurKg, lak_eur_kg: lakEurKg, razredjivac_eur_kg: razrEurKg, ukupno_eur_kg: r4((bojaEurKg || 0) + (lakEurKg || 0) + (razrEurKg || 0)) }
@@ -556,6 +565,7 @@ export const ALATI = {
             if (bezPokr.length) nap.push("Boje bez unete pokrivenosti (ne ulaze u račun): " + bezPokr.join(", ") + ".");
             if (!L) nap.push("Za apsolutne kilograme i evre dodaj kolicina_m (dužina serije) ili kolicina_kg.");
             if (Wst && Wmat && Wst < Wmat) nap.push("Širina štampe (" + Wst + " mm) je manja od širine materijala (" + Wmat + " mm) — montaža/pomeren motiv, računa se po širini štampe.");
+            if (jeLaminat) nap.push("Laminat: cena po kg je računata po ODŠTAMPANOM sloju (" + r2(gsum) + " g/m²), ne po celom laminatu (" + r2(gsumSve) + " g/m²) — tako se poklapa sa poljem „Cena Boja” na nalogu.");
             if (nap.length) out.napomena = nap.join(" ");
             return out;
         },
@@ -2186,6 +2196,168 @@ export const ALATI = {
                 ok: true, poruka: `Templejt „${naziv}" sačuvan (${slojevi.length} sloj/a).` + (izbacene.length ? ` (preskočene kolone: ${izbacene.join(", ")})` : ""), template_id: tplId,
                 ponistivo: upisan ? { tabela: "proizvodi", ids: [upisan.id] } : null,
             };
+        },
+    },
+
+    azuriraj_templejt: {
+        cita: false,
+        opis: "Dodaje/menja podatke u POSTOJEĆEM templejtu proizvoda: parametri štampe, boje, širina štampe, cene boje/razređivača (za taj proizvod), lakiranje, kaширanje, perforacija/KPDF, rezanje, slojevi, napomene (globalna i po operaciji), PIS broj, idealna širina, naziv, kupac. MENJA BAZU — ide u PLAN i traži POTVRDU. SPAJA se sa postojećim templejtom: menja SAMO polja koja pošalješ, ostalo ostaje netaknuto. Prvo nađi proizvod (lista_templejta / detalji_templejta) pa prosledi proizvod_id (ili naziv ako je jedinstven). Za boje: `boje` zamenjuje CEO spisak; `boja_patch` menja pojedinačne (po oznaci npr. 'C' ili po rednom broju rb); `dodaj_boju` dodaje jednu; `obrisi_boju` briše. Koristi kad korisnik kaže: dodaj/izmeni podatak u templejtu, postavi pokrivenost/aniloks/širinu štampe, promeni napomenu, upiši PIS broj, izmeni cenu boje za taj proizvod.",
+        ulaz: {
+            proizvod_id: { type: "string", description: "ID proizvoda (najsigurnije)" },
+            naziv: { type: "string", description: "Deo naziva za pretragu AKO nemaš proizvod_id (NE menja naziv)" },
+            novi_naziv: { type: "string", description: "Ako hoćeš da PREIMENUJEŠ proizvod" },
+            kupac: { type: "string" },
+            pis_broj: { type: "string", description: "Broj iz PIS-a" },
+            idealna_sirina: { type: "number", description: "Idealna širina materijala (mm)" },
+            sirina_stampe: { type: "number", description: "Širina štampe (mm) za potrošnju boje" },
+            stampa: { type: "object", description: "Merge u parametre štampe: masina, strana, brojBoja, obimValjka, klise, smerOdmotavanja, stamparija, precnikHilzne…" },
+            boje: { type: "array", description: "ZAMENJUJE ceo spisak boja. Svaka: {oznaka, tip, aniloks, pokrivenost, odnos, hex, klise}", items: { type: "object" } },
+            boja_patch: { type: "array", description: "Menja POJEDINAČNE boje. Svaka: {boja:'C' ili rb:1, + polja koja se menjaju: pokrivenost, aniloks, odnos, tip, oznaka, hex, klise}", items: { type: "object" } },
+            dodaj_boju: { type: "object", description: "Dodaje jednu boju {oznaka,tip,aniloks,pokrivenost,odnos,hex}" },
+            obrisi_boju: { type: "string", description: "Oznaka (npr. 'Bela') ili redni broj boje koju treba obrisati" },
+            cene_boje: { type: "object", description: "Override cenovnika SAMO za ovaj proizvod: {cmyk,pantone,gold,bela,lak,razr}" },
+            lakiranje: { type: "object" },
+            kasiranje: { type: "object" },
+            perforacija: { type: "object", description: "Perforacija/KPDF: tip, razmak, sirina, pozicija, smer, brojRupa" },
+            rezanje: { type: "object" },
+            slojevi: { type: "array", description: "ZAMENJUJE slojeve. Svaki: {vrsta, pod_vrsta, oznaka, debljina, gm2}", items: { type: "object" } },
+            napomena: { type: "string", description: "Globalna napomena (ide na SVE naloge)" },
+            napomene: { type: "object", description: "Napomene po operaciji: materijal, stampa, lakiranje, kasiranje, rezanje, kesa, formatiranje, spulna" },
+        },
+        opisPlana: (a) => {
+            const ch = [];
+            if (T(a.novi_naziv)) ch.push("naziv → " + a.novi_naziv);
+            if (T(a.kupac)) ch.push("kupac → " + a.kupac);
+            if (T(a.pis_broj)) ch.push("PIS " + a.pis_broj);
+            if (N(a.idealna_sirina)) ch.push("šir. materijala " + a.idealna_sirina + " mm");
+            if (N(a.sirina_stampe)) ch.push("šir. štampe " + a.sirina_stampe + " mm");
+            if (a.stampa) ch.push("parametri štampe");
+            if (Array.isArray(a.boje)) ch.push("boje (ceo spisak: " + a.boje.length + ")");
+            if (Array.isArray(a.boja_patch)) ch.push("izmena " + a.boja_patch.length + " boje/a");
+            if (a.dodaj_boju) ch.push("+ boja " + (a.dodaj_boju.oznaka || ""));
+            if (T(a.obrisi_boju)) ch.push("− boja " + a.obrisi_boju);
+            if (a.cene_boje) ch.push("cene boje");
+            if (a.lakiranje) ch.push("lakiranje");
+            if (a.kasiranje) ch.push("kaширanje");
+            if (a.perforacija) ch.push("perforacija");
+            if (a.rezanje) ch.push("rezanje");
+            if (Array.isArray(a.slojevi)) ch.push("slojevi (" + a.slojevi.length + ")");
+            if (T(a.napomena)) ch.push("napomena");
+            if (a.napomene) ch.push("napomene po operaciji");
+            const ko = a.proizvod_id ? ("#" + a.proizvod_id) : ("„" + (a.naziv || "?") + "”");
+            return "Izmeni templejt " + ko + ": " + (ch.join(", ") || "(ništa)");
+        },
+        async izvrsi(a) {
+            const normBoja = (b) => ({
+                oznaka: T(b.oznaka || b.naziv), tip: T(b.tip) || "Spot (Pantone)",
+                aniloks: b.aniloks != null ? b.aniloks : "", pokrivenost: b.pokrivenost != null ? b.pokrivenost : "",
+                odnos: b.odnos != null ? b.odnos : "", klise: T(b.klise), hex: T(b.hex),
+            });
+            let row = null;
+            if (a.proizvod_id) { const { data } = await supabase.from("proizvodi").select("*").eq("id", a.proizvod_id).maybeSingle(); row = data; }
+            if (!row && T(a.naziv)) {
+                const p = await sve("proizvodi");
+                const f = p.filter((x) => sadrziSveReci((x.naziv || x.name || "") + " " + (x.kupac || ""), a.naziv));
+                if (!f.length) return { ok: false, poruka: "Proizvod nije nađen: " + a.naziv };
+                if (f.length > 1) {
+                    const ex = f.find((x) => UP(x.naziv || x.name || "") === UP(a.naziv));
+                    if (ex) row = ex;
+                    else return { ok: false, poruka: "Više proizvoda odgovara „" + a.naziv + "” (" + f.length + "). Preciziraj ili daj proizvod_id.", kandidati: f.slice(0, 8).map((x) => ({ id: x.id, naziv: x.naziv || x.name })) };
+                } else row = f[0];
+            }
+            if (!row) return { ok: false, poruka: "Navedi proizvod_id ili naziv postojećeg proizvoda." };
+
+            const tip = String(row.tip || (row.res && row.res.template && row.res.template.tip) || "folija").toLowerCase();
+            const base = (row.standardi && row.standardi.record && row.standardi.record.data) || (row.res && row.res.template) || {};
+            const data = JSON.parse(JSON.stringify(base || {}));
+            if (!data.tip && !data.type) { data.tip = tip; data.type = tip; }
+            if (!data[tip] || typeof data[tip] !== "object") data[tip] = {};
+            const grana = data[tip];
+            if (!grana.layers && Array.isArray(data.layers)) grana.layers = data.layers;
+            grana.stampa = (grana.stampa && typeof grana.stampa === "object") ? grana.stampa : {};
+
+            const promene = [];
+            if (T(a.novi_naziv)) { data.naziv = T(a.novi_naziv); promene.push("naziv"); }
+            if (T(a.kupac)) { data.kupac = T(a.kupac); promene.push("kupac"); }
+            if (T(a.pis_broj)) { data.pisBroj = T(a.pis_broj); promene.push("PIS broj"); }
+            if (N(a.idealna_sirina)) { data.idealnaSirinaMaterijala = N(a.idealna_sirina); grana.idealnaSirinaMaterijala = N(a.idealna_sirina); promene.push("širina materijala"); }
+            if (a.stampa && typeof a.stampa === "object") { Object.assign(grana.stampa, a.stampa); promene.push("parametri štampe"); }
+            if (N(a.sirina_stampe)) { grana.stampa.sirinaStampe = N(a.sirina_stampe); promene.push("širina štampe"); }
+            if (a.cene_boje && typeof a.cene_boje === "object") { grana.stampa.ceneBoje = Object.assign({}, grana.stampa.ceneBoje || {}, a.cene_boje); data.ceneBoje = Object.assign({}, data.ceneBoje || {}, a.cene_boje); promene.push("cene boje"); }
+
+            if (Array.isArray(a.boje)) {
+                grana.stampa.boje = a.boje.map(normBoja);
+                grana.stampa.brojBoja = String(grana.stampa.boje.length);
+                promene.push("boje (ceo spisak)");
+            } else {
+                grana.stampa.boje = Array.isArray(grana.stampa.boje) ? grana.stampa.boje : [];
+                if (Array.isArray(a.boja_patch)) {
+                    for (const p of a.boja_patch) {
+                        let idx = -1;
+                        if (p.rb != null) idx = N(p.rb) - 1;
+                        else if (T(p.boja)) idx = grana.stampa.boje.findIndex((b) => UP(b.oznaka || b.naziv || "") === UP(p.boja));
+                        if (idx < 0 || idx >= grana.stampa.boje.length) grana.stampa.boje.push(normBoja(p));
+                        else {
+                            const patch = {};
+                            ["oznaka", "tip", "aniloks", "pokrivenost", "odnos", "hex", "klise"].forEach((k) => { if (p[k] != null && p[k] !== "") patch[k] = p[k]; });
+                            grana.stampa.boje[idx] = Object.assign({}, grana.stampa.boje[idx], patch);
+                        }
+                    }
+                    promene.push("izmena boja");
+                }
+                if (a.dodaj_boju && typeof a.dodaj_boju === "object") { grana.stampa.boje.push(normBoja(a.dodaj_boju)); promene.push("dodata boja"); }
+                if (T(a.obrisi_boju)) {
+                    const key = String(a.obrisi_boju).trim();
+                    let idx = /^\d+$/.test(key) ? (parseInt(key, 10) - 1) : grana.stampa.boje.findIndex((b) => UP(b.oznaka || b.naziv || "") === UP(key));
+                    if (idx >= 0 && idx < grana.stampa.boje.length) { grana.stampa.boje.splice(idx, 1); promene.push("obrisana boja"); }
+                }
+                if (a.boja_patch || a.dodaj_boju || a.obrisi_boju) grana.stampa.brojBoja = String(grana.stampa.boje.length);
+            }
+
+            if (a.lakiranje && typeof a.lakiranje === "object") { grana.lakiranje = Object.assign({}, grana.lakiranje || {}, a.lakiranje); promene.push("lakiranje"); }
+            if (a.kasiranje && typeof a.kasiranje === "object") { grana.kasiranje = Object.assign({}, grana.kasiranje || {}, a.kasiranje); promene.push("kaширanje"); }
+            if (a.perforacija && typeof a.perforacija === "object") { grana.perforacija = Object.assign({}, grana.perforacija || {}, a.perforacija); grana.kpdf = Object.assign({ enabled: true }, grana.kpdf || {}, a.perforacija); promene.push("perforacija"); }
+            if (a.rezanje && typeof a.rezanje === "object") { grana.rezanje = Object.assign({}, grana.rezanje || {}, a.rezanje); promene.push("rezanje"); }
+
+            let slojeviNovi = null;
+            if (Array.isArray(a.slojevi)) {
+                slojeviNovi = a.slojevi.map((l) => {
+                    const deb = N(l.debljina), oz = T(l.oznaka || l.oznaka_materijala);
+                    const g = N(l.gm2) || (deb ? gm2Sloja({ vrsta: l.vrsta, debljina: deb }) : 0);
+                    return { vrsta: T(l.vrsta), pod_vrsta: T(l.pod_vrsta), oznaka: oz, oznaka_materijala: oz, debljina: deb, deb: deb, gm2: Math.round(g * 100) / 100, koef: GUSTINE[UP(l.vrsta)] || 0.91 };
+                }).filter((l) => l.vrsta);
+                grana.layers = slojeviNovi; data.layers = slojeviNovi; promene.push("slojevi");
+            }
+
+            if (T(a.napomena)) { data.napomena = T(a.napomena); promene.push("napomena"); }
+            if (a.napomene && typeof a.napomene === "object") {
+                const nop = a.napomene, nap = (k) => T(nop[k]);
+                if (nap("stampa")) grana.stampa.napomena = nap("stampa");
+                if (nap("materijal")) grana.materijalNapomena = nap("materijal");
+                if (nap("lakiranje")) grana.lakiranje = Object.assign({}, grana.lakiranje || {}, { napomena: nap("lakiranje") });
+                if (nap("kasiranje")) grana.kasiranje = Object.assign({}, grana.kasiranje || {}, { napomena: nap("kasiranje") });
+                if (nap("rezanje")) grana.rezanje = Object.assign({}, grana.rezanje || {}, { napomena: nap("rezanje") });
+                if (nap("kesa")) grana.izradaNapomena = nap("kesa");
+                if (nap("formatiranje")) grana.formatiranje = Object.assign({}, grana.formatiranje || {}, { napomena: nap("formatiranje") });
+                if (nap("spulna")) grana.napomena = nap("spulna");
+                promene.push("napomene");
+            }
+
+            if (!promene.length) return { ok: false, poruka: "Ništa nije prosleđeno za izmenu." };
+
+            data[tip] = grana;
+            const newRes = Object.assign({}, row.res || {}, { template: data });
+            const stdRec = Object.assign({}, (row.standardi && row.standardi.record) || {}, { tip, naziv: data.naziv || row.naziv, data });
+            const newStd = Object.assign({}, row.standardi || {}, { record: stdRec });
+            const upd = { res: newRes, standardi: newStd };
+            if (T(a.novi_naziv)) upd.naziv = T(a.novi_naziv);
+            if (T(a.kupac)) upd.kupac = T(a.kupac);
+            if (N(a.idealna_sirina)) upd.sir = N(a.idealna_sirina);
+            if (slojeviNovi) { upd.mats = slojeviNovi; upd.materijali_struktura = slojeviNovi; }
+
+            const { error } = await supabase.from("proizvodi").update(upd).eq("id", row.id);
+            if (error) return { ok: false, poruka: "Izmena nije sačuvana: " + error.message };
+            return { ok: true, poruka: "Templejt „" + (data.naziv || row.naziv || row.id) + "” izmenjen: " + promene.join(", ") + ".", proizvod_id: row.id, promene };
         },
     },
 

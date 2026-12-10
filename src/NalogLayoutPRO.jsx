@@ -1048,7 +1048,11 @@ function potrosnjaBoje(D) {
     var povrsina = (num(D.metriMat) || 0) * (sirStampe / 1000);   // m²
     var faktor = num(D.bojaFaktor) || BOJA_FAKTOR;
     var cene = (D.ceneBoje && typeof D.ceneBoje === 'object') ? Object.assign({}, CENE_BOJE, D.ceneBoje) : CENE_BOJE;
-    var tezina = num(totalKg(D)) || 0;   // težina materijala (kg) — osnova za €/kg
+    // Osnova za €/kg = težina ODŠTAMPANOG sloja (kroz štampu prolazi samo taj sloj; laminacija je posle).
+    var layStampa = (D.LAY || []).filter(function (l) { return l.st; });
+    var osnovaLay = layStampa.length ? layStampa : ((D.LAY && D.LAY.length) ? [D.LAY[0]] : []);
+    var tezina = osnovaLay.reduce(function (s, l) { return s + (num(l.gm2) || 0) * D.kgF; }, 0);
+    var jeLaminat = (D.LAY || []).length > osnovaLay.length;
     var fmt2 = function (v) { return (Math.round((v || 0) * 100) / 100).toFixed(2).replace('.', ','); };
     var parsePct = function (v) {
         var s = String(v == null ? '' : v).replace('%', '').replace(',', '.').trim();
@@ -1060,7 +1064,7 @@ function potrosnjaBoje(D) {
         var m = s.match(/(\d+(?:[.,]\d+)?)\s*[:\/]\s*(\d+(?:[.,]\d+)?)/);
         if (m) { var a = parseFloat(m[1].replace(',', '.')), r = parseFloat(m[2].replace(',', '.')); if (a + r > 0) return { a: a, r: r, txt: m[1] + ':' + m[2] }; }
         var t = (String(b.tip || '') + ' ' + String(b.oznaka || '')).toLowerCase();
-        if (/bela|lak/.test(t)) return { a: 1, r: 2, txt: '1:2' };
+        if (/bela|bijel|white|lak/.test(t)) return { a: 1, r: 2, txt: '1:2' };
         return { a: 1, r: 1, txt: '1:1' };
     };
     var razrCena = num(cene.razr) || 0;   // cena razређivača €/kg (ista za sve)
@@ -1109,7 +1113,7 @@ function potrosnjaBoje(D) {
             + '<b>Cena (€/kg proizvoda):</b> Boja <b>' + fmt2(bojaEURkg) + '</b>'
             + (ukLakEur > 0 ? ' · Lak <b>' + fmt2(lakEURkg) + '</b>' : '')
             + ' · Razređivač <b>' + fmt2(razrEURkg) + '</b> = <b>' + fmt2(ukupnoEURkg) + ' €/kg</b>'
-            + ' &nbsp;·&nbsp; ukupan trošak <b>' + fmt2(ukupnoEur) + ' €</b> (boja ' + fmt2(ukBojaEur + ukLakEur) + ' € + razređivač ' + fmt2(ukRazrEur) + ' €, težina ' + fmt2(tezina) + ' kg)'
+            + ' &nbsp;·&nbsp; ukupan trošak <b>' + fmt2(ukupnoEur) + ' €</b> (boja ' + fmt2(ukBojaEur + ukLakEur) + ' € + razređivač ' + fmt2(ukRazrEur) + ' €, težina ' + (jeLaminat ? 'odštampanog sloja ' : '') + fmt2(tezina) + ' kg)'
             + '<div style="font-size:10.5px;color:#64748b;margin-top:3px">Cene: CMYK ' + fmt2(cene.cmyk) + ' · Pantone ' + fmt2(cene.pantone) + ' · Gold ' + fmt2(cene.gold) + ' · Bela ' + fmt2(cene.bela) + ' · Lak ' + fmt2(cene.lak) + ' · Razређivač ' + fmt2(razrCena) + ' €/kg</div></div>'
         : '';
     var nap = ima
