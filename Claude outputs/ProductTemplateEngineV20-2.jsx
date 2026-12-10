@@ -4263,7 +4263,8 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                                 kontekst={{
                                     sirinaStampe: form.folija.stampa.sirinaStampe,
                                     sirinaMat: form.folija.sirinaMaterijala || form.idealnaSirinaMaterijala,
-                                    gm2Sum: (() => { const Lg = (form.folija.layers || []); const sel = Lg.filter(l => l.stampa); const base = sel.length ? sel : (Lg.length ? [Lg[0]] : []); return base.reduce((a, l) => a + (bojeNum(l.gm2 ?? l.tezina ?? l.tezinaGm2) || (bojeNum(l.debljina) * bojeNum(l.koeficijent))), 0); })()
+                                    gm2Sum: (() => { const Lg = (form.folija.layers || []); const sel = Lg.filter(l => l.stampa); const base = sel.length ? sel : (Lg.length ? [Lg[0]] : []); return base.reduce((a, l) => a + (bojeNum(l.gm2 ?? l.tezina ?? l.tezinaGm2) || (bojeNum(l.debljina) * bojeNum(l.koeficijent))), 0); })(),
+                                    kolicinaM: (() => { try { return folijaObracun(form).metriMat || 0; } catch (e) { return 0; } })()
                                 }} />
                         </div>
                         <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #e2e8f0" }}>
@@ -4292,7 +4293,8 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                             kontekst={{
                                 sirinaStampe: form.folija.stampa.sirinaStampe,
                                 sirinaMat: form.folija.sirinaMaterijala || form.idealnaSirinaMaterijala,
-                                gm2Sum: (() => { const Lg = (form.folija.layers || []); const sel = Lg.filter(l => l.stampa); const base = sel.length ? sel : (Lg.length ? [Lg[0]] : []); return base.reduce((a, l) => a + (bojeNum(l.gm2 ?? l.tezina ?? l.tezinaGm2) || (bojeNum(l.debljina) * bojeNum(l.koeficijent))), 0); })()
+                                gm2Sum: (() => { const Lg = (form.folija.layers || []); const sel = Lg.filter(l => l.stampa); const base = sel.length ? sel : (Lg.length ? [Lg[0]] : []); return base.reduce((a, l) => a + (bojeNum(l.gm2 ?? l.tezina ?? l.tezinaGm2) || (bojeNum(l.debljina) * bojeNum(l.koeficijent))), 0); })(),
+                                kolicinaM: (() => { try { return folijaObracun(form).metriMat || 0; } catch (e) { return 0; } })()
                             }} />
                     </div>
                     <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #e2e8f0" }}>
@@ -6076,6 +6078,7 @@ function bojeSplit(b) {
 function BojeStampeEditor({ value, onChange, kontekst }) {
     const boje = Array.isArray(value) ? value : [];
     const TIPOVI = ["Spot (Pantone)", "Proces (CMYK)", "Bela", "Lak", "Metalik"];
+    const [kolM, setKolM] = useState("");
     function setRow(i, patch) {
         const next = boje.map((b, idx) => (idx === i ? Object.assign({}, b, patch) : b));
         onChange(next);
@@ -6107,6 +6110,7 @@ function BojeStampeEditor({ value, onChange, kontekst }) {
         const gsum = bojeNum(K.gm2Sum) || 0;                               // g/m²
         const kgPoM = Wm > 0 && gsum > 0 ? (Wm / 1000) * gsum / 1000 : 0;  // kg proizvoda po dužnom metru
         const razrCena = bojeNum(cene.razr) || 0;                          // cena razређivača €/kg
+        const L = bojeNum(kolM) || bojeNum(K.kolicinaM) || 0;              // m štampe: ručni unos, pa poručena količina iz templejta
         const red = boje.map(b => {
             const pokr = bojeNum(b.pokrivenost), anil = bojeNum(b.aniloks) || 0;
             const brPoM = (Wp / 1000) * (pokr / 100) * anil * FAKT / 1000;  // Boja+Razr kg/m
@@ -6117,13 +6121,23 @@ function BojeStampeEditor({ value, onChange, kontekst }) {
             const eurPoM = bojaPoM * cena;                 // samo boja
             const eurRazrPoM = razrPoM * razrCena;         // samo razređivač
             const eurUkPoM = eurPoM + eurRazrPoM;
-            return { b, lak: bojeJeLak(b), bela: bojeJeBela(b), pokr, anil, split, cena, brPoM, bojaPoM, razrPoM, eurPoM, eurRazrPoM, eurUkPoM, eurKg: kgPoM > 0 ? eurUkPoM / kgPoM : null };
+            return {
+                b, lak: bojeJeLak(b), bela: bojeJeBela(b), pokr, anil, split, cena,
+                brPoM, bojaPoM, razrPoM, eurPoM, eurRazrPoM, eurUkPoM,
+                brKg: brPoM * L, bojaKg: bojaPoM * L, razrKg: razrPoM * L, eurSerija: eurUkPoM * L,
+                eurKg: kgPoM > 0 ? eurUkPoM / kgPoM : null,
+            };
         });
         const bojaEurKg = kgPoM > 0 ? red.filter(r => !r.lak).reduce((a, r) => a + r.eurPoM, 0) / kgPoM : null;
         const lakEurKg = kgPoM > 0 ? red.filter(r => r.lak).reduce((a, r) => a + r.eurPoM, 0) / kgPoM : null;
         const razrEurKg = kgPoM > 0 ? red.reduce((a, r) => a + r.eurRazrPoM, 0) / kgPoM : null;
         const imaLak = red.some(r => r.lak);
-        potro = { red, cene, FAKT, Wp, Wm, gsum, kgPoM, bojaEurKg, lakEurKg, razrEurKg, razrCena, imaLak };
+        const uk = {
+            brKg: red.reduce((a, r) => a + r.brKg, 0), bojaKg: red.reduce((a, r) => a + r.bojaKg, 0),
+            razrKg: red.reduce((a, r) => a + r.razrKg, 0), eur: red.reduce((a, r) => a + r.eurSerija, 0),
+            tezina: kgPoM * L,
+        };
+        potro = { red, cene, FAKT, Wp, Wm, gsum, kgPoM, bojaEurKg, lakEurKg, razrEurKg, razrCena, imaLak, L, uk };
     }
     const fmt = (n, d) => (n == null ? "—" : n.toLocaleString("sr-RS", { minimumFractionDigits: d, maximumFractionDigits: d }));
     return (
@@ -6166,7 +6180,11 @@ function BojeStampeEditor({ value, onChange, kontekst }) {
                 <div style={{ marginTop: 12, border: "1px solid #dbeafe", borderRadius: 10, overflow: "hidden" }}>
                     <div style={{ background: "#eff6ff", padding: "7px 11px", fontWeight: 900, color: "#1d4ed8", fontSize: 12.5, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
                         <span>🎨 Potrošnja i cena boje (procena)</span>
-                        <span style={{ fontSize: 10.5, color: "#64748b", fontWeight: 700 }}>pokrivenost × aniloks × faktor {fmt(potro.FAKT, 3)}</span>
+                        <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: "#475569", fontWeight: 700 }}>
+                            Količina (m štampe):
+                            <input value={kolM} placeholder={bojeNum(potro.L) > 0 ? ("poručeno " + fmt(potro.L, 0)) : "npr. 39426"} onChange={(e) => setKolM(e.target.value)}
+                                style={{ width: 118, padding: "5px 7px", border: "1px solid #cbd5e1", borderRadius: 7, fontSize: 12, fontWeight: 700, textAlign: "right" }} />
+                        </span>
                     </div>
                     <div style={{ overflowX: "auto" }}>
                         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5 }}>
@@ -6176,6 +6194,9 @@ function BojeStampeEditor({ value, onChange, kontekst }) {
                                     <th style={{ textAlign: "right", padding: "5px 6px", fontWeight: 800 }}>Pokr.%</th>
                                     <th style={{ textAlign: "right", padding: "5px 6px", fontWeight: 800 }}>Anil.</th>
                                     <th style={{ textAlign: "right", padding: "5px 6px", fontWeight: 800 }}>Boja+Razr g/m²</th>
+                                    <th style={{ textAlign: "right", padding: "5px 6px", fontWeight: 800 }}>Boja+Razr kg</th>
+                                    <th style={{ textAlign: "right", padding: "5px 6px", fontWeight: 800 }}>Boja kg</th>
+                                    <th style={{ textAlign: "right", padding: "5px 6px", fontWeight: 800 }}>Razređivač kg</th>
                                     <th style={{ textAlign: "right", padding: "5px 6px", fontWeight: 800 }}>Odnos</th>
                                     <th style={{ textAlign: "right", padding: "5px 6px", fontWeight: 800 }}>Cena €/kg</th>
                                     <th style={{ textAlign: "right", padding: "5px 8px", fontWeight: 800 }}>€/kg proiz.</th>
@@ -6188,11 +6209,25 @@ function BojeStampeEditor({ value, onChange, kontekst }) {
                                         <td style={{ padding: "4px 6px", textAlign: "right" }}>{fmt(r.pokr, 2)}</td>
                                         <td style={{ padding: "4px 6px", textAlign: "right" }}>{r.anil || "—"}</td>
                                         <td style={{ padding: "4px 6px", textAlign: "right" }}>{fmt((r.pokr / 100) * r.anil * potro.FAKT, 2)}</td>
+                                        <td style={{ padding: "4px 6px", textAlign: "right" }}>{potro.L > 0 ? fmt(r.brKg, 2) : "—"}</td>
+                                        <td style={{ padding: "4px 6px", textAlign: "right" }}>{potro.L > 0 ? fmt(r.bojaKg, 2) : "—"}</td>
+                                        <td style={{ padding: "4px 6px", textAlign: "right" }}>{potro.L > 0 ? fmt(r.razrKg, 2) : "—"}</td>
                                         <td style={{ padding: "4px 6px", textAlign: "right" }}>{r.b.odnos || ((r.lak || r.bela) ? "1:2" : "1:1")}</td>
                                         <td style={{ padding: "4px 6px", textAlign: "right" }}>{fmt(r.cena, 2)}</td>
                                         <td style={{ padding: "4px 8px", textAlign: "right", fontWeight: 700 }}>{r.eurKg == null ? "—" : fmt(r.eurKg, 3) + " €"}</td>
                                     </tr>
                                 ))}
+                                {potro.L > 0 && (
+                                    <tr style={{ borderTop: "2px solid #c7d7f5", background: "#eef4ff", fontWeight: 900, color: "#1e3a8a" }}>
+                                        <td style={{ padding: "5px 8px" }}>UKUPNO</td>
+                                        <td></td><td></td><td></td>
+                                        <td style={{ padding: "5px 6px", textAlign: "right" }}>{fmt(potro.uk.brKg, 2)}</td>
+                                        <td style={{ padding: "5px 6px", textAlign: "right" }}>{fmt(potro.uk.bojaKg, 2)}</td>
+                                        <td style={{ padding: "5px 6px", textAlign: "right" }}>{fmt(potro.uk.razrKg, 2)}</td>
+                                        <td></td><td></td>
+                                        <td style={{ padding: "5px 8px", textAlign: "right" }}>{fmt(potro.uk.eur, 2)} €</td>
+                                    </tr>
+                                )}
                             </tbody>
                         </table>
                     </div>
