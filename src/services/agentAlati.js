@@ -316,6 +316,24 @@ function kasnjenjeDana(endDate, rokDate) {
     const b = new Date(rokDate.getFullYear(), rokDate.getMonth(), rokDate.getDate());
     return Math.round((a - b) / 86400000);
 }
+// Vrednost jednog radnog naloga (€) — ista logika kao kartica „Vrednost naloga":
+// 1) parametri.vrednost_naloga, 2) prodajna_cena × prodata_kolicina, 3) iz templejta (cena × količina).
+function vrednostNalogaRN(m) {
+    const p = parsirajParametre(m);
+    const v = N(p.vrednost_naloga); if (v > 0) return v;
+    const c = N(p.prodajna_cena), q = N(p.prodata_kolicina); if (c > 0 && q > 0) return c * q;
+    const tpl = p.template || {};
+    const tip = tpl.type || m.tip_proizvoda || p.tip_proizvoda || "";
+    const cena = N(tpl.prodajnaCena); if (!(cena > 0)) return 0;
+    const jedZaTip = (t) => (t === "kesa" || t === "tabak") ? "1000kom" : (t === "spulna" ? "m2" : "m");
+    const jed = tpl.prodajnaJedinica || jedZaTip(tip);
+    let qty = 0;
+    if (tip === "kesa") { const kom = N(tpl.kesa && tpl.kesa.kolicina) || N(p.porucena_kolicina); qty = jed === "1000kom" ? kom / 1000 : kom; }
+    else if (tip === "tabak") { const komT = N(tpl.tabak && tpl.tabak.kolicina) || N(p.porucena_kolicina); qty = jed === "1000kom" ? komT / 1000 : komT; }
+    else if (tip === "spulna") { qty = N(tpl.spulna && tpl.spulna.kolicina) || N(p.porucena_kolicina); }
+    else { const Q = N(tpl.porucenaKolicina) || N(p.porucena_kolicina); qty = jed === "1000m" ? Q / 1000 : Q; }
+    return cena * qty;
+}
 
 export const ALATI = {
 
@@ -419,6 +437,127 @@ export const ALATI = {
             if (!data) return { greska: "Proizvod nije nađen." };
             const t = templejtIz(data);
             return { id: data.id, naziv: t.naziv, tip: t.tip, idealna_sirina: t.idealna_sirina, slojevi: t.slojevi, stampa: t.stampa, kasiranje: t.kasiranje };
+        },
+    },
+
+    potrosnja_boje: {
+        cita: true,
+        opis: "Računa POTROŠNJU i CENU boje i LAKA za proizvod, po recepturi iz templejta (štampa). Formula (ista kao na radnom nalogu): Boja+Razređivač (kg) = površina(m²) × pokrivenost(%) × aniloks × faktor 0,855 ÷ 1000, gde je površina = dužina × ŠIRINA ŠTAMPE. Boja i Razређivač se razdvoje po ODNOSU (podrazumevano 1:1, Bela/Lak 1:2). Cena boje po TIPU (€/kg): CMYK 5, Pantone 7,5, Gold/metalik 9, Bela 5, Lak 3. Trošak = Boja (kg) × cena boje + Razређivač (kg) × 1,5 €/kg; boja, lak i razређivač se prikazuju odvojeno i zbrajaju u ukupno. BEZ količine vraća cenu PO KG PROIZVODA (ne zavisi od količine) i potrošnju po dužnom metru; SA kolicina_m ili kolicina_kg vraća i apsolutne kilograme i evre za tu seriju. LAK je uvek prikazan odvojeno od boje. Koristi kad korisnik pita: koliko boje/laka ide na proizvod X, koliko košta boja za maxi spanać, koja je cena boje po kg, koliko ćemo potrošiti boje za tu količinu, koliko evra je boja na toj seriji.",
+        ulaz: {
+            naziv: { type: "string", description: "Deo naziva proizvoda (npr. SPANAC)" },
+            proizvod_id: { type: "string", description: "ID proizvoda (preskače pretragu po nazivu)" },
+            kolicina_m: { type: "number", description: "Dužina serije u metrima (opciono — za apsolutne kg i €)" },
+            kolicina_kg: { type: "number", description: "Težina serije u kg (opciono, alternativa dužini)" },
+            sirina_stampe_mm: { type: "number", description: "Override širine štampe u mm (montaža/pomeren motiv); prazno = iz templejta, pa širina materijala" },
+        },
+        async izvrsi(a) {
+            let prod = null;
+            if (a.proizvod_id) {
+                const { data } = await supabase.from("proizvodi").select("*").eq("id", a.proizvod_id).maybeSingle();
+                prod = data;
+            }
+            if (!prod && T(a.naziv)) {
+                const p = await sve("proizvodi");
+                const f = p.filter((x) => sadrziSveReci((x.naziv || x.name || "") + " " + (x.kupac || ""), a.naziv));
+                if (!f.length) return { greska: "Proizvod nije nađen: " + a.naziv };
+                // tačan pogodak po nazivu ima prednost, inače prvi
+                prod = f.find((x) => UP(x.naziv || x.name || "") === UP(a.naziv)) || f[0];
+                if (f.length > 1 && !prod) prod = f[0];
+            }
+            if (!prod) return { greska: "Navedi naziv proizvoda ili proizvod_id." };
+
+            const t = templejtIz(prod);
+            const boje = (t.stampa && Array.isArray(t.stampa.boje)) ? t.stampa.boje : [];
+            if (!boje.length) return { proizvod: t.naziv, greska: "Templejt ovog proizvoda nema unete boje (štampa)." };
+
+            const FAKT = 0.855;
+            const CENE = { cmyk: 5, pantone: 7.5, gold: 9, lak: 3, bela: 5, razr: 1.5 };
+            const jeLak = (b) => /lak/.test(((b.tip || "") + (b.oznaka || "")).toLowerCase());
+            const cenaKg = (b) => {
+                const tp = (b.tip || "").toLowerCase(), o = (b.oznaka || "").toLowerCase();
+                if (/lak/.test(tp) || /lak/.test(o)) return CENE.lak;
+                if (/bela|bijel/.test(tp) || /bel|bijel|white/.test(o)) return CENE.bela;
+                if (/metal|gold|zlat|srebr/.test(tp) || /metal|gold|zlat|srebr/.test(o)) return CENE.gold;
+                if (/cmyk|proces/.test(tp)) return CENE.cmyk;
+                if (/^[cmyk]$/.test(o) || /black|cyan|magenta|yellow/.test(o)) return CENE.cmyk;
+                return CENE.pantone;
+            };
+            const split = (b) => {
+                const def = (jeLak(b) || /bela|bijel/i.test(b.tip || "")) ? [1, 2] : [1, 1];
+                let aa = def[0], rr = def[1];
+                const m = String(b.odnos || "").match(/(\d+(?:[.,]\d+)?)\s*[:\/]\s*(\d+(?:[.,]\d+)?)/);
+                if (m) { aa = N(m[1]); rr = N(m[2]); }
+                return (aa + rr) > 0 ? aa / (aa + rr) : 0.5;
+            };
+
+            const Wmat = N(t.idealna_sirina) || 0;                                                   // širina materijala (mm)
+            const Wst = N(a.sirina_stampe_mm) || N(t.stampa.sirinaStampe) || N(t.stampa.sirina_stampe) || Wmat; // širina štampe (mm)
+            const gsum = t.slojevi.reduce((s, l) => s + (N(l.gm2) || 0), 0);                          // g/m² svih slojeva
+            const kgPoM = (Wmat > 0 && gsum > 0) ? (Wmat / 1000) * gsum / 1000 : 0;                   // kg proizvoda po dužnom metru
+
+            let L = N(a.kolicina_m) || 0;
+            let izvorL = a.kolicina_m ? "kolicina_m" : "";
+            if (!L && N(a.kolicina_kg) && kgPoM > 0) { L = N(a.kolicina_kg) / kgPoM; izvorL = "iz kolicina_kg"; }
+
+            const razrCena = N(CENE.razr) || 0;   // cena razређivača €/kg (ista za sve)
+            const bezPokr = [];
+            const r2 = (x) => Math.round(x * 100) / 100;
+            const r4 = (x) => Math.round(x * 10000) / 10000;
+            const stavke = boje.map((b) => {
+                const pokr = N(b.pokrivenost), anil = N(b.aniloks);
+                if (!pokr) bezPokr.push(b.oznaka || b.tip || "boja");
+                const brPoM = (Wst / 1000) * (pokr / 100) * anil * FAKT / 1000;  // Boja+Razr kg po metru
+                const s = split(b);
+                const bojaPoM = brPoM * s, razrPoM = brPoM - bojaPoM;
+                const c = cenaKg(b);
+                const eurBojaPoM = bojaPoM * c;          // trošak čiste boje
+                const eurRazrPoM = razrPoM * razrCena;   // trošak razређivača
+                const eurUkPoM = eurBojaPoM + eurRazrPoM;
+                return {
+                    boja: b.oznaka || b.tip || "", tip: b.tip || "", lak: jeLak(b),
+                    pokrivenost_pct: pokr, aniloks: anil,
+                    odnos: b.odnos || (jeLak(b) || /bela/i.test(b.tip || "") ? "1:2" : "1:1"),
+                    cena_boje_eur_kg: c, cena_razredjivaca_eur_kg: razrCena,
+                    eur_po_kg_proizvoda: kgPoM > 0 ? { boja: r4(eurBojaPoM / kgPoM), razredjivac: r4(eurRazrPoM / kgPoM), ukupno: r4(eurUkPoM / kgPoM) } : null,
+                    serija: L > 0 ? { boja_razr_kg: r2(brPoM * L), boja_kg: r2(bojaPoM * L), razredjivac_kg: r2(razrPoM * L), boja_eur: r2(eurBojaPoM * L), razredjivac_eur: r2(eurRazrPoM * L), ukupno_eur: r2(eurUkPoM * L) } : null,
+                    po_metru: { boja_razr_kg: r4(brPoM), boja_kg: r4(bojaPoM), razredjivac_kg: r4(razrPoM), eur_ukupno: r4(eurUkPoM) },
+                };
+            });
+
+            const sum = (arr, f) => arr.reduce((x, r) => x + (f(r) || 0), 0);
+            const bojeOnly = stavke.filter((r) => !r.lak), lakOnly = stavke.filter((r) => r.lak);
+            const bojaEurKg = kgPoM > 0 ? r4(sum(bojeOnly, (r) => r.eur_po_kg_proizvoda && r.eur_po_kg_proizvoda.boja)) : null;
+            const lakEurKg = kgPoM > 0 ? r4(sum(lakOnly, (r) => r.eur_po_kg_proizvoda && r.eur_po_kg_proizvoda.boja)) : null;
+            const razrEurKg = kgPoM > 0 ? r4(sum(stavke, (r) => r.eur_po_kg_proizvoda && r.eur_po_kg_proizvoda.razredjivac)) : null;
+
+            const out = {
+                proizvod: t.naziv, kupac: t.kupac || prod.kupac || "", proizvod_id: prod.id,
+                sirina_stampe_mm: Wst, sirina_materijala_mm: Wmat, gm2_slojeva: r2(gsum), faktor: FAKT,
+                broj_boja: stavke.length,
+                cena_po_kg_proizvoda: kgPoM > 0
+                    ? { boja_eur_kg: bojaEurKg, lak_eur_kg: lakEurKg, razredjivac_eur_kg: razrEurKg, ukupno_eur_kg: r4((bojaEurKg || 0) + (lakEurKg || 0) + (razrEurKg || 0)) }
+                    : null,
+                boje: stavke,
+                cenovnik_eur_kg: CENE,
+            };
+            if (L > 0) {
+                out.serija = {
+                    duzina_m: r2(L), izvor_duzine: izvorL || "kolicina_m", tezina_kg: kgPoM > 0 ? r2(L * kgPoM) : null,
+                    boja_razr_kg: r2(sum(stavke, (r) => r.serija && r.serija.boja_razr_kg)),
+                    boja_kg: r2(sum(stavke, (r) => r.serija && r.serija.boja_kg)),
+                    razredjivac_kg: r2(sum(stavke, (r) => r.serija && r.serija.razredjivac_kg)),
+                    boja_eur: r2(sum(stavke, (r) => r.serija && r.serija.boja_eur)),
+                    razredjivac_eur: r2(sum(stavke, (r) => r.serija && r.serija.razredjivac_eur)),
+                    ukupno_eur: r2(sum(stavke, (r) => r.serija && r.serija.ukupno_eur)),
+                };
+            }
+            const nap = [];
+            if (!kgPoM) nap.push("Cena po kg proizvoda nije mogla da se izračuna — fali širina materijala i/ili g/m² slojeva u templejtu. Prikazana je potrošnja po metru.");
+            if (bezPokr.length) nap.push("Boje bez unete pokrivenosti (ne ulaze u račun): " + bezPokr.join(", ") + ".");
+            if (!L) nap.push("Za apsolutne kilograme i evre dodaj kolicina_m (dužina serije) ili kolicina_kg.");
+            if (Wst && Wmat && Wst < Wmat) nap.push("Širina štampe (" + Wst + " mm) je manja od širine materijala (" + Wmat + " mm) — montaža/pomeren motiv, računa se po širini štampe.");
+            if (nap.length) out.napomena = nap.join(" ");
+            return out;
         },
     },
 
@@ -2670,6 +2809,46 @@ export const ALATI = {
             }).sort((a, b) => b.zavrseno_faza - a.zavrseno_faza || b.kolicina_m - a.kolicina_m);
             if (!lista.length) return { ok: true, poruka: "Nema završenih operacija" + (dana ? " u zadnjih " + dana + " dana" : "") + " (radnici se pune čim završe operaciju preko QR START/ZAVRŠI).", radnici: [] };
             return { ok: true, period_dana: dana || "sve", radnici: lista };
+        },
+    },
+
+    dnevni_ucinak: {
+        cita: true,
+        opis: "DNEVNI IZVEŠTAJ po radniku: koliko je KO za jedan dan ZAVRŠIO operacija i na koliko RAZLIČITIH naloga, urađena količina (m) i VREDNOST naloga na kojima je radio (€). Podrazumevano danas; može i za zadati datum. Koristi za: 'ko je danas koliko uradio', 'dnevni izveštaj radnika', 'koliko vrednosti je danas odrađeno', 'ko je najviše uradio danas'.",
+        ulaz: { datum: { type: "string", description: "YYYY-MM-DD (podrazumevano današnji dan)." } },
+        async izvrsi(a) {
+            const ops = await sve("operativni_nalozi");
+            const radni = await sve("radni_nalozi");
+            const rnPoId = {}, rnPoBroj = {};
+            (radni || []).forEach((m) => { rnPoId[m.id] = m; const k = canonRef(m.broj_naloga); if (k) rnPoBroj[k] = m; });
+            const cilj = (T(a.datum) && parseDatum(a.datum)) || new Date();
+            const dstr = isoLokalno(cilj);
+            const istiDan = (ts) => { const d = parseDatum(ts); return !!d && isoLokalno(d) === dstr; };
+            const map = {};
+            const g0 = (ime) => (map[ime] = map[ime] || { radnik: ime, operacija: 0, nalozi: new Set(), vrednosti: new Set(), kolicina_m: 0, vrednost: 0 });
+            (ops || []).forEach((o) => {
+                if (!/^zavr/i.test(T(o.status))) return;
+                if (!istiDan(o.stop_ts || o.zavrseno_ts || o.updated_at || o.created_at)) return;
+                const ime = T(o.radnik) || "Ručno / bez radnika";
+                const g = g0(ime);
+                g.operacija++; g.kolicina_m += N(o.uradjeno);
+                const rn = rnPoId[o.glavni_nalog_id] || rnPoBroj[canonRef(o.broj_naloga || o.broj)];
+                const kljuc = rn ? "RN" + rn.id : canonRef(o.broj_naloga || o.broj);
+                g.nalozi.add(kljuc);
+                if (rn && !g.vrednosti.has(rn.id)) { g.vrednosti.add(rn.id); g.vrednost += vrednostNalogaRN(rn); }
+            });
+            const lista = Object.values(map).map((g) => ({
+                radnik: g.radnik, zavrseno_operacija: g.operacija, razlicitih_naloga: g.nalozi.size,
+                kolicina_m: Math.round(g.kolicina_m), vrednost_eur: Math.round(g.vrednost),
+            })).sort((x, y) => y.vrednost_eur - x.vrednost_eur || y.zavrseno_operacija - x.zavrseno_operacija);
+            if (!lista.length) return { ok: true, datum: dstr, poruka: "Nema završenih operacija za " + dstr + " (radnici se pune čim završe operaciju preko QR START/ZAVRŠI).", radnici: [] };
+            const uk = lista.reduce((s, x) => ({ op: s.op + x.zavrseno_operacija, v: s.v + x.vrednost_eur }), { op: 0, v: 0 });
+            return {
+                ok: true, datum: dstr,
+                ukupno_operacija: uk.op, ukupno_vrednost_eur: uk.v,
+                radnici: lista,
+                napomena: "Datum = kad je operacija ZAVRŠENA (stop_ts). 'Vrednost' je vrednost naloga na kojima je radnik radio tog dana; ako su dva radnika radila isti nalog, vrednost se broji kod oba (nije podela prihoda).",
+            };
         },
     },
 

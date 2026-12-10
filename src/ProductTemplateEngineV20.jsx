@@ -6052,7 +6052,7 @@ function TextArea({ label, value, onChange, placeholder = "", rows = 3 }) {
             style={{ ...fieldStyle(), minHeight: 68, resize: "vertical", lineHeight: 1.45, fontFamily: "inherit" }} /></div>;
 }
 
-var BOJE_CENE_TMPL = { cmyk: 5, pantone: 7.5, gold: 9, lak: 3, bela: 5 };
+var BOJE_CENE_TMPL = { cmyk: 5, pantone: 7.5, gold: 9, lak: 3, bela: 5, razr: 1.5 };
 function bojeNum(v) { var n = parseFloat(String(v == null ? "" : v).replace(/\s/g, "").replace(",", ".")); return isFinite(n) ? n : 0; }
 function bojeJeLak(b) { return /lak/.test(((b.tip || "") + (b.oznaka || "")).toLowerCase()); }
 function bojeCenaPoKg(b, cene) {
@@ -6105,19 +6105,24 @@ function BojeStampeEditor({ value, onChange, kontekst }) {
         const Wm = bojeNum(K.sirinaMat) || 0;                              // mm (materijal)
         const gsum = bojeNum(K.gm2Sum) || 0;                               // g/m²
         const kgPoM = Wm > 0 && gsum > 0 ? (Wm / 1000) * gsum / 1000 : 0;  // kg proizvoda po dužnom metru
+        const razrCena = bojeNum(cene.razr) || 0;                          // cena razређivača €/kg
         const red = boje.map(b => {
             const pokr = bojeNum(b.pokrivenost), anil = bojeNum(b.aniloks) || 0;
             const brPoM = (Wp / 1000) * (pokr / 100) * anil * FAKT / 1000;  // Boja+Razr kg/m
             const split = bojeSplit(b);
             const bojaPoM = brPoM * split;
+            const razrPoM = brPoM - bojaPoM;
             const cena = bojeCenaPoKg(b, cene);
-            const eurPoM = bojaPoM * cena;
-            return { b, lak: bojeJeLak(b), pokr, anil, split, cena, brPoM, bojaPoM, eurPoM, eurKg: kgPoM > 0 ? eurPoM / kgPoM : null };
+            const eurPoM = bojaPoM * cena;                 // samo boja
+            const eurRazrPoM = razrPoM * razrCena;         // samo razređivač
+            const eurUkPoM = eurPoM + eurRazrPoM;
+            return { b, lak: bojeJeLak(b), pokr, anil, split, cena, brPoM, bojaPoM, razrPoM, eurPoM, eurRazrPoM, eurUkPoM, eurKg: kgPoM > 0 ? eurUkPoM / kgPoM : null };
         });
         const bojaEurKg = kgPoM > 0 ? red.filter(r => !r.lak).reduce((a, r) => a + r.eurPoM, 0) / kgPoM : null;
         const lakEurKg = kgPoM > 0 ? red.filter(r => r.lak).reduce((a, r) => a + r.eurPoM, 0) / kgPoM : null;
+        const razrEurKg = kgPoM > 0 ? red.reduce((a, r) => a + r.eurRazrPoM, 0) / kgPoM : null;
         const imaLak = red.some(r => r.lak);
-        potro = { red, cene, FAKT, Wp, Wm, gsum, kgPoM, bojaEurKg, lakEurKg, imaLak };
+        potro = { red, cene, FAKT, Wp, Wm, gsum, kgPoM, bojaEurKg, lakEurKg, razrEurKg, razrCena, imaLak };
     }
     const fmt = (n, d) => (n == null ? "—" : n.toLocaleString("sr-RS", { minimumFractionDigits: d, maximumFractionDigits: d }));
     return (
@@ -6192,19 +6197,23 @@ function BojeStampeEditor({ value, onChange, kontekst }) {
                     </div>
                     {potro.kgPoM > 0 ? (
                         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", padding: "9px 11px", background: "#f0fdf4", borderTop: "1px solid #dcfce7" }}>
-                            <div style={{ flex: 1, minWidth: 150 }}>
-                                <div style={{ fontSize: 10, color: "#15803d", fontWeight: 800, textTransform: "uppercase" }}>Boja (po kg proizvoda)</div>
-                                <div style={{ fontSize: 17, fontWeight: 950, color: "#14532d" }}>{fmt(potro.bojaEurKg, 3)} €/kg</div>
+                            <div style={{ flex: 1, minWidth: 120 }}>
+                                <div style={{ fontSize: 10, color: "#15803d", fontWeight: 800, textTransform: "uppercase" }}>Boja</div>
+                                <div style={{ fontSize: 16, fontWeight: 950, color: "#14532d" }}>{fmt(potro.bojaEurKg, 3)} €/kg</div>
                             </div>
                             {potro.imaLak && (
-                                <div style={{ flex: 1, minWidth: 150 }}>
-                                    <div style={{ fontSize: 10, color: "#b45309", fontWeight: 800, textTransform: "uppercase" }}>Lak (po kg proizvoda)</div>
-                                    <div style={{ fontSize: 17, fontWeight: 950, color: "#7c2d12" }}>{fmt(potro.lakEurKg, 3)} €/kg</div>
+                                <div style={{ flex: 1, minWidth: 120 }}>
+                                    <div style={{ fontSize: 10, color: "#b45309", fontWeight: 800, textTransform: "uppercase" }}>Lak</div>
+                                    <div style={{ fontSize: 16, fontWeight: 950, color: "#7c2d12" }}>{fmt(potro.lakEurKg, 3)} €/kg</div>
                                 </div>
                             )}
-                            <div style={{ flex: 1, minWidth: 150 }}>
-                                <div style={{ fontSize: 10, color: "#334155", fontWeight: 800, textTransform: "uppercase" }}>Boja + Lak</div>
-                                <div style={{ fontSize: 17, fontWeight: 950, color: "#0f172a" }}>{fmt((potro.bojaEurKg || 0) + (potro.lakEurKg || 0), 3)} €/kg</div>
+                            <div style={{ flex: 1, minWidth: 120 }}>
+                                <div style={{ fontSize: 10, color: "#0369a1", fontWeight: 800, textTransform: "uppercase" }}>Razređivač</div>
+                                <div style={{ fontSize: 16, fontWeight: 950, color: "#075985" }}>{fmt(potro.razrEurKg, 3)} €/kg</div>
+                            </div>
+                            <div style={{ flex: 1, minWidth: 120 }}>
+                                <div style={{ fontSize: 10, color: "#334155", fontWeight: 800, textTransform: "uppercase" }}>Ukupno (po kg proizvoda)</div>
+                                <div style={{ fontSize: 17, fontWeight: 950, color: "#0f172a" }}>{fmt((potro.bojaEurKg || 0) + (potro.lakEurKg || 0) + (potro.razrEurKg || 0), 3)} €/kg</div>
                             </div>
                         </div>
                     ) : (
@@ -6213,7 +6222,7 @@ function BojeStampeEditor({ value, onChange, kontekst }) {
                         </div>
                     )}
                     <div style={{ padding: "6px 11px", fontSize: 10, color: "#94a3b8", background: "#fff" }}>
-                        Cene: CMYK {fmt(potro.cene.cmyk, 1)} · Pantone {fmt(potro.cene.pantone, 1)} · Gold {fmt(potro.cene.gold, 1)} · Bela {fmt(potro.cene.bela, 1)} · Lak {fmt(potro.cene.lak, 1)} €/kg. Širina štampe {potro.Wp ? fmt(potro.Wp, 0) + " mm" : "= materijal"}. Apsolutni kg zavise od količine i stoje na radnom nalogu.
+                        Cene: CMYK {fmt(potro.cene.cmyk, 1)} · Pantone {fmt(potro.cene.pantone, 1)} · Gold {fmt(potro.cene.gold, 1)} · Bela {fmt(potro.cene.bela, 1)} · Lak {fmt(potro.cene.lak, 1)} · Razређivač {fmt(potro.razrCena, 1)} €/kg. „€/kg proiz." uključuje i boju i razређivač. Širina štampe {potro.Wp ? fmt(potro.Wp, 0) + " mm" : "= materijal"}. Apsolutni kg zavise od količine i stoje na radnom nalogu.
                     </div>
                 </div>
             )}

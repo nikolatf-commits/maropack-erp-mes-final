@@ -1027,7 +1027,7 @@ function pMat(D) {
 // podela na Boju i Razređivač po odnosu (default 1:1, Bela/Lak 1:2). Faktor proveren na nalozima = 0,855.
 var BOJA_FAKTOR = 0.855;
 // Cene boje po kg (€). Menjaju se ovde na jednom mestu.
-var CENE_BOJE = { cmyk: 5, pantone: 7.5, gold: 9, lak: 3, bela: 5 };
+var CENE_BOJE = { cmyk: 5, pantone: 7.5, gold: 9, lak: 3, bela: 5, razr: 1.5 };
 function cenaBojePoKg(b, cene) {
     var tip = String(b.tip || '').toLowerCase();
     var oz = String(b.oznaka || '').trim().toLowerCase();
@@ -1063,13 +1063,18 @@ function potrosnjaBoje(D) {
         if (/bela|lak/.test(t)) return { a: 1, r: 2, txt: '1:2' };
         return { a: 1, r: 1, txt: '1:1' };
     };
-    var ukBR = 0, ukB = 0, ukR = 0, ukPct = 0, ima = false, ukBojaEur = 0, ukLakEur = 0;
+    var razrCena = num(cene.razr) || 0;   // cena razређivača €/kg (ista za sve)
+    var ukBR = 0, ukB = 0, ukR = 0, ukPct = 0, ima = false, ukBojaEur = 0, ukLakEur = 0, ukRazrEur = 0;
     var rows = (D.boje || []).map(function (b) {
         var pf = parsePct(b.pokrivenost), anil = num(b.anilox) || 0;
         var br = povrsina * pf * anil * faktor / 1000;
         var od = parseOdnos(b), bo = (od.a + od.r) > 0 ? br * od.a / (od.a + od.r) : br / 2, ra = br - bo;
-        var cen = cenaBojePoKg(b, cene), eur = bo * cen;   // trošak = BOJA (kg) × cena boje
-        if (jeLak(b)) ukLakEur += eur; else ukBojaEur += eur;
+        var cen = cenaBojePoKg(b, cene);
+        var eurBoja = bo * cen;            // trošak čiste boje = BOJA (kg) × cena boje
+        var eurRazr = ra * razrCena;       // trošak razређivača = RAZR (kg) × cena razређivača
+        var eurRow = eurBoja + eurRazr;    // ukupno po boji
+        if (jeLak(b)) ukLakEur += eurBoja; else ukBojaEur += eurBoja;
+        ukRazrEur += eurRazr;
         if (pf > 0 || anil > 0) ima = true;
         ukBR += br; ukB += bo; ukR += ra; ukPct += pf * 100;
         return '<tr><td style="text-align:center">' + (b.stanica != null ? b.stanica : '') + '</td>'
@@ -1079,26 +1084,33 @@ function potrosnjaBoje(D) {
             + '<td class="n">' + fmt2(br) + '</td><td class="n">' + fmt2(bo) + '</td><td class="n">' + fmt2(ra) + '</td>'
             + '<td style="text-align:center;color:#64748b">' + od.txt + '</td>'
             + '<td class="n">' + (anil > 0 ? fmt2(cen) : '—') + '</td>'
-            + '<td class="n">' + ((pf > 0 && anil > 0) ? fmt2(eur) + ' €' : '—') + '</td></tr>';
+            + '<td class="n">' + ((pf > 0 && anil > 0) ? fmt2(eurBoja) + ' €' : '—') + '</td>'
+            + '<td class="n">' + (ra > 0 ? fmt2(eurRazr) + ' €' : '—') + '</td>'
+            + '<td class="n" style="font-weight:800">' + ((pf > 0 && anil > 0) ? fmt2(eurRow) + ' €' : '—') + '</td></tr>';
     }).join('');
     var head = '<thead><tr>'
-        + ['RB', 'Naziv boje', 'Pokrivenost', 'Aniloks', 'Boja+Razr, kg', 'Boja, kg', 'Razređivač, kg', 'Odnos', 'Cena €/kg', 'Trošak €']
+        + ['RB', 'Naziv boje', 'Pokrivenost', 'Aniloks', 'Boja+Razr, kg', 'Boja, kg', 'Razređivač, kg', 'Odnos', 'Cena boje €/kg', 'Trošak boje €', 'Trošak razr. €', 'Trošak €']
             .map(function (t, i) { return '<th style="text-align:' + (i === 1 ? 'left' : 'center') + ';background:' + c + '12;color:' + c + '">' + t + '</th>'; }).join('')
         + '</tr></thead>';
     var foot = '<tr style="font-weight:900;background:#f8fafc"><td colspan="2" style="text-align:right">UKUPNO</td>'
-        + '<td class="n">' + fmt2(ukPct) + '%</td><td></td><td class="n">' + fmt2(ukBR) + '</td><td class="n">' + fmt2(ukB) + '</td><td class="n">' + fmt2(ukR) + '</td><td></td><td></td><td class="n">' + fmt2(ukBojaEur + ukLakEur) + ' €</td></tr>';
+        + '<td class="n">' + fmt2(ukPct) + '%</td><td></td><td class="n">' + fmt2(ukBR) + '</td><td class="n">' + fmt2(ukB) + '</td><td class="n">' + fmt2(ukR) + '</td><td></td><td></td>'
+        + '<td class="n">' + fmt2(ukBojaEur + ukLakEur) + ' €</td><td class="n">' + fmt2(ukRazrEur) + ' €</td><td class="n">' + fmt2(ukBojaEur + ukLakEur + ukRazrEur) + ' €</td></tr>';
     var sirNapomena = (num(D.sirinaStampe) && num(D.sirinaStampe) !== num(D.sirinaMat))
         ? ('širina štampe ' + Math.round(sirStampe) + ' mm (materijal ' + D.sirinaMat + ' mm)')
         : ('širina štampe ' + Math.round(sirStampe) + ' mm');
     // Cena po kg proizvoda (kao polje „Boja / Lak €/kg" u zaglavlju naloga)
     var bojaEURkg = tezina > 0 ? ukBojaEur / tezina : 0;
     var lakEURkg = tezina > 0 ? ukLakEur / tezina : 0;
+    var razrEURkg = tezina > 0 ? ukRazrEur / tezina : 0;
+    var ukupnoEur = ukBojaEur + ukLakEur + ukRazrEur;
+    var ukupnoEURkg = tezina > 0 ? ukupnoEur / tezina : 0;
     var cenaBox = ima
         ? '<div class="ulaz" style="margin-top:6px;font-size:12px;background:#f0fdf4;border-left-color:#22c55e;color:#14532d">'
-            + '<b>Cena (€/kg proizvoda):</b> Boja <b>' + fmt2(bojaEURkg) + ' €/kg</b>'
-            + (ukLakEur > 0 ? ' · Lak <b>' + fmt2(lakEURkg) + ' €/kg</b>' : '')
-            + ' &nbsp;·&nbsp; ukupan trošak boje <b>' + fmt2(ukBojaEur + ukLakEur) + ' €</b> (težina ' + fmt2(tezina) + ' kg)'
-            + '<div style="font-size:10.5px;color:#64748b;margin-top:3px">Cene: CMYK ' + fmt2(cene.cmyk) + ' · Pantone ' + fmt2(cene.pantone) + ' · Gold ' + fmt2(cene.gold) + ' · Bela ' + fmt2(cene.bela) + ' · Lak ' + fmt2(cene.lak) + ' €/kg</div></div>'
+            + '<b>Cena (€/kg proizvoda):</b> Boja <b>' + fmt2(bojaEURkg) + '</b>'
+            + (ukLakEur > 0 ? ' · Lak <b>' + fmt2(lakEURkg) + '</b>' : '')
+            + ' · Razređivač <b>' + fmt2(razrEURkg) + '</b> = <b>' + fmt2(ukupnoEURkg) + ' €/kg</b>'
+            + ' &nbsp;·&nbsp; ukupan trošak <b>' + fmt2(ukupnoEur) + ' €</b> (boja ' + fmt2(ukBojaEur + ukLakEur) + ' € + razređivač ' + fmt2(ukRazrEur) + ' €, težina ' + fmt2(tezina) + ' kg)'
+            + '<div style="font-size:10.5px;color:#64748b;margin-top:3px">Cene: CMYK ' + fmt2(cene.cmyk) + ' · Pantone ' + fmt2(cene.pantone) + ' · Gold ' + fmt2(cene.gold) + ' · Bela ' + fmt2(cene.bela) + ' · Lak ' + fmt2(cene.lak) + ' · Razређivač ' + fmt2(razrCena) + ' €/kg</div></div>'
         : '';
     var nap = ima
         ? '<div class="ulaz" style="margin-top:6px;font-size:11px">Površina ' + fmt2(povrsina) + ' m² (dužina ' + fmtN(D.metriMat) + ' m × ' + sirNapomena + ') · faktor ' + String(faktor).replace('.', ',') + '. Boja+Razr = površina × pokrivenost × aniloks × faktor.</div>'
