@@ -4248,7 +4248,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                 {form.folija.formatiRezim && form.folija.formatiStampa && (
                     <Section title={t("tmpl.stampa_param")} color={BLUE}>
                         <Grid cols={4}>
-                            {Object.keys(form.folija.stampa).filter(k => k !== "dizajn" && k !== "boje" && k !== "napomena").map(k => (
+                            {Object.keys(form.folija.stampa).filter(k => k !== "dizajn" && k !== "boje" && k !== "napomena" && k !== "viseDizajna" && k !== "sirinaStampe").map(k => (
                                 <Input key={k} label={k} value={form.folija.stampa[k]} onChange={v => update(`folija.stampa.${k}`, v)} />
                             ))}
                         </Grid>
@@ -4256,7 +4256,15 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                             <TextArea label="📝 Napomena (štampa) — ide na nalog za štampu" value={form.folija.stampa.napomena || ""} onChange={v => update("folija.stampa.napomena", v)} placeholder="napomena za štampu..." />
                         </div>
                         <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #e2e8f0" }}>
-                            <BojeStampeEditor value={form.folija.stampa.boje} onChange={v => update("folija.stampa.boje", v)} />
+                            <Input label="Širina štampe (mm) — za potrošnju boje" value={form.folija.stampa.sirinaStampe || ""} onChange={v => update("folija.stampa.sirinaStampe", v)} placeholder="prazno = cela širina materijala (montaža/pomeren motiv: upiši stvarnu)" />
+                        </div>
+                        <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #e2e8f0" }}>
+                            <BojeStampeEditor value={form.folija.stampa.boje} onChange={v => update("folija.stampa.boje", v)}
+                                kontekst={{
+                                    sirinaStampe: form.folija.stampa.sirinaStampe,
+                                    sirinaMat: form.folija.sirinaMaterijala || form.idealnaSirinaMaterijala,
+                                    gm2Sum: (form.folija.layers || []).reduce((a, l) => a + (bojeNum(l.gm2 ?? l.tezina ?? l.tezinaGm2) || (bojeNum(l.debljina) * bojeNum(l.koeficijent))), 0)
+                                }} />
                         </div>
                         <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #e2e8f0" }}>
                             <div style={{ fontWeight: 900, color: "#1d4ed8", marginBottom: 8 }}>Dizajn na finalnoj rolni (JPEG / PNG / PDF)</div>
@@ -4269,7 +4277,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                 {!form.folija.formatiRezim && (<>
                 <Section title={t("tmpl.stampa_param")} color={BLUE}>
                     <Grid cols={4}>
-                        {Object.keys(form.folija.stampa).filter(k => k !== "dizajn" && k !== "boje" && k !== "napomena").map(k => (
+                        {Object.keys(form.folija.stampa).filter(k => k !== "dizajn" && k !== "boje" && k !== "napomena" && k !== "viseDizajna" && k !== "sirinaStampe").map(k => (
                             <Input key={k} label={k} value={form.folija.stampa[k]} onChange={v => update(`folija.stampa.${k}`, v)} />
                         ))}
                     </Grid>
@@ -4277,7 +4285,15 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                         <TextArea label="📝 Napomena (štampa) — ide na nalog za štampu" value={form.folija.stampa.napomena || ""} onChange={v => update("folija.stampa.napomena", v)} placeholder="napomena za štampu..." />
                     </div>
                     <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #e2e8f0" }}>
-                        <BojeStampeEditor value={form.folija.stampa.boje} onChange={v => update("folija.stampa.boje", v)} />
+                        <Input label="Širina štampe (mm) — za potrošnju boje" value={form.folija.stampa.sirinaStampe || ""} onChange={v => update("folija.stampa.sirinaStampe", v)} placeholder="prazno = cela širina materijala (montaža/pomeren motiv: upiši stvarnu)" />
+                    </div>
+                    <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #e2e8f0" }}>
+                        <BojeStampeEditor value={form.folija.stampa.boje} onChange={v => update("folija.stampa.boje", v)}
+                            kontekst={{
+                                sirinaStampe: form.folija.stampa.sirinaStampe,
+                                sirinaMat: form.folija.sirinaMaterijala || form.idealnaSirinaMaterijala,
+                                gm2Sum: (form.folija.layers || []).reduce((a, l) => a + (bojeNum(l.gm2 ?? l.tezina ?? l.tezinaGm2) || (bojeNum(l.debljina) * bojeNum(l.koeficijent))), 0)
+                            }} />
                     </div>
                     <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #e2e8f0" }}>
                         <div style={{ fontWeight: 900, color: "#1d4ed8", marginBottom: 8 }}>Dizajn na finalnoj rolni (JPEG / PNG / PDF)</div>
@@ -6036,7 +6052,27 @@ function TextArea({ label, value, onChange, placeholder = "", rows = 3 }) {
             style={{ ...fieldStyle(), minHeight: 68, resize: "vertical", lineHeight: 1.45, fontFamily: "inherit" }} /></div>;
 }
 
-function BojeStampeEditor({ value, onChange }) {
+var BOJE_CENE_TMPL = { cmyk: 5, pantone: 7.5, gold: 9, lak: 3, bela: 5 };
+function bojeNum(v) { var n = parseFloat(String(v == null ? "" : v).replace(/\s/g, "").replace(",", ".")); return isFinite(n) ? n : 0; }
+function bojeJeLak(b) { return /lak/.test(((b.tip || "") + (b.oznaka || "")).toLowerCase()); }
+function bojeCenaPoKg(b, cene) {
+    var t = (b.tip || "").toLowerCase(), o = (b.oznaka || "").toLowerCase();
+    if (/lak/.test(t) || /lak/.test(o)) return cene.lak;
+    if (/bela|bijel/.test(t) || /bel|bijel|white/.test(o)) return cene.bela;
+    if (/metal|gold|zlat|srebr/.test(t) || /metal|gold|zlat|srebr/.test(o)) return cene.gold;
+    if (/cmyk|proces/.test(t)) return cene.cmyk;
+    if (/^[cmyk]$/.test(o) || /black|cyan|magenta|yellow/.test(o)) return cene.cmyk;
+    return cene.pantone;
+}
+function bojeSplit(b) {
+    var def = (bojeJeLak(b) || /bela|bijel/i.test(b.tip || "")) ? [1, 2] : [1, 1];
+    var a = def[0], r = def[1];
+    var m = String(b.odnos || "").match(/(\d+(?:[.,]\d+)?)\s*[:\/]\s*(\d+(?:[.,]\d+)?)/);
+    if (m) { a = bojeNum(m[1]); r = bojeNum(m[2]); }
+    return (a + r) > 0 ? a / (a + r) : 0.5;
+}
+
+function BojeStampeEditor({ value, onChange, kontekst }) {
     const boje = Array.isArray(value) ? value : [];
     const TIPOVI = ["Spot (Pantone)", "Proces (CMYK)", "Bela", "Lak", "Metalik"];
     function setRow(i, patch) {
@@ -6058,6 +6094,32 @@ function BojeStampeEditor({ value, onChange }) {
         const v = b.hex || baza || "#cccccc";
         return /^#[0-9a-fA-F]{6}$/.test(v) ? v : "#cccccc";
     }
+    // ——— Živi proračun potrošnje i cene (boja + lak), nezavisno od količine ———
+    const K = kontekst || {};
+    const prikaziPotro = !!kontekst && boje.some(b => bojeNum(b.pokrivenost) > 0);
+    let potro = null;
+    if (prikaziPotro) {
+        const cene = Object.assign({}, BOJE_CENE_TMPL, K.cene || {});
+        const FAKT = bojeNum(K.faktor) || 0.855;
+        const Wp = bojeNum(K.sirinaStampe) || bojeNum(K.sirinaMat) || 0;   // mm (štampa)
+        const Wm = bojeNum(K.sirinaMat) || 0;                              // mm (materijal)
+        const gsum = bojeNum(K.gm2Sum) || 0;                               // g/m²
+        const kgPoM = Wm > 0 && gsum > 0 ? (Wm / 1000) * gsum / 1000 : 0;  // kg proizvoda po dužnom metru
+        const red = boje.map(b => {
+            const pokr = bojeNum(b.pokrivenost), anil = bojeNum(b.aniloks) || 0;
+            const brPoM = (Wp / 1000) * (pokr / 100) * anil * FAKT / 1000;  // Boja+Razr kg/m
+            const split = bojeSplit(b);
+            const bojaPoM = brPoM * split;
+            const cena = bojeCenaPoKg(b, cene);
+            const eurPoM = bojaPoM * cena;
+            return { b, lak: bojeJeLak(b), pokr, anil, split, cena, brPoM, bojaPoM, eurPoM, eurKg: kgPoM > 0 ? eurPoM / kgPoM : null };
+        });
+        const bojaEurKg = kgPoM > 0 ? red.filter(r => !r.lak).reduce((a, r) => a + r.eurPoM, 0) / kgPoM : null;
+        const lakEurKg = kgPoM > 0 ? red.filter(r => r.lak).reduce((a, r) => a + r.eurPoM, 0) / kgPoM : null;
+        const imaLak = red.some(r => r.lak);
+        potro = { red, cene, FAKT, Wp, Wm, gsum, kgPoM, bojaEurKg, lakEurKg, imaLak };
+    }
+    const fmt = (n, d) => (n == null ? "—" : n.toLocaleString("sr-RS", { minimumFractionDigits: d, maximumFractionDigits: d }));
     return (
         <div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
@@ -6070,14 +6132,16 @@ function BojeStampeEditor({ value, onChange }) {
                 const uBazi = b.tip === "Spot (Pantone)" && !!pantoneHex(b.oznaka);
                 const auto = b.tip === "Bela" || b.tip === "Lak";
                 return (
-                    <div key={i} style={{ display: "grid", gridTemplateColumns: "30px 1.4fr 1fr 0.8fr 0.8fr 120px 28px", gap: 8, alignItems: "center", marginBottom: 6 }}>
+                    <div key={i} style={{ display: "grid", gridTemplateColumns: "28px 1.2fr 0.85fr 0.6fr 0.75fr 0.6fr 0.65fr 104px 26px", gap: 7, alignItems: "center", marginBottom: 6 }}>
                         <div title={uBazi ? "iz Pantone baze" : (b.hex ? "izabrana boja" : "izaberi boju desno")} style={{ width: 28, height: 28, borderRadius: 7, border: "1px solid rgba(0,0,0,.18)", background: sw, boxShadow: "inset 0 -5px 8px rgba(0,0,0,.12)" }} />
                         <input value={b.oznaka || ""} list="pantone-datalist" placeholder="ukucaj npr. 38 → izbor" onChange={(e) => setRow(i, { oznaka: e.target.value })} style={fieldStyle()} />
                         <select value={b.tip || "Spot (Pantone)"} onChange={(e) => setRow(i, { tip: e.target.value })} style={fieldStyle()}>
                             {TIPOVI.map(t => <option key={t} value={t}>{t}</option>)}
                         </select>
                         <input value={b.aniloks || ""} placeholder="aniloks" onChange={(e) => setRow(i, { aniloks: e.target.value })} style={fieldStyle()} />
+                        <input value={b.pokrivenost || ""} placeholder="pokriv. %" title="Pokrivenost iz pripreme (npr. 21,35)" onChange={(e) => setRow(i, { pokrivenost: e.target.value })} style={fieldStyle()} />
                         <input value={b.klise || ""} placeholder="kliše" onChange={(e) => setRow(i, { klise: e.target.value })} style={fieldStyle()} />
+                        <input value={b.odnos || ""} placeholder={(b.tip === "Bela" || b.tip === "Lak") ? "1:2" : "1:1"} title="Odnos boja:razređivač (default 1:1, Bela/Lak 1:2)" onChange={(e) => setRow(i, { odnos: e.target.value })} style={fieldStyle()} />
                         {auto
                             ? <span style={{ fontSize: 10, color: "#94a3b8", fontWeight: 800 }}>automatski</span>
                             : uBazi
@@ -6091,6 +6155,69 @@ function BojeStampeEditor({ value, onChange }) {
                 );
             })}
             <div style={{ fontSize: 11, color: "#64748b", marginTop: 6 }}>Stanica = redni broj u listi. Spot boja u bazi se oboji sama; ako nije, klikni kvadratić boje i izaberi je (ili nalepi #HEX). Bela/Lak se oboje automatski.</div>
+
+            {potro && (
+                <div style={{ marginTop: 12, border: "1px solid #dbeafe", borderRadius: 10, overflow: "hidden" }}>
+                    <div style={{ background: "#eff6ff", padding: "7px 11px", fontWeight: 900, color: "#1d4ed8", fontSize: 12.5, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+                        <span>🎨 Potrošnja i cena boje (procena)</span>
+                        <span style={{ fontSize: 10.5, color: "#64748b", fontWeight: 700 }}>pokrivenost × aniloks × faktor {fmt(potro.FAKT, 3)}</span>
+                    </div>
+                    <div style={{ overflowX: "auto" }}>
+                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5 }}>
+                            <thead>
+                                <tr style={{ background: "#f8fafc", color: "#475569" }}>
+                                    <th style={{ textAlign: "left", padding: "5px 8px", fontWeight: 800 }}>Boja</th>
+                                    <th style={{ textAlign: "right", padding: "5px 6px", fontWeight: 800 }}>Pokr.%</th>
+                                    <th style={{ textAlign: "right", padding: "5px 6px", fontWeight: 800 }}>Anil.</th>
+                                    <th style={{ textAlign: "right", padding: "5px 6px", fontWeight: 800 }}>Boja+Razr g/m²</th>
+                                    <th style={{ textAlign: "right", padding: "5px 6px", fontWeight: 800 }}>Odnos</th>
+                                    <th style={{ textAlign: "right", padding: "5px 6px", fontWeight: 800 }}>Cena €/kg</th>
+                                    <th style={{ textAlign: "right", padding: "5px 8px", fontWeight: 800 }}>€/kg proiz.</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {potro.red.map((r, i) => (
+                                    <tr key={i} style={{ borderTop: "1px solid #eef2f7", color: r.lak ? "#92400e" : "#0f172a" }}>
+                                        <td style={{ padding: "4px 8px", fontWeight: 700 }}>{r.b.oznaka || r.b.tip || ("Boja " + (i + 1))}{r.lak ? " ✨" : ""}</td>
+                                        <td style={{ padding: "4px 6px", textAlign: "right" }}>{fmt(r.pokr, 2)}</td>
+                                        <td style={{ padding: "4px 6px", textAlign: "right" }}>{r.anil || "—"}</td>
+                                        <td style={{ padding: "4px 6px", textAlign: "right" }}>{fmt((r.pokr / 100) * r.anil * potro.FAKT, 2)}</td>
+                                        <td style={{ padding: "4px 6px", textAlign: "right" }}>{r.b.odnos || (r.lak ? "1:2" : "1:1")}</td>
+                                        <td style={{ padding: "4px 6px", textAlign: "right" }}>{fmt(r.cena, 2)}</td>
+                                        <td style={{ padding: "4px 8px", textAlign: "right", fontWeight: 700 }}>{r.eurKg == null ? "—" : fmt(r.eurKg, 3) + " €"}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                    {potro.kgPoM > 0 ? (
+                        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", padding: "9px 11px", background: "#f0fdf4", borderTop: "1px solid #dcfce7" }}>
+                            <div style={{ flex: 1, minWidth: 150 }}>
+                                <div style={{ fontSize: 10, color: "#15803d", fontWeight: 800, textTransform: "uppercase" }}>Boja (po kg proizvoda)</div>
+                                <div style={{ fontSize: 17, fontWeight: 950, color: "#14532d" }}>{fmt(potro.bojaEurKg, 3)} €/kg</div>
+                            </div>
+                            {potro.imaLak && (
+                                <div style={{ flex: 1, minWidth: 150 }}>
+                                    <div style={{ fontSize: 10, color: "#b45309", fontWeight: 800, textTransform: "uppercase" }}>Lak (po kg proizvoda)</div>
+                                    <div style={{ fontSize: 17, fontWeight: 950, color: "#7c2d12" }}>{fmt(potro.lakEurKg, 3)} €/kg</div>
+                                </div>
+                            )}
+                            <div style={{ flex: 1, minWidth: 150 }}>
+                                <div style={{ fontSize: 10, color: "#334155", fontWeight: 800, textTransform: "uppercase" }}>Boja + Lak</div>
+                                <div style={{ fontSize: 17, fontWeight: 950, color: "#0f172a" }}>{fmt((potro.bojaEurKg || 0) + (potro.lakEurKg || 0), 3)} €/kg</div>
+                            </div>
+                        </div>
+                    ) : (
+                        <div style={{ padding: "8px 11px", background: "#fff7ed", color: "#9a3412", fontSize: 11.5, borderTop: "1px solid #fed7aa" }}>
+                            Za cenu po kg proizvoda unesi i <b>širinu materijala</b> i <b>g/m² slojeva</b> (iznad). Sada prikazujem samo potrošnju po m².
+                        </div>
+                    )}
+                    <div style={{ padding: "6px 11px", fontSize: 10, color: "#94a3b8", background: "#fff" }}>
+                        Cene: CMYK {fmt(potro.cene.cmyk, 1)} · Pantone {fmt(potro.cene.pantone, 1)} · Gold {fmt(potro.cene.gold, 1)} · Bela {fmt(potro.cene.bela, 1)} · Lak {fmt(potro.cene.lak, 1)} €/kg. Širina štampe {potro.Wp ? fmt(potro.Wp, 0) + " mm" : "= materijal"}. Apsolutni kg zavise od količine i stoje na radnom nalogu.
+                    </div>
+                </div>
+            )}
+
             <datalist id="pantone-datalist">{PANTONE_KEYS.map((k) => <option key={k} value={k} />)}</datalist>
         </div>
     );

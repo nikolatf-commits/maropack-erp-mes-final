@@ -217,6 +217,8 @@ function buildD(nalog) {
         tip: b.tip || "",
         anilox: b.aniloks || b.anilox || b.aniloks || "",
         klise: b.klise || "",
+        pokrivenost: b.pokrivenost || b.pokrivenost_pct || "",
+        odnos: b.odnos || b.odnos_razredjivaca || "",
         lab: (i + 1) + "\u00b7" + (b.oznaka || b.tip || "boja") + (b.klise ? "\u00b7" + b.klise : ""),
     }));
     // perforacija — folija (perforacija/formati) ili KESA (pre-korak „perforacija pre kese", isti oblik iz PerforacijaEditor-a)
@@ -341,6 +343,10 @@ function buildD(nalog) {
                 : ((num(t.dimenzijaSirina) || "?") + " mm × " + (eDuzinaRolne ? (fmtN(eDuzinaRolne) + " m rolna") : "?"))),
         kom: (jedinica === "kom" && zadatoV) ? zadatoV : (od.kom || t.porucenaKolicinaKom || nalog.kom || (komUkupno || "—")),
         kolicina, sirinaMat, kgF, LAY, TOTu, boje,
+        // Širina ŠTAMPE (mm) za potrošnju boje — koliko je motiv širok preko materijala.
+        // Ako nije uneta → koristi se širina materijala (normalni nalozi pune celu širinu).
+        // Kod montaže / pomerenog motiva upiše se stvarna širina štampe (manja od materijala).
+        sirinaStampe: num(st.sirinaStampe) || num(st.sirina_stampe) || 0,
         // ID operacije (za pamćenje izbora na nalogu, npr. raspored ivičnog otpada)
         opId: nalog.id || nalog.op_id || nalog.operativni_nalog_id || "",
         // Idealna širina materijala (iz proizvoda/templejta) — da se uporedi sa stvarno korišćenom rolnom
@@ -1017,6 +1023,89 @@ function pMat(D) {
     return out;
 }
 
+// Potrošnja boje: Boja+Razr(kg) = površina(m²) × pokrivenost × aniloks × FAKTOR ÷ 1000;
+// podela na Boju i Razređivač po odnosu (default 1:1, Bela/Lak 1:2). Faktor proveren na nalozima = 0,855.
+var BOJA_FAKTOR = 0.855;
+// Cene boje po kg (€). Menjaju se ovde na jednom mestu.
+var CENE_BOJE = { cmyk: 5, pantone: 7.5, gold: 9, lak: 3, bela: 5 };
+function cenaBojePoKg(b, cene) {
+    var tip = String(b.tip || '').toLowerCase();
+    var oz = String(b.oznaka || '').trim().toLowerCase();
+    var s = tip + ' ' + oz;
+    if (/lak/.test(s)) return cene.lak;
+    if (/bela|white/.test(s)) return cene.bela;
+    if (/gold|zlat|metal/.test(s)) return cene.gold;
+    if (/proces|cmyk/.test(tip)) return cene.cmyk;
+    if (['c', 'm', 'y', 'k', 'cyan', 'magenta', 'yellow', 'black', 'pblack', 'process black', 'p black'].indexOf(oz) >= 0) return cene.cmyk;
+    return cene.pantone;   // spot / pantone (default)
+}
+function jeLak(b) { return /lak/.test((String(b.tip || '') + ' ' + String(b.oznaka || '')).toLowerCase()); }
+function potrosnjaBoje(D) {
+    var c = COLs;
+    // Širina za potrošnju = ŠIRINA ŠTAMPE (motiv), ne širina materijala. Ako nije uneta,
+    // koristi se širina materijala (normalni nalozi pune celu širinu). Faktor je konstanta 0,855.
+    var sirStampe = num(D.sirinaStampe) || num(D.sirinaMat) || 0;
+    var povrsina = (num(D.metriMat) || 0) * (sirStampe / 1000);   // m²
+    var faktor = num(D.bojaFaktor) || BOJA_FAKTOR;
+    var cene = (D.ceneBoje && typeof D.ceneBoje === 'object') ? Object.assign({}, CENE_BOJE, D.ceneBoje) : CENE_BOJE;
+    var tezina = num(totalKg(D)) || 0;   // težina materijala (kg) — osnova za €/kg
+    var fmt2 = function (v) { return (Math.round((v || 0) * 100) / 100).toFixed(2).replace('.', ','); };
+    var parsePct = function (v) {
+        var s = String(v == null ? '' : v).replace('%', '').replace(',', '.').trim();
+        var n = parseFloat(s); if (isNaN(n)) return 0;
+        return n > 1 ? n / 100 : n;        // „21,35" → 0,2135
+    };
+    var parseOdnos = function (b) {
+        var s = String(b.odnos || '').trim();
+        var m = s.match(/(\d+(?:[.,]\d+)?)\s*[:\/]\s*(\d+(?:[.,]\d+)?)/);
+        if (m) { var a = parseFloat(m[1].replace(',', '.')), r = parseFloat(m[2].replace(',', '.')); if (a + r > 0) return { a: a, r: r, txt: m[1] + ':' + m[2] }; }
+        var t = (String(b.tip || '') + ' ' + String(b.oznaka || '')).toLowerCase();
+        if (/bela|lak/.test(t)) return { a: 1, r: 2, txt: '1:2' };
+        return { a: 1, r: 1, txt: '1:1' };
+    };
+    var ukBR = 0, ukB = 0, ukR = 0, ukPct = 0, ima = false, ukBojaEur = 0, ukLakEur = 0;
+    var rows = (D.boje || []).map(function (b) {
+        var pf = parsePct(b.pokrivenost), anil = num(b.anilox) || 0;
+        var br = povrsina * pf * anil * faktor / 1000;
+        var od = parseOdnos(b), bo = (od.a + od.r) > 0 ? br * od.a / (od.a + od.r) : br / 2, ra = br - bo;
+        var cen = cenaBojePoKg(b, cene), eur = bo * cen;   // trošak = BOJA (kg) × cena boje
+        if (jeLak(b)) ukLakEur += eur; else ukBojaEur += eur;
+        if (pf > 0 || anil > 0) ima = true;
+        ukBR += br; ukB += bo; ukR += ra; ukPct += pf * 100;
+        return '<tr><td style="text-align:center">' + (b.stanica != null ? b.stanica : '') + '</td>'
+            + '<td><span class="sw" style="display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid rgba(0,0,0,.18);vertical-align:middle;margin-right:6px;background:' + (b.sw || '#94a3b8') + '"></span>' + esc(b.oznaka || 'boja') + '</td>'
+            + '<td class="n">' + (pf > 0 ? fmt2(pf * 100) + '%' : '—') + '</td>'
+            + '<td class="n">' + (anil || '—') + '</td>'
+            + '<td class="n">' + fmt2(br) + '</td><td class="n">' + fmt2(bo) + '</td><td class="n">' + fmt2(ra) + '</td>'
+            + '<td style="text-align:center;color:#64748b">' + od.txt + '</td>'
+            + '<td class="n">' + (anil > 0 ? fmt2(cen) : '—') + '</td>'
+            + '<td class="n">' + ((pf > 0 && anil > 0) ? fmt2(eur) + ' €' : '—') + '</td></tr>';
+    }).join('');
+    var head = '<thead><tr>'
+        + ['RB', 'Naziv boje', 'Pokrivenost', 'Aniloks', 'Boja+Razr, kg', 'Boja, kg', 'Razređivač, kg', 'Odnos', 'Cena €/kg', 'Trošak €']
+            .map(function (t, i) { return '<th style="text-align:' + (i === 1 ? 'left' : 'center') + ';background:' + c + '12;color:' + c + '">' + t + '</th>'; }).join('')
+        + '</tr></thead>';
+    var foot = '<tr style="font-weight:900;background:#f8fafc"><td colspan="2" style="text-align:right">UKUPNO</td>'
+        + '<td class="n">' + fmt2(ukPct) + '%</td><td></td><td class="n">' + fmt2(ukBR) + '</td><td class="n">' + fmt2(ukB) + '</td><td class="n">' + fmt2(ukR) + '</td><td></td><td></td><td class="n">' + fmt2(ukBojaEur + ukLakEur) + ' €</td></tr>';
+    var sirNapomena = (num(D.sirinaStampe) && num(D.sirinaStampe) !== num(D.sirinaMat))
+        ? ('širina štampe ' + Math.round(sirStampe) + ' mm (materijal ' + D.sirinaMat + ' mm)')
+        : ('širina štampe ' + Math.round(sirStampe) + ' mm');
+    // Cena po kg proizvoda (kao polje „Boja / Lak €/kg" u zaglavlju naloga)
+    var bojaEURkg = tezina > 0 ? ukBojaEur / tezina : 0;
+    var lakEURkg = tezina > 0 ? ukLakEur / tezina : 0;
+    var cenaBox = ima
+        ? '<div class="ulaz" style="margin-top:6px;font-size:12px;background:#f0fdf4;border-left-color:#22c55e;color:#14532d">'
+            + '<b>Cena (€/kg proizvoda):</b> Boja <b>' + fmt2(bojaEURkg) + ' €/kg</b>'
+            + (ukLakEur > 0 ? ' · Lak <b>' + fmt2(lakEURkg) + ' €/kg</b>' : '')
+            + ' &nbsp;·&nbsp; ukupan trošak boje <b>' + fmt2(ukBojaEur + ukLakEur) + ' €</b> (težina ' + fmt2(tezina) + ' kg)'
+            + '<div style="font-size:10.5px;color:#64748b;margin-top:3px">Cene: CMYK ' + fmt2(cene.cmyk) + ' · Pantone ' + fmt2(cene.pantone) + ' · Gold ' + fmt2(cene.gold) + ' · Bela ' + fmt2(cene.bela) + ' · Lak ' + fmt2(cene.lak) + ' €/kg</div></div>'
+        : '';
+    var nap = ima
+        ? '<div class="ulaz" style="margin-top:6px;font-size:11px">Površina ' + fmt2(povrsina) + ' m² (dužina ' + fmtN(D.metriMat) + ' m × ' + sirNapomena + ') · faktor ' + String(faktor).replace('.', ',') + '. Boja+Razr = površina × pokrivenost × aniloks × faktor.</div>'
+        : '<div class="ulaz" style="margin-top:6px;font-size:11px;color:#b45309">Unesi pokrivenost (%) po boji u editoru boja da se potrošnja izračuna.</div>';
+    return '<div class="sec">' + secH(4, c, 'Potrošnja i cena boje', 'pokrivenost × aniloks × površina × faktor') + '<table>' + head + '<tbody>' + rows + foot + '</tbody></table>' + cenaBox + nap + '</div>';
+}
+
 function pStampa(D) {
     const c = COLs; const L0 = D.LAY.find(function (l) { return l.st; }) || D.LAY[0] || { n: '', pv: '', oz: '', pr: '', u: 0, gm2: 0, c: '#3b82f6' };
     const bojeList = (D.boje.length ? D.boje : [
@@ -1045,6 +1134,7 @@ function pStampa(D) {
         '<div class="sec">' + secH(1, c, 'Materijal koji se štampa', 'iz templejta') + '<table>' + th(['Sloj', 'Vrsta', 'Pod-vrsta', 'Oznaka', 'Proizvođač', { t: 'Debljina (µm)', n: 1 }, { t: 'Širina', n: 1 }, { t: 'Kg', n: 1 }], c) + '<tbody><tr><td><span class="dot-c" style="background:' + L0.c + '"></span>1</td><td>' + esc(L0.n) + '</td><td>' + esc(L0.pv || '—') + '</td><td>' + esc(L0.oz || '—') + '</td><td>' + esc(L0.pr || '—') + '</td><td class="n">' + L0.u + ' µm</td><td class="n">' + D.sirinaMat + '</td><td class="n">' + kg(D, L0) + '</td></tr></tbody></table></div>' +
         '<div class="sec">' + secH(2, c, 'Parametri štampe', 'iz templejta') + '<div class="info">' + infoC('Mašina', D.stampa.masina) + infoC('Strana', D.stampa.strana) + infoC('Broj boja', D.stampa.brojBoja) + infoC('Smer', D.stampa.smer) + infoC('Kliše', D.stampa.klise) + infoC('Obim valjka', D.stampa.obimValjka) + infoC('Hilzna', D.stampa.hilzna) + infoC('Štamparija', D.stampa.stamparija) + '</div></div>' +
         '<div class="sec">' + secH(3, c, 'Redosled boja', 'boja · anilox (linijatura · kubikaža)') + '<table>' + bojeThead + '<tbody>' + bojeRows + '</tbody></table></div>' +
+        potrosnjaBoje(D) +
         '<div class="ulaz" style="margin-top:18px">🖼 <b>Izgled na rolni</b> je na sledećoj strani (veliki prikaz).</div>' +
         napHtml(D, 'stampa') +
         foot('Operater štampe', 'Kontrola kvaliteta', 'Predao u kaširanje') + '</div>', 'Strana · štampa');
@@ -1836,6 +1926,23 @@ function citajRolne(nalog) {
         (Array.isArray(nalog.rolne) && nalog.rolne) ||
         [];
 
+    // ŠIRINA ROLNE iz BILO KOG izvora (snapshot izbora ili magacinske rolne) — da prikaz ne
+    // zavisi od toga ko stigne prvi. Ranije: snapshot bez širine → crtao samo traku dok se
+    // stranica ne osveži (magacinski podaci stignu async). Sada spajamo širine po ključu rolne.
+    const _sirMap = {};
+    const _kljuc = function (r) { return String(r.br_rolne || r.qr || r.qr_kod || r.rolna_id || r.id || ""); };
+    [par.izabrane_rolne, res.izabrane_rolne, od.izabrane_rolne, nalog.izabrane_rolne,
+     nalog.rezervisane_rolne, nalog.rezervisaneRolne, nalog.rolne, nalog._magacin_rolne]
+        .filter(Array.isArray)
+        .forEach(function (arr) {
+            arr.forEach(function (r) {
+                if (!r) return;
+                const k = _kljuc(r);
+                const w = num(r.snap_sirina || r.sirina || r.sirina_mm || r.sir || r.width);
+                if (k && w > 0 && !_sirMap[k]) _sirMap[k] = w;
+            });
+        });
+
     return src
         .filter(function (r) { return r && (r.br_rolne || r.qr || r.qr_kod || r.rolna_id || r.id); })
         .slice(0, 2000)   // bez praktičnog ograničenja — prikaži SVE rezervisane rolne (ranije bilo 12)
@@ -1855,7 +1962,7 @@ function citajRolne(nalog) {
                 u: r.snap_debljina || r.debljina || r.deb || "",
                 lot: r.lot || r.LOT || "—",
                 lok: r.lokacija || r.palet || r.location || "—",
-                sir: num(r.snap_sirina || r.sirina || r.sirina_mm || r.sir || r.width),  // širina rolne (mm)
+                sir: num(r.snap_sirina || r.sirina || r.sirina_mm || r.sir || r.width) || _sirMap[_kljuc(r)] || 0,  // širina rolne (mm) — iz reda ili iz bilo kog izvora po ključu
                 alok: alok,
                 rolnaM: rolnaM,
                 kg: kgpm > 0 && mRef > 0 ? +(kgpm * mRef).toFixed(1) : null,
