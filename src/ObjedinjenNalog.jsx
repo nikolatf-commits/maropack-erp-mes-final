@@ -317,9 +317,11 @@ export default function ObjedinjenNalog({ msg, operater }) {
             try {
                 // LAGANO: samo polja za padajuću listu kupaca i filter po tipu.
                 // Pun recept (res/standardi) dovlači se tek za IZABRANOG kupca (ispod).
-                const { data, error } = await supabase.from("proizvodi")
-                    .select("id, naziv, kupac, sku, tip, product_master_id, materijali_struktura, mats")
-                    .order("id", { ascending: false });
+                // Ako neka kolona fali u šemi, automatski padamo na "*".
+                const LIGHT = "id, naziv, kupac, sku, tip, product_master_id, materijali_struktura, mats";
+                let resp = await supabase.from("proizvodi").select(LIGHT).order("id", { ascending: false });
+                if (resp.error) resp = await supabase.from("proizvodi").select("*").order("id", { ascending: false });
+                const { data, error } = resp;
                 if (error) throw error;
                 if (ziv) setProizvodi(Array.isArray(data) ? data : []);
             } catch (e) { if (ziv) { setGreska(e.message || "Greška pri učitavanju"); setProizvodi([]); } }

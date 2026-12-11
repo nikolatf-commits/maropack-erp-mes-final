@@ -205,9 +205,11 @@ export default function ListaProizvodaKupci({ msg }) {
             try {
                 // LAGANO: samo polja za prikaz + slojevi (materijali_struktura/mats) za pills.
                 // NE povlačimo teški JSON (res/standardi) — izvuciSlojeve ima fallback na te kolone.
-                const { data, error } = await supabase.from("proizvodi")
-                    .select("id, naziv, kupac, sku, tip, product_master_id, qr_token, created_at, materijali_struktura, mats")
-                    .order("id", { ascending: false });
+                // Ako neka kolona fali u šemi, automatski padamo na "*".
+                const LIGHT = "id, naziv, kupac, sku, tip, product_master_id, qr_token, created_at, materijali_struktura, mats";
+                let resp = await supabase.from("proizvodi").select(LIGHT).order("id", { ascending: false });
+                if (resp.error) resp = await supabase.from("proizvodi").select("*").order("id", { ascending: false });
+                const { data, error } = resp;
                 if (error) throw error;
                 if (ziv) setProizvodi(Array.isArray(data) ? data : []);
             } catch (e) {

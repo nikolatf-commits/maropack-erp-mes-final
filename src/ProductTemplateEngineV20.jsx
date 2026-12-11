@@ -3431,10 +3431,12 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
             // Product Master je tabela proizvodi. Ne koristimo vise proizvodi_template.
             // LAGANA lista: NE povlačimo teški JSON (res, standardi) za svaki red — samo
             // polja za prikaz. Pun templejt se dovuče tek kad se klikne (punTemplejt).
-            // Ovo drži listu brzom i na 1000+ proizvoda.
-            const { data, error } = await supabase.from("proizvodi")
-                .select("id, naziv, tip, kupac, sku, template_id, template_version, product_master_id, created_at, sir, sirina, status, operacije, materijali_struktura, mats")
-                .order("created_at", { ascending: false });
+            // Ovo drži listu brzom i na 1000+ proizvoda. Ako neka kolona ne postoji u šemi,
+            // automatski padamo na "*" (staro ponašanje) da ekran ne pukne.
+            const LIGHT = "id, naziv, tip, kupac, sku, template_id, template_version, product_master_id, created_at, sir, status, materijali_struktura, mats";
+            let resp = await supabase.from("proizvodi").select(LIGHT).order("created_at", { ascending: false });
+            if (resp.error) resp = await supabase.from("proizvodi").select("*").order("created_at", { ascending: false });
+            const { data, error } = resp;
             if (error) throw error;
             const mapped = (Array.isArray(data) ? data : []).map(r => {
                 const std = r.standardi || {};
