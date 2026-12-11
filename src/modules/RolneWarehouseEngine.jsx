@@ -1599,6 +1599,11 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
         if (Object.prototype.hasOwnProperty.call(updates, "status")) {
             payload.status = toDbStatus(updates.status || "Na stanju");
         }
+        // Oslobađanje rezervacije (povrat: nalog je urađen) — ostatak je slobodan na stanju.
+        if (updates.clearReservation) {
+            payload.rezervisano = null;
+            payload.dodeljeno_nalogu = null;
+        }
         if (Object.prototype.hasOwnProperty.call(updates, "napomena")) {
             // Ako je prosleđen updates.napomenaAkcija (npr. "Povrat", "Popis", "Unos"),
             // NOVA napomena se DODAJE na postojeću (akumulacija), inače se postavlja direktno.
@@ -2727,7 +2732,10 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
         const potrosenoM = Math.max(0, Math.round(staroM - meters));
         const potrosenoKg = Math.max(0, Math.round((staroKg - kg) * 100) / 100);
         const novaLokacija = String(effectiveForm?.lokacija || povratForm?.lokacija || povratRoll.lokacija || "Magacin").trim();
-        const napomena = effectiveForm.napomena || povratForm.napomena || "Povrat u magacin";
+        // Za koji nalog je rolna bila iskorišćena (upisuje se u napomenu pri povratu).
+        const nalogRef = String(povratRoll?.dodeljeno_nalogu || povratRoll?.master_nalog_id || "").trim();
+        const napomena = (effectiveForm.napomena || povratForm.napomena || "Povrat u magacin")
+            + (nalogRef ? (" · iskorišćeno za nalog " + nalogRef) : "");
 
         try {
             const updated = await persistRollState(povratRoll, {
@@ -2737,6 +2745,8 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
                 status: "Na stanju",
                 napomena,
                 napomenaAkcija: "Povrat",
+                // Nalog je urađen → rolna više NIJE rezervisana; ostatak ide kao slobodan na stanje.
+                clearReservation: true,
             });
 
             await logHistory({
