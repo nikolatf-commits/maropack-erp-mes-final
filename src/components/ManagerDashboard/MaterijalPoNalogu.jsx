@@ -93,42 +93,65 @@ export default function MaterijalPoNalogu({ msg }) {
             const potrM = porM * (1 + skartPct / 100);
             const potrKg = porKg * (1 + skartPct / 100);
 
-            // UTROŠENO — iz povrata (stara − nova metraža) + cele iskorišćene rolne
+            // ROLNE VEZANE ZA NALOG — glavni izvor je materijal_stavke (rezervisano/izdato po rolni).
+            const STAVKE_COLS = "rolna_id, br_rolne, sirina, alocirano_m, izdato_m, otpad_m, kg_po_m, sloj, status";
+            let stavke = [];
+            if (broj) {
+                let rs = await supabase.from("materijal_stavke").select(STAVKE_COLS).eq("nalog_ref", broj);
+                if (!rs.data || !rs.data.length) { const rs2 = await supabase.from("materijal_stavke").select(STAVKE_COLS).ilike("nalog_ref", broj + "%"); if (rs2.data) rs = rs2; }
+                stavke = rs.data || [];
+            }
+            // detalji rolni iz magacina (po rolna_id)
+            const rids = Array.from(new Set(stavke.map(s => s.rolna_id).filter(x => x != null)));
+            const magById = {};
+            if (rids.length) {
+                const rm = await supabase.from("magacin").select("id, br_rolne, sirina, vrsta, oznaka_materijala, oznaka, metraza, metraza_ost, kg_neto, kg, status").in("id", rids);
+                (rm.data || []).forEach(m => { magById[String(m.id)] = m; });
+            }
+            // POVRATI (stvarno potrošeno) — po nalogu, grupisano po rolni
             let pov = [];
             if (broj) {
-                let rp = await supabase.from("povrati_magacin").select("*").eq("nalog_ref", broj);
-                if ((!rp.data || !rp.data.length)) { const rp2 = await supabase.from("povrati_magacin").select("*").ilike("nalog_ref", broj + "%"); if (rp2.data) rp = rp2; }
+                const PCOLS = "rolna_id, br_rolne, sirina, vrsta, oznaka, potroseno_m, potroseno_kg, metri";
+                let rp = await supabase.from("povrati_magacin").select(PCOLS).eq("nalog_ref", broj);
+                if (!rp.data || !rp.data.length) { const rp2 = await supabase.from("povrati_magacin").select(PCOLS).ilike("nalog_ref", broj + "%"); if (rp2.data) rp = rp2; }
                 pov = rp.data || [];
             }
-            let iskRolne = [];
-            if (broj) {
-                const rm = await supabase.from("magacin").select("br_rolne, sirina, vrsta, oznaka_materijala, oznaka, metraza, metraza_ost, kg_neto, kg, status, dodeljeno_nalogu")
-                    .ilike("dodeljeno_nalogu", "%" + broj + "%");
-                iskRolne = (rm.data || []).filter(r => /iskoris|iskorišć/i.test(String(r.status || "")));
+            const povById = {};
+            pov.forEach(p => { const k = p.rolna_id != null ? String(p.rolna_id) : ("br:" + (p.br_rolne || "")); if (!povById[k]) povById[k] = { m: 0, kg: 0 }; povById[k].m += n2(p.potroseno_m); povById[k].kg += n2(p.potroseno_kg); });
+
+            // agregiraj materijal_stavke po rolni (više slojeva istog naloga može da deli rolnu)
+            const poRolni = {};
+            stavke.forEach((s, i) => {
+                const k = s.rolna_id != null ? String(s.rolna_id) : ("br:" + (s.br_rolne || i));
+                if (!poRolni[k]) poRolni[k] = { key: k, rolna_id: s.rolna_id, br: s.br_rolne, sirina: n2(s.sirina), kgPoM: n2(s.kg_po_m), aloc: 0, izd: 0, otp: 0 };
+                poRolni[k].aloc += n2(s.alocirano_m); poRolni[k].izd += n2(s.izdato_m); poRolni[k].otp += n2(s.otpad_m);
+                if (!poRolni[k].kgPoM) poRolni[k].kgPoM = n2(s.kg_po_m);
+            });
+            // ako nema materijal_stavke ali ima povrata — prikaži bar povraćene rolne
+            if (!Object.keys(poRolni).length && pov.length) {
+                pov.forEach((p, i) => { const k = p.rolna_id != null ? String(p.rolna_id) : ("br:" + (p.br_rolne || i)); poRolni[k] = { key: k, rolna_id: p.rolna_id, br: p.br_rolne, sirina: n2(p.sirina), kgPoM: 0, aloc: 0, izd: 0, otp: 0 }; });
             }
 
-            // rolne (spoj povrata + cele iskorišćene)
-            const rolne = [];
-            pov.forEach(p => rolne.push({
-                br: p.br_rolne || p.qr || "—",
-                sirina: n2(p.sirina) || sirina,
-                mat: [p.vrsta, p.oznaka].filter(Boolean).join(" ") || imeMaterijala(full),
-                m: n2(p.potroseno_m),
-                kg: n2(p.potroseno_kg),
-                ostatak: n2(p.metri) > 0 ? (fmt(p.metri) + " m vraćeno") : "—",
-                izvor: "povrat",
-            }));
-            iskRolne.forEach(r => rolne.push({
-                br: r.br_rolne || "—",
-                sirina: n2(r.sirina) || sirina,
-                mat: [r.vrsta, r.oznaka_materijala || r.oznaka].filter(Boolean).join(" ") || imeMaterijala(full),
-                m: n2(r.metraza) || n2(r.metraza_ost),
-                kg: n2(r.kg_neto) || n2(r.kg),
-                ostatak: "cela iskorišćena",
-                izvor: "iskorišćeno",
-            }));
+            const rolne = Object.keys(poRolni).map(k => {
+                const r = poRolni[k];
+                const mag = r.rolna_id != null ? magById[String(r.rolna_id)] : null;
+                const pv = povById[k] || povById["br:" + (r.br || "")] || null;
+                const utro_m = (pv && pv.m > 0) ? pv.m : r.izd;                 // stvarno: povrat (stara−nova) ili izdato
+                const utro_kg = (pv && pv.kg > 0) ? pv.kg : (r.izd * (r.kgPoM || 0));
+                return {
+                    br: r.br || (mag && mag.br_rolne) || "—",
+                    sirina: r.sirina || (mag && n2(mag.sirina)) || sirina,
+                    mat: (mag ? [mag.vrsta, mag.oznaka_materijala || mag.oznaka].filter(Boolean).join(" ") : "") || imeMaterijala(full),
+                    rez: r.aloc,
+                    m: utro_m,
+                    kg: utro_kg,
+                    status: (pv && pv.m > 0) ? "vraćeno / utrošeno" : (r.izd > 0 ? "izdato" : "rezervisano"),
+                };
+            });
             const utroM = rolne.reduce((a, r) => a + r.m, 0);
             const utroKg = rolne.reduce((a, r) => a + r.kg, 0);
+            const rezM = rolne.reduce((a, r) => a + r.rez, 0);
+            const imaPotrosnje = utroM > 0 || utroKg > 0;
 
             // ŠKART iz QR-a (operativni_nalozi.skart + skart_jed)
             let qrSkartM = 0, qrSkartKg = 0;
@@ -137,32 +160,31 @@ export default function MaterijalPoNalogu({ msg }) {
                 const v = n2(o.skart); if (!v) return;
                 if (String(o.skart_jed || "").toLowerCase() === "kg") qrSkartKg += v; else qrSkartM += v;
             });
-            // preračun QR škarta u drugu jedinicu (za prikaz)
             const kgPoM = sirina > 0 && gsum > 0 ? (sirina / 1000) * gsum / 1000 : 0;
             if (qrSkartM && !qrSkartKg && kgPoM) qrSkartKg = qrSkartM * kgPoM;
             if (qrSkartKg && !qrSkartM && kgPoM) qrSkartM = qrSkartKg / kgPoM;
 
-            // OTPAD = utrošeno − poručeno
-            const otpadKg = utroKg - porKg;
-            const otpadM = utroM - porM;
-            const otpadPct = porKg > 0 ? (otpadKg / porKg) * 100 : (porM > 0 ? (otpadM / porM) * 100 : 0);
+            // OTPAD = utrošeno − poručeno (samo kad postoji potrošnja)
+            const otpadKg = imaPotrosnje ? (utroKg - porKg) : 0;
+            const otpadM = imaPotrosnje ? (utroM - porM) : 0;
+            const otpadPct = (imaPotrosnje && porKg > 0) ? (otpadKg / porKg) * 100 : 0;
 
-            // po širini
+            // po širini (utrošeno)
             const poSirini = {};
             rolne.forEach(r => {
                 const k = String(Math.round(r.sirina) || sirina);
-                if (!poSirini[k]) poSirini[k] = { sirina: k, m: 0, kg: 0 };
-                poSirini[k].m += r.m; poSirini[k].kg += r.kg;
+                if (!poSirini[k]) poSirini[k] = { sirina: k, m: 0, kg: 0, rez: 0 };
+                poSirini[k].m += r.m; poSirini[k].kg += r.kg; poSirini[k].rez += r.rez;
             });
 
             setDet({
                 broj, kupac: full.kupac || "", proizvod: full.proizvod || full.naziv || "", mat: imeMaterijala(full),
                 sirina, skartPct,
-                porM, porKg, potrM, potrKg, utroM, utroKg,
+                porM, porKg, potrM, potrKg, utroM, utroKg, rezM, imaPotrosnje,
                 otpadM, otpadKg, otpadPct,
                 qrSkartM, qrSkartKg,
                 rolne, poSirini: Object.values(poSirini),
-                nemaUtroska: !rolne.length,
+                nemaRolni: !rolne.length,
             });
         } catch (e) {
             msg && msg("Greška pri učitavanju materijala naloga: " + (e?.message || e), "err");
@@ -206,24 +228,31 @@ export default function MaterijalPoNalogu({ msg }) {
                         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 12, marginBottom: 16 }}>
                             <T tl="Poručeno (materijal, bez škarta)" v={fmt(det.porM)} u="m" sub={fmt(det.porKg, 1) + " kg"} color="#1d4ed8" />
                             <T tl={"Potrebno (sa škartom " + fmt(det.skartPct) + "%)"} v={fmt(det.potrM)} u="m" sub={fmt(det.potrKg, 1) + " kg"} />
-                            <T tl="Utrošeno (stvarno sa rolni)" v={fmt(det.utroM)} u="m" sub={fmt(det.utroKg, 1) + " kg · " + det.rolne.length + " rolni"} />
-                            <T tl="Otpad (utrošeno − poručeno)" v={(det.otpadKg >= 0 ? "+" : "") + fmt(det.otpadKg, 1)} u="kg"
-                                sub={(det.otpadM >= 0 ? "+" : "") + fmt(det.otpadM) + " m · " + fmt(det.otpadPct, 1) + "%"} color={otpBoja} />
+                            <T tl="Utrošeno (stvarno sa rolni)" v={det.imaPotrosnje ? fmt(det.utroM) : "0"} u="m"
+                                sub={det.imaPotrosnje ? (fmt(det.utroKg, 1) + " kg · " + det.rolne.length + " rolni") : (det.rolne.length ? (det.rolne.length + " rolni rezervisano · još bez potrošnje") : "nema vezanih rolni")} />
+                            <T tl="Otpad (utrošeno − poručeno)" v={det.imaPotrosnje ? ((det.otpadKg >= 0 ? "+" : "") + fmt(det.otpadKg, 1)) : "—"} u={det.imaPotrosnje ? "kg" : ""}
+                                sub={det.imaPotrosnje ? ((det.otpadM >= 0 ? "+" : "") + fmt(det.otpadM) + " m · " + fmt(det.otpadPct, 1) + "%") : "nalog još nije u potrošnji"} color={det.imaPotrosnje ? otpBoja : "#94a3b8"} />
                         </div>
 
-                        <div style={{ fontSize: 12.5, padding: "9px 12px", borderRadius: 8, marginBottom: 16, background: prekoracenje ? "#fef2f2" : "#f0fdf4", color: prekoracenje ? "#991b1b" : "#14532d", borderLeft: "4px solid " + otpBoja }}>
-                            <b>Stvarni otpad {fmt(det.otpadPct, 1)}%</b> vs planirani škart {fmt(det.skartPct)}% — {prekoracenje ? "probijanje plana" : "u okviru plana"}.
-                            {(det.qrSkartM || det.qrSkartKg) ? <> &nbsp;·&nbsp; prijavljeni škart (QR): {fmt(det.qrSkartKg, 1)} kg / {fmt(det.qrSkartM)} m.</> : <> &nbsp;·&nbsp; QR škart nije prijavljen.</>}
-                        </div>
+                        {det.imaPotrosnje ? (
+                            <div style={{ fontSize: 12.5, padding: "9px 12px", borderRadius: 8, marginBottom: 16, background: prekoracenje ? "#fef2f2" : "#f0fdf4", color: prekoracenje ? "#991b1b" : "#14532d", borderLeft: "4px solid " + otpBoja }}>
+                                <b>Stvarni otpad {fmt(det.otpadPct, 1)}%</b> vs planirani škart {fmt(det.skartPct)}% — {prekoracenje ? "probijanje plana" : "u okviru plana"}.
+                                {(det.qrSkartM || det.qrSkartKg) ? <> &nbsp;·&nbsp; prijavljeni škart (QR): {fmt(det.qrSkartKg, 1)} kg / {fmt(det.qrSkartM)} m.</> : <> &nbsp;·&nbsp; QR škart nije prijavljen.</>}
+                            </div>
+                        ) : (
+                            <div style={{ fontSize: 12.5, padding: "9px 12px", borderRadius: 8, marginBottom: 16, background: "#eff6ff", color: "#1e3a8a", borderLeft: "4px solid #60a5fa" }}>
+                                Nalog još nema zabeleženu potrošnju (rolne su rezervisane/izdate, ali nema povrata ni iskorišćenih rolni). Otpad će se izračunati čim se uradi povrat ili se rolna zatvori.
+                            </div>
+                        )}
 
-                        <div style={{ fontSize: 12, fontWeight: 900, color: "#334155", textTransform: "uppercase", letterSpacing: ".3px", margin: "4px 0 6px" }}>Rolne korišćene na nalogu</div>
-                        {det.nemaUtroska
-                            ? <div style={{ padding: 16, color: "#b45309", background: "#fff7ed", borderRadius: 8, fontWeight: 700, fontSize: 12.5 }}>Nema zabeležene potrošnje (povrata ni iskorišćenih rolni) za ovaj nalog.</div>
+                        <div style={{ fontSize: 12, fontWeight: 900, color: "#334155", textTransform: "uppercase", letterSpacing: ".3px", margin: "4px 0 6px" }}>Rolne vezane za nalog</div>
+                        {det.nemaRolni
+                            ? <div style={{ padding: 16, color: "#b45309", background: "#fff7ed", borderRadius: 8, fontWeight: 700, fontSize: 12.5 }}>Nema rolni vezanih za ovaj nalog (ni rezervisanih ni utrošenih). Rolne se vežu u koraku „Materijal za naloge" / rezervacijom.</div>
                             : (
                                 <div style={{ overflowX: "auto" }}>
                                     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
                                         <thead><tr style={{ background: "#1d4ed80f", color: "#1d4ed8" }}>
-                                            {["Br. rolne", "Vrsta / oznaka", "Širina", "Uzeto m", "Uzeto kg", "Povrat / ostatak"].map((h, i) =>
+                                            {["Br. rolne", "Vrsta / oznaka", "Širina", "Rezervisano m", "Utrošeno m", "Utrošeno kg", "Status"].map((h, i) =>
                                                 <th key={i} style={{ textAlign: i < 2 ? "left" : "center", padding: "7px 8px", fontSize: 10, fontWeight: 800, textTransform: "uppercase", borderBottom: "1px solid #e6eaf0" }}>{h}</th>)}
                                         </tr></thead>
                                         <tbody>
@@ -232,13 +261,15 @@ export default function MaterijalPoNalogu({ msg }) {
                                                     <td style={{ padding: "7px 8px", fontWeight: 700 }}>{r.br}</td>
                                                     <td style={{ padding: "7px 8px" }}>{r.mat}</td>
                                                     <td style={{ padding: "7px 8px", textAlign: "center" }}>{fmt(r.sirina)} mm</td>
-                                                    <td style={{ padding: "7px 8px", textAlign: "center" }}>{fmt(r.m)}</td>
-                                                    <td style={{ padding: "7px 8px", textAlign: "center" }}>{fmt(r.kg, 1)}</td>
-                                                    <td style={{ padding: "7px 8px", textAlign: "center", color: "#64748b" }}>{r.ostatak}</td>
+                                                    <td style={{ padding: "7px 8px", textAlign: "center" }}>{r.rez ? fmt(r.rez) : "—"}</td>
+                                                    <td style={{ padding: "7px 8px", textAlign: "center" }}>{r.m ? fmt(r.m) : "—"}</td>
+                                                    <td style={{ padding: "7px 8px", textAlign: "center" }}>{r.kg ? fmt(r.kg, 1) : "—"}</td>
+                                                    <td style={{ padding: "7px 8px", textAlign: "center", color: "#64748b" }}>{r.status}</td>
                                                 </tr>
                                             ))}
                                             <tr style={{ borderTop: "2px solid #c7d7f5", background: "#eef4ff", fontWeight: 900, color: "#1e3a8a" }}>
-                                                <td colSpan={3} style={{ padding: "7px 8px", textAlign: "right" }}>UKUPNO UTROŠENO</td>
+                                                <td colSpan={3} style={{ padding: "7px 8px", textAlign: "right" }}>UKUPNO</td>
+                                                <td style={{ padding: "7px 8px", textAlign: "center" }}>{fmt(det.rezM)}</td>
                                                 <td style={{ padding: "7px 8px", textAlign: "center" }}>{fmt(det.utroM)}</td>
                                                 <td style={{ padding: "7px 8px", textAlign: "center" }}>{fmt(det.utroKg, 1)}</td>
                                                 <td></td>
