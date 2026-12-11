@@ -3429,8 +3429,12 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
     async function loadTemplates() {
         try {
             // Product Master je tabela proizvodi. Ne koristimo vise proizvodi_template.
+            // LAGANA lista: NE povlačimo teški JSON (res, standardi) za svaki red — samo
+            // polja za prikaz. Pun templejt se dovuče tek kad se klikne (punTemplejt).
+            // Ovo drži listu brzom i na 1000+ proizvoda.
             const { data, error } = await supabase.from("proizvodi")
-                .select("*").order("created_at", { ascending: false });
+                .select("id, naziv, tip, kupac, sku, template_id, template_version, product_master_id, created_at, sir, sirina, status, operacije, materijali_struktura, mats")
+                .order("created_at", { ascending: false });
             if (error) throw error;
             const mapped = (Array.isArray(data) ? data : []).map(r => {
                 const std = r.standardi || {};
@@ -3469,6 +3473,29 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
             setSaved([]);
             msg && msg("Product Master baza nije dostupna: " + (e?.message || e), "err");
         }
+    }
+
+    // Dovuče PUN templejt (res/standardi) za JEDAN proizvod — tek kad korisnik klikne
+    // „Otvori" / „Kalkulacija" / „Ponuda". Lista ostaje lagana.
+    async function punTemplejt(t) {
+        try {
+            const id = t.db_id || t.id;
+            if (id == null) return t;
+            const { data: r } = await supabase.from("proizvodi").select("*").eq("id", id).single();
+            if (!r) return t;
+            const std = r.standardi || {}, rec = std.record || {};
+            const tip = r.tip || std.tip || rec.tip || rec.data?.type || t.tip || "folija";
+            const layers = r.materijali_struktura || r.mats || rec.data?.[tip]?.layers || (r.res?.template?.[tip]?.layers) || [];
+            const dataForm = rec.data || r.res?.template || {
+                type: tip, naziv: r.naziv || "", kupac: r.kupac || "", sifra: r.sku || "",
+                product_master_id: r.product_master_id || ('PROD-' + r.id),
+                template_id: r.template_id || ('TPL-' + r.id),
+                template_version: r.template_version || 'V1',
+                idealnaSirinaMaterijala: r.sir || r.sirina || "",
+                [tip]: { layers },
+            };
+            return { ...t, tip, data: dataForm, operacije: r.operacije || rec.operacije || t.operacije };
+        } catch (e) { return t; }
     }
 
     useEffect(() => { loadTemplates(); /* eslint-disable-next-line */ }, []);
@@ -5439,9 +5466,9 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                         <div style={{ color: "#64748b", fontSize: 12, marginTop: 4 }}>ID: {t.product_master_id || t.id} · verzija: {t.template_version || "V26"} · sačuvano: {t.created_at ? new Date(t.created_at).toLocaleDateString("sr-RS") : "—"}</div>
                     </div>
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                        <button onClick={() => { setForm({ ...clone(defaultForm), ...clone(t.data) }); setActiveTab(t.tip); msg && msg("Template učitan"); }} style={{ border: "1px solid #cbd5e1", background: "#fff", borderRadius: 8, padding: "8px 12px", fontWeight: 800, cursor: "pointer" }}>📝 Otvori</button>
-                        <button onClick={() => createCalculationFromTemplate(t)} style={{ border: "none", background: GREEN, color: "#fff", borderRadius: 8, padding: "8px 12px", fontWeight: 900, cursor: "pointer" }}>🧮 Kreiraj kalkulaciju</button>
-                        <button onClick={() => createOfferDraft(t)} style={{ border: "none", background: BLUE, color: "#fff", borderRadius: 8, padding: "8px 12px", fontWeight: 900, cursor: "pointer" }}>📄 Kreiraj ponudu</button>
+                        <button onClick={async () => { const full = await punTemplejt(t); setForm({ ...clone(defaultForm), ...clone(full.data) }); setActiveTab(full.tip || t.tip); msg && msg("Template učitan"); }} style={{ border: "1px solid #cbd5e1", background: "#fff", borderRadius: 8, padding: "8px 12px", fontWeight: 800, cursor: "pointer" }}>📝 Otvori</button>
+                        <button onClick={async () => createCalculationFromTemplate(await punTemplejt(t))} style={{ border: "none", background: GREEN, color: "#fff", borderRadius: 8, padding: "8px 12px", fontWeight: 900, cursor: "pointer" }}>🧮 Kreiraj kalkulaciju</button>
+                        <button onClick={async () => createOfferDraft(await punTemplejt(t))} style={{ border: "none", background: BLUE, color: "#fff", borderRadius: 8, padding: "8px 12px", fontWeight: 900, cursor: "pointer" }}>📄 Kreiraj ponudu</button>
                         <button onClick={async () => {
                             const next = saved.filter(x => x.id !== t.id);
                             setSaved(next);   // trenutno ukloni iz prikaza
@@ -6054,7 +6081,7 @@ function TextArea({ label, value, onChange, placeholder = "", rows = 3 }) {
             style={{ ...fieldStyle(), minHeight: 68, resize: "vertical", lineHeight: 1.45, fontFamily: "inherit" }} /></div>;
 }
 
-var BOJE_CENE_TMPL = { cmyk: 5, pantone: 7.5, gold: 9, lak: 3, bela: 5, razr: 1.5 };
+var BOJE_CENE_TMPL = { cmyk: 6, pantone: 6, gold: 9, lak: 3, bela: 4, razr: 1.5 };
 function bojeNum(v) { var n = parseFloat(String(v == null ? "" : v).replace(/\s/g, "").replace(",", ".")); return isFinite(n) ? n : 0; }
 function bojeJeLak(b) { return /lak/.test(((b.tip || "") + (b.oznaka || "")).toLowerCase()); }
 function bojeJeBela(b) { return /bela|bijel|white/.test(((b.tip || "") + " " + (b.oznaka || "")).toLowerCase()); }
@@ -6181,8 +6208,10 @@ function BojeStampeEditor({ value, onChange, kontekst }) {
                     <div style={{ background: "#eff6ff", padding: "7px 11px", fontWeight: 900, color: "#1d4ed8", fontSize: 12.5, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
                         <span>🎨 Potrošnja i cena boje (procena)</span>
                         <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: "#475569", fontWeight: 700 }}>
-                            Količina (m štampe):
-                            <input value={kolM} placeholder={bojeNum(potro.L) > 0 ? ("poručeno " + fmt(potro.L, 0)) : "npr. 39426"} onChange={(e) => setKolM(e.target.value)}
+                            Metri štampe{kolM === "" && bojeNum(K.kolicinaM) > 0 ? " (auto)" : ""}:
+                            <input value={kolM !== "" ? kolM : (bojeNum(K.kolicinaM) > 0 ? String(Math.round(bojeNum(K.kolicinaM))) : "")}
+                                placeholder="npr. 39426" title="Automatski iz poručene količine; možeš promeniti za procenu"
+                                onChange={(e) => setKolM(e.target.value)}
                                 style={{ width: 118, padding: "5px 7px", border: "1px solid #cbd5e1", borderRadius: 7, fontSize: 12, fontWeight: 700, textAlign: "right" }} />
                         </span>
                     </div>

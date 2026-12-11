@@ -315,7 +315,11 @@ export default function ObjedinjenNalog({ msg, operater }) {
         let ziv = true;
         (async () => {
             try {
-                const { data, error } = await supabase.from("proizvodi").select("*").order("id", { ascending: false });
+                // LAGANO: samo polja za padajuću listu kupaca i filter po tipu.
+                // Pun recept (res/standardi) dovlači se tek za IZABRANOG kupca (ispod).
+                const { data, error } = await supabase.from("proizvodi")
+                    .select("id, naziv, kupac, sku, tip, product_master_id, materijali_struktura, mats")
+                    .order("id", { ascending: false });
                 if (error) throw error;
                 if (ziv) setProizvodi(Array.isArray(data) ? data : []);
             } catch (e) { if (ziv) { setGreska(e.message || "Greška pri učitavanju"); setProizvodi([]); } }
@@ -331,11 +335,24 @@ export default function ObjedinjenNalog({ msg, operater }) {
         return Array.from(s).sort((a, b) => a.localeCompare(b, "sr"));
     }, [folijaProizvodi]);
 
-    const proizvodiKupca = useMemo(() => {
-        if (!kupac) return [];
-        const norm = (s) => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
-        return folijaProizvodi.filter(p => norm(p.kupac) === norm(kupac));
-    }, [folijaProizvodi, kupac]);
+    // PUN recept samo za IZABRANOG kupca — dovuče se kad se izabere kupac (par proizvoda),
+    // umesto da se ceo JSON svih proizvoda vuče na startu. Skalira i na 1000+ proizvoda.
+    const [proizvodiKupca, setProizvodiKupca] = useState([]);
+    useEffect(() => {
+        let ziv = true;
+        (async () => {
+            if (!kupac) { setProizvodiKupca([]); return; }
+            const norm = (s) => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+            const ids = folijaProizvodi.filter(p => norm(p.kupac) === norm(kupac)).map(p => p.id);
+            if (!ids.length) { if (ziv) setProizvodiKupca([]); return; }
+            try {
+                const { data } = await supabase.from("proizvodi").select("*").in("id", ids).order("id", { ascending: false });
+                if (ziv) setProizvodiKupca(Array.isArray(data) ? data : []);
+            } catch (e) { if (ziv) setProizvodiKupca([]); }
+        })();
+        return () => { ziv = false; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [kupac, folijaProizvodi]);
 
     // Init/prefill editable vrednosti za proizvode kupca
     useEffect(() => {

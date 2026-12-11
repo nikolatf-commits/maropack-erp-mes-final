@@ -203,7 +203,11 @@ export default function ListaProizvodaKupci({ msg }) {
         let ziv = true;
         (async () => {
             try {
-                const { data, error } = await supabase.from("proizvodi").select("*").order("id", { ascending: false });
+                // LAGANO: samo polja za prikaz + slojevi (materijali_struktura/mats) za pills.
+                // NE povlačimo teški JSON (res/standardi) — izvuciSlojeve ima fallback na te kolone.
+                const { data, error } = await supabase.from("proizvodi")
+                    .select("id, naziv, kupac, sku, tip, product_master_id, qr_token, created_at, materijali_struktura, mats")
+                    .order("id", { ascending: false });
                 if (error) throw error;
                 if (ziv) setProizvodi(Array.isArray(data) ? data : []);
             } catch (e) {

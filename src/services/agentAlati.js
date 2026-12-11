@@ -444,7 +444,7 @@ export const ALATI = {
 
     potrosnja_boje: {
         cita: true,
-        opis: "Računa POTROŠNJU i CENU boje i LAKA za proizvod, po recepturi iz templejta (štampa). Formula (ista kao na radnom nalogu): Boja+Razređivač (kg) = površina(m²) × pokrivenost(%) × aniloks × faktor 0,855 ÷ 1000, gde je površina = dužina × ŠIRINA ŠTAMPE. Boja i Razређivač se razdvoje po ODNOSU (podrazumevano 1:1, Bela/Lak 1:2). Cena boje po TIPU (€/kg): CMYK 5, Pantone 7,5, Gold/metalik 9, Bela 5, Lak 3. Trošak = Boja (kg) × cena boje + Razређivač (kg) × 1,5 €/kg; boja, lak i razређivač se prikazuju odvojeno i zbrajaju u ukupno. BEZ količine vraća cenu PO KG PROIZVODA (ne zavisi od količine) i potrošnju po dužnom metru; SA kolicina_m ili kolicina_kg vraća i apsolutne kilograme i evre za tu seriju. LAK je uvek prikazan odvojeno od boje. Koristi kad korisnik pita: koliko boje/laka ide na proizvod X, koliko košta boja za maxi spanać, koja je cena boje po kg, koliko ćemo potrošiti boje za tu količinu, koliko evra je boja na toj seriji.",
+        opis: "Računa POTROŠNJU i CENU boje i LAKA za proizvod, po recepturi iz templejta (štampa). Formula (ista kao na radnom nalogu): Boja+Razređivač (kg) = površina(m²) × pokrivenost(%) × aniloks × faktor 0,855 ÷ 1000, gde je površina = dužina × ŠIRINA ŠTAMPE. Boja i Razређivač se razdvoje po ODNOSU (podrazumevano 1:1, Bela/Lak 1:2). Cena boje po TIPU (€/kg): CMYK 6, Pantone 6, Gold/metalik 9, Bela 4, Lak 3. Trošak = Boja (kg) × cena boje + Razређivač (kg) × 1,5 €/kg; boja, lak i razређivač se prikazuju odvojeno i zbrajaju u ukupno. BEZ količine vraća cenu PO KG PROIZVODA (ne zavisi od količine) i potrošnju po dužnom metru; SA kolicina_m ili kolicina_kg vraća i apsolutne kilograme i evre za tu seriju. LAK je uvek prikazan odvojeno od boje. Koristi kad korisnik pita: koliko boje/laka ide na proizvod X, koliko košta boja za maxi spanać, koja je cena boje po kg, koliko ćemo potrošiti boje za tu količinu, koliko evra je boja na toj seriji.",
         ulaz: {
             naziv: { type: "string", description: "Deo naziva proizvoda (npr. SPANAC)" },
             proizvod_id: { type: "string", description: "ID proizvoda (preskače pretragu po nazivu)" },
@@ -473,7 +473,7 @@ export const ALATI = {
             if (!boje.length) return { proizvod: t.naziv, greska: "Templejt ovog proizvoda nema unete boje (štampa)." };
 
             const FAKT = 0.855;
-            const CENE = { cmyk: 5, pantone: 7.5, gold: 9, lak: 3, bela: 5, razr: 1.5 };
+            const CENE = { cmyk: 6, pantone: 6, gold: 9, lak: 3, bela: 4, razr: 1.5 };
             const jeLak = (b) => /lak/.test(((b.tip || "") + (b.oznaka || "")).toLowerCase());
             const jeBela = (b) => /bela|bijel|white/.test(((b.tip || "") + " " + (b.oznaka || "")).toLowerCase());
             const cenaKg = (b) => {

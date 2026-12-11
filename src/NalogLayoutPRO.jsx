@@ -1027,7 +1027,7 @@ function pMat(D) {
 // podela na Boju i Razređivač po odnosu (default 1:1, Bela/Lak 1:2). Faktor proveren na nalozima = 0,855.
 var BOJA_FAKTOR = 0.855;
 // Cene boje po kg (€). Menjaju se ovde na jednom mestu.
-var CENE_BOJE = { cmyk: 5, pantone: 7.5, gold: 9, lak: 3, bela: 5, razr: 1.5 };
+var CENE_BOJE = { cmyk: 6, pantone: 6, gold: 9, lak: 3, bela: 4, razr: 1.5 };
 function cenaBojePoKg(b, cene) {
     var tip = String(b.tip || '').toLowerCase();
     var oz = String(b.oznaka || '').trim().toLowerCase();
@@ -1093,7 +1093,7 @@ function potrosnjaBoje(D) {
             + '<td class="n" style="font-weight:800">' + ((pf > 0 && anil > 0) ? fmt2(eurRow) + ' €' : '—') + '</td></tr>';
     }).join('');
     var head = '<thead><tr>'
-        + ['RB', 'Naziv boje', 'Pokrivenost', 'Aniloks', 'Boja+Razr, kg', 'Boja, kg', 'Razređivač, kg', 'Odnos', 'Cena boje €/kg', 'Trošak boje €', 'Trošak razr. €', 'Trošak €']
+        + ['RB', 'Naziv boje', 'Pokriv.', 'Anil.', 'B+R kg', 'Boja kg', 'Razr. kg', 'Odnos', 'Cena €/kg', 'Tr. boje €', 'Tr. razr. €', 'Tr. ukupno €']
             .map(function (t, i) { return '<th style="text-align:' + (i === 1 ? 'left' : 'center') + ';background:' + c + '12;color:' + c + '">' + t + '</th>'; }).join('')
         + '</tr></thead>';
     var foot = '<tr style="font-weight:900;background:#f8fafc"><td colspan="2" style="text-align:right">UKUPNO</td>'
@@ -1119,7 +1119,12 @@ function potrosnjaBoje(D) {
     var nap = ima
         ? '<div class="ulaz" style="margin-top:6px;font-size:11px">Površina ' + fmt2(povrsina) + ' m² (dužina ' + fmtN(D.metriMat) + ' m × ' + sirNapomena + ') · faktor ' + String(faktor).replace('.', ',') + '. Boja+Razr = površina × pokrivenost × aniloks × faktor.</div>'
         : '<div class="ulaz" style="margin-top:6px;font-size:11px;color:#b45309">Unesi pokrivenost (%) po boji u editoru boja da se potrošnja izračuna.</div>';
-    return '<div class="sec">' + secH(4, c, 'Potrošnja i cena boje', 'pokrivenost × aniloks × površina × faktor') + '<table>' + head + '<tbody>' + rows + foot + '</tbody></table>' + cenaBox + nap + '</div>';
+    var colg = '<colgroup>'
+        + '<col style="width:3.2%"><col style="width:16%"><col style="width:7.5%"><col style="width:5.5%">'
+        + '<col style="width:8.5%"><col style="width:8%"><col style="width:8.5%"><col style="width:6%">'
+        + '<col style="width:8.8%"><col style="width:8.8%"><col style="width:8.8%"><col style="width:9.9%">'
+        + '</colgroup>';
+    return '<div class="sec">' + secH(4, c, 'Potrošnja i cena boje', 'pokrivenost × aniloks × površina × faktor') + '<table class="boje-potro">' + colg + head + '<tbody>' + rows + foot + '</tbody></table>' + cenaBox + nap + '</div>';
 }
 
 function pStampa(D) {
@@ -2371,6 +2376,9 @@ const V6_CSS = `
 .nv6 .sec-h .rule{flex:1;height:1px;background:var(--line)}
 .nv6 .sec-h .src{font-size:10px;font-weight:800;color:#16a34a;background:#dcfce7;border-radius:5px;padding:2px 7px}
 .nv6 table{width:100%;border-collapse:collapse;font-size:13px;table-layout:auto;max-width:100%}
+.nv6 table.boje-potro{table-layout:fixed;font-size:9.5px;width:100%;border-collapse:collapse}
+.nv6 table.boje-potro th,.nv6 table.boje-potro td{border:1px solid #cbd5e1;padding:4px 3px;white-space:normal;overflow-wrap:break-word;text-align:center !important;vertical-align:middle;font-variant-numeric:tabular-nums}
+.nv6 table.boje-potro th{font-size:8.5px;line-height:1.12;font-weight:800}
 .nv6 th{text-align:left;padding:4px 6px;font-size:10.5px;text-transform:uppercase;letter-spacing:0;font-weight:800;word-break:normal;overflow-wrap:normal;hyphens:none}
 .nv6 td{padding:4px 6px;border-top:1px solid #eef1f5;font-weight:600;word-break:normal;overflow-wrap:break-word;hyphens:none;line-height:1.35}
 .nv6 td.n,.nv6 th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}

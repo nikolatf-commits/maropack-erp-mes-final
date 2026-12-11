@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../supabase.js";
+import MaterijalPoNalogu from "./MaterijalPoNalogu.jsx";
 import {
     buildWorkersFromRad,
     buildSkartPoNalogu,
@@ -120,6 +121,7 @@ export default function ManagerDashboard() {
                     ["kreatori", "🧾 Po kreatoru"],
                     ["zastoji", "⏸️ Zastoji"],
                     ["top", "🏆 Top performeri"],
+                    ["materijal", "📦 Materijal po nalogu"],
                     ["grafici", "📊 Grafici"]
                 ].map(([id, label]) => <button key={id} onClick={() => setActiveTab(id)} style={activeTab === id ? { ...styles.tab, ...styles.tabActive } : styles.tab}>{label}</button>)}
             </div>
@@ -159,6 +161,13 @@ export default function ManagerDashboard() {
                         {workers.slice(0, 10).map((w, i) => <div key={w.ime} style={styles.rowCard}><b>#{i + 1} {w.ime}</b><span>{w.zavrseno} faza · {formatNumber(w.kolicina, " m")}</span><em>{w.efikasnost == null ? "—" : w.efikasnost + "%"}</em></div>)}
                         {workers.length === 0 && <Empty text="Nema podataka o radnicima." />}
                     </div>
+                )}
+
+                {activeTab === "materijal" && !loading && (
+                    <section>
+                        <h3 style={styles.sectionTitle}>📦 Materijal: potrebno vs utrošeno (po nalogu)</h3>
+                        <MaterijalPoNalogu msg={null} />
+                    </section>
                 )}
 
                 {activeTab === "grafici" && !loading && (

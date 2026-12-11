@@ -121,13 +121,23 @@ async function ucitajSveNaloge() {
     return sve;
 }
 
+// Laka polja operacija koja dashboard stvarno koristi — BEZ teškog `parametri`
+// (u parametri se čuva pun snimak templejta po svakoj operaciji = najveći teret).
+const OPER_COLS = "id, glavni_nalog_id, broj_naloga, broj, tip_naloga, status, redosled, start_ts, stop_ts, uradjeno, uradjeno_jed, skart, skart_jed, radnik, masina, proizvod, naziv, kupac, kreirao, kreirao_ime, kreirao_korisnik, napravio, created_at";
+
 async function ucitajOperacije(masterIds) {
     if (!masterIds.length) return [];
     const CH = 200;
+    // Probaj laka polja; ako neka kolona ne postoji u šemi, padni na "*" (kao ranije).
+    let cols = OPER_COLS;
+    try {
+        const probe = await supabase.from("operativni_nalozi").select(OPER_COLS).limit(1);
+        if (probe.error) cols = "*";
+    } catch (e) { cols = "*"; }
     let sve = [];
     for (let i = 0; i < masterIds.length; i += CH) {
         const { data, error } = await supabase
-            .from("operativni_nalozi").select("*").in("glavni_nalog_id", masterIds.slice(i, i + CH));
+            .from("operativni_nalozi").select(cols).in("glavni_nalog_id", masterIds.slice(i, i + CH));
         if (error) throw error;
         sve = sve.concat(data || []);
     }
@@ -197,7 +207,7 @@ export async function loadDashboardData(timeRange = 30) {
     try {
         const [radRes, zastRes, sesRes] = await Promise.all([
             supabase.from("operativni_nalozi")
-                .select("*")  // "*" da povučemo i skart_jed/tip_naloga bez pada ako kolona fali
+                .select(OPER_COLS)  // laka polja bez teškog `parametri`
                 .eq("status", "zavrseno")
                 .or(`stop_ts.gte.${cutoffDate.toISOString()},and(stop_ts.is.null,created_at.gte.${cutoffDate.toISOString()})`)
                 .order("created_at", { ascending: false }),
@@ -208,7 +218,16 @@ export async function loadDashboardData(timeRange = 30) {
             supabase.from("rad_sesije").select("*").gte("start_ts", cutoffDate.toISOString())
                 .order("start_ts", { ascending: false }),
         ]);
-        if (!radRes.error) rad = radRes.data || [];
+        if (radRes.error) {
+            // fallback: ako neka laka kolona fali, povuci "*" (kao ranije)
+            try {
+                const r2 = await supabase.from("operativni_nalozi").select("*")
+                    .eq("status", "zavrseno")
+                    .or(`stop_ts.gte.${cutoffDate.toISOString()},and(stop_ts.is.null,created_at.gte.${cutoffDate.toISOString()})`)
+                    .order("created_at", { ascending: false });
+                if (!r2.error) rad = r2.data || [];
+            } catch (e) { /* ostaje prazno */ }
+        } else rad = radRes.data || [];
         if (!zastRes.error) zastojiProd = zastRes.data || [];
         if (sesRes && !sesRes.error) radSesije = sesRes.data || [];
     } catch (e) { console.warn("Dashboard: praćenje rada nije učitano -", e.message); }
