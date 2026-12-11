@@ -102,12 +102,20 @@ export default function MaterijalPoNalogu({ msg }) {
                 stavke = rs.data || [];
             }
             // detalji rolni iz magacina (po rolna_id)
+            // Detalji rolni iz magacina — spajamo i po rolna_id I po br_rolne (jer u materijal_stavke
+            // rolna_id ume da bude prazan), a select pada na "*" ako neka kolona fali u šemi.
             const rids = Array.from(new Set(stavke.map(s => s.rolna_id).filter(x => x != null)));
-            const magById = {};
-            if (rids.length) {
-                const rm = await supabase.from("magacin").select("id, br_rolne, sirina, vrsta, oznaka_materijala, oznaka, metraza, metraza_ost, kg_neto, kg, status").in("id", rids);
-                (rm.data || []).forEach(m => { magById[String(m.id)] = m; });
+            const brs = Array.from(new Set(stavke.map(s => s.br_rolne).filter(Boolean)));
+            const magById = {}, magByBr = {};
+            const upisiMag = (arr) => (arr || []).forEach(m => { magById[String(m.id)] = m; if (m.br_rolne) magByBr[String(m.br_rolne)] = m; });
+            async function povuciMag(kol, vals) {
+                if (!vals.length) return;
+                let r = await supabase.from("magacin").select("id, br_rolne, sirina, vrsta, oznaka_materijala, metraza, metraza_ost, kg_neto, kg_bruto, status").in(kol, vals);
+                if (r.error) r = await supabase.from("magacin").select("*").in(kol, vals);
+                if (!r.error) upisiMag(r.data);
             }
+            await povuciMag("id", rids);
+            await povuciMag("br_rolne", brs);
             // POVRATI (stvarno potrošeno) — po nalogu, grupisano po rolni
             let pov = [];
             if (broj) {
@@ -134,10 +142,17 @@ export default function MaterijalPoNalogu({ msg }) {
 
             const rolne = Object.keys(poRolni).map(k => {
                 const r = poRolni[k];
-                const mag = r.rolna_id != null ? magById[String(r.rolna_id)] : null;
+                const mag = (r.rolna_id != null && magById[String(r.rolna_id)]) || (r.br && magByBr[String(r.br)]) || null;
                 const pv = povById[k] || povById["br:" + (r.br || "")] || null;
-                const utro_m = (pv && pv.m > 0) ? pv.m : r.izd;                 // stvarno: povrat (stara−nova) ili izdato
-                const utro_kg = (pv && pv.kg > 0) ? pv.kg : (r.izd * (r.kgPoM || 0));
+                const magStatus = mag ? String(mag.status || "").toLowerCase() : "";
+                const jeIskoriscena = /iskoris|iskorišć/.test(magStatus);
+                // Potrošnja (prioritet): 1) povrat (stara−nova), 2) izdato_m iz ledgera,
+                // 3) rolna označena „Iskorišćeno" u magacinu → potrošena JE njena rezervisana količina za ovaj nalog.
+                let utro_m, utro_kg, status;
+                if (pv && pv.m > 0) { utro_m = pv.m; utro_kg = pv.kg; status = "vraćeno / utrošeno"; }
+                else if (r.izd > 0) { utro_m = r.izd; utro_kg = r.izd * (r.kgPoM || 0); status = "izdato"; }
+                else if (jeIskoriscena) { utro_m = r.aloc; utro_kg = r.aloc * (r.kgPoM || 0); status = "iskorišćeno"; }
+                else { utro_m = 0; utro_kg = 0; status = "rezervisano"; }
                 return {
                     br: r.br || (mag && mag.br_rolne) || "—",
                     sirina: r.sirina || (mag && n2(mag.sirina)) || sirina,
@@ -145,7 +160,7 @@ export default function MaterijalPoNalogu({ msg }) {
                     rez: r.aloc,
                     m: utro_m,
                     kg: utro_kg,
-                    status: (pv && pv.m > 0) ? "vraćeno / utrošeno" : (r.izd > 0 ? "izdato" : "rezervisano"),
+                    status,
                 };
             });
             const utroM = rolne.reduce((a, r) => a + r.m, 0);
@@ -164,10 +179,15 @@ export default function MaterijalPoNalogu({ msg }) {
             if (qrSkartM && !qrSkartKg && kgPoM) qrSkartKg = qrSkartM * kgPoM;
             if (qrSkartKg && !qrSkartM && kgPoM) qrSkartM = qrSkartKg / kgPoM;
 
-            // OTPAD = utrošeno − poručeno (samo kad postoji potrošnja)
-            const otpadKg = imaPotrosnje ? (utroKg - porKg) : 0;
-            const otpadM = imaPotrosnje ? (utroM - porM) : 0;
-            const otpadPct = (imaPotrosnje && porKg > 0) ? (otpadKg / porKg) * 100 : 0;
+            // OTPAD = utrošeno − poručeno, ALI ima smisla tek kad je proizvodnja gotova
+            // (utrošeno ≥ poručeno). Dok je utrošeno manje → nalog je U TOKU, pa prikazujemo
+            // „preostalo do poručenog", ne lažni negativni otpad.
+            const zavrsen = imaPotrosnje && utroKg >= porKg - 0.0001;
+            const otpadKg = zavrsen ? (utroKg - porKg) : 0;
+            const otpadM = zavrsen ? (utroM - porM) : 0;
+            const otpadPct = (zavrsen && porKg > 0) ? (otpadKg / porKg) * 100 : 0;
+            const preostaloKg = Math.max(0, porKg - utroKg);
+            const preostaloM = Math.max(0, porM - utroM);
 
             // po širini (utrošeno)
             const poSirini = {};
@@ -180,8 +200,8 @@ export default function MaterijalPoNalogu({ msg }) {
             setDet({
                 broj, kupac: full.kupac || "", proizvod: full.proizvod || full.naziv || "", mat: imeMaterijala(full),
                 sirina, skartPct,
-                porM, porKg, potrM, potrKg, utroM, utroKg, rezM, imaPotrosnje,
-                otpadM, otpadKg, otpadPct,
+                porM, porKg, potrM, potrKg, utroM, utroKg, rezM, imaPotrosnje, zavrsen,
+                otpadM, otpadKg, otpadPct, preostaloKg, preostaloM,
                 qrSkartM, qrSkartKg,
                 rolne, poSirini: Object.values(poSirini),
                 nemaRolni: !rolne.length,
@@ -230,14 +250,24 @@ export default function MaterijalPoNalogu({ msg }) {
                             <T tl={"Potrebno (sa škartom " + fmt(det.skartPct) + "%)"} v={fmt(det.potrM)} u="m" sub={fmt(det.potrKg, 1) + " kg"} />
                             <T tl="Utrošeno (stvarno sa rolni)" v={det.imaPotrosnje ? fmt(det.utroM) : "0"} u="m"
                                 sub={det.imaPotrosnje ? (fmt(det.utroKg, 1) + " kg · " + det.rolne.length + " rolni") : (det.rolne.length ? (det.rolne.length + " rolni rezervisano · još bez potrošnje") : "nema vezanih rolni")} />
-                            <T tl="Otpad (utrošeno − poručeno)" v={det.imaPotrosnje ? ((det.otpadKg >= 0 ? "+" : "") + fmt(det.otpadKg, 1)) : "—"} u={det.imaPotrosnje ? "kg" : ""}
-                                sub={det.imaPotrosnje ? ((det.otpadM >= 0 ? "+" : "") + fmt(det.otpadM) + " m · " + fmt(det.otpadPct, 1) + "%") : "nalog još nije u potrošnji"} color={det.imaPotrosnje ? otpBoja : "#94a3b8"} />
+                            {det.zavrsen
+                                ? <T tl="Otpad (utrošeno − poručeno)" v={(det.otpadKg >= 0 ? "+" : "") + fmt(det.otpadKg, 1)} u="kg"
+                                    sub={(det.otpadM >= 0 ? "+" : "") + fmt(det.otpadM) + " m · " + fmt(det.otpadPct, 1) + "%"} color={otpBoja} />
+                                : det.imaPotrosnje
+                                    ? <T tl="Preostalo do poručenog" v={fmt(det.preostaloKg, 1)} u="kg"
+                                        sub={fmt(det.preostaloM) + " m · nalog u toku"} color="#1d4ed8" />
+                                    : <T tl="Otpad (utrošeno − poručeno)" v="—" u=""
+                                        sub="nalog još nije u potrošnji" color="#94a3b8" />}
                         </div>
 
-                        {det.imaPotrosnje ? (
+                        {det.zavrsen ? (
                             <div style={{ fontSize: 12.5, padding: "9px 12px", borderRadius: 8, marginBottom: 16, background: prekoracenje ? "#fef2f2" : "#f0fdf4", color: prekoracenje ? "#991b1b" : "#14532d", borderLeft: "4px solid " + otpBoja }}>
                                 <b>Stvarni otpad {fmt(det.otpadPct, 1)}%</b> vs planirani škart {fmt(det.skartPct)}% — {prekoracenje ? "probijanje plana" : "u okviru plana"}.
                                 {(det.qrSkartM || det.qrSkartKg) ? <> &nbsp;·&nbsp; prijavljeni škart (QR): {fmt(det.qrSkartKg, 1)} kg / {fmt(det.qrSkartM)} m.</> : <> &nbsp;·&nbsp; QR škart nije prijavljen.</>}
+                            </div>
+                        ) : det.imaPotrosnje ? (
+                            <div style={{ fontSize: 12.5, padding: "9px 12px", borderRadius: 8, marginBottom: 16, background: "#eff6ff", color: "#1e3a8a", borderLeft: "4px solid #60a5fa" }}>
+                                Zabeleženo utrošeno (<b>{fmt(det.utroKg, 1)} kg / {fmt(det.utroM)} m</b>) je manje od poručenog (<b>{fmt(det.porKg, 1)} kg / {fmt(det.porM)} m</b>) — nalog je <b>u toku</b> ili nije sva potrošnja uneta (neizdate rolne, zamena na drugom nalogu…). Otpad se računa tek kad potrošnja dostigne poručeno.
                             </div>
                         ) : (
                             <div style={{ fontSize: 12.5, padding: "9px 12px", borderRadius: 8, marginBottom: 16, background: "#eff6ff", color: "#1e3a8a", borderLeft: "4px solid #60a5fa" }}>
