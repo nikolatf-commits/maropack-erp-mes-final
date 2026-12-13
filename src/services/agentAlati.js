@@ -501,7 +501,7 @@ export const ALATI = {
             const gsum = osnovaSloj.reduce((s, l) => s + (N(l.gm2) || 0), 0);                          // g/m² odštampanog sloja
             const gsumSve = t.slojevi.reduce((s, l) => s + (N(l.gm2) || 0), 0);                        // g/m² celog laminata
             const jeLaminat = t.slojevi.length > osnovaSloj.length;
-            const kgPoM = (Wmat > 0 && gsum > 0) ? (Wmat / 1000) * gsum / 1000 : 0;                   // kg (odštampanog sloja) po dužnom metru
+            const kgPoM = (Wst > 0 && gsum > 0) ? (Wst / 1000) * gsum / 1000 : 0;                     // kg po dužnom metru — po ŠIRINI ŠTAMPE (ne materijala)
 
             let L = N(a.kolicina_m) || 0;
             let izvorL = a.kolicina_m ? "kolicina_m" : "";

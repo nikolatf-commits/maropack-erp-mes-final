@@ -6137,7 +6137,9 @@ function BojeStampeEditor({ value, onChange, kontekst }) {
         const Wp = bojeNum(K.sirinaStampe) || bojeNum(K.sirinaMat) || 0;   // mm (štampa)
         const Wm = bojeNum(K.sirinaMat) || 0;                              // mm (materijal)
         const gsum = bojeNum(K.gm2Sum) || 0;                               // g/m²
-        const kgPoM = Wm > 0 && gsum > 0 ? (Wm / 1000) * gsum / 1000 : 0;  // kg proizvoda po dužnom metru
+        // Težina po dužnom metru računa se po ŠIRINI ŠTAMPE (ne po širini materijala),
+        // da cena boje po kg bude po štampanoj širini (npr. Španać 630, ne 655).
+        const kgPoM = Wp > 0 && gsum > 0 ? (Wp / 1000) * gsum / 1000 : 0;  // kg proizvoda po dužnom metru (po širini štampe)
         const razrCena = bojeNum(cene.razr) || 0;                          // cena razређivača €/kg
         const L = bojeNum(kolM) || bojeNum(K.kolicinaM) || 0;              // m štampe: ručni unos, pa poručena količina iz templejta
         const red = boje.map(b => {

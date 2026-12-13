@@ -1048,10 +1048,12 @@ function potrosnjaBoje(D) {
     var povrsina = (num(D.metriMat) || 0) * (sirStampe / 1000);   // m²
     var faktor = num(D.bojaFaktor) || BOJA_FAKTOR;
     var cene = (D.ceneBoje && typeof D.ceneBoje === 'object') ? Object.assign({}, CENE_BOJE, D.ceneBoje) : CENE_BOJE;
-    // Osnova za €/kg = težina ODŠTAMPANOG sloja (kroz štampu prolazi samo taj sloj; laminacija je posle).
+    // Osnova za €/kg = težina ODŠTAMPANOG sloja (kroz štampu prolazi samo taj sloj; laminacija je posle),
+    // i to po ŠIRINI ŠTAMPE (ne po širini materijala) — pa cena boje po kg bude po štampanoj širini.
     var layStampa = (D.LAY || []).filter(function (l) { return l.st; });
     var osnovaLay = layStampa.length ? layStampa : ((D.LAY && D.LAY.length) ? [D.LAY[0]] : []);
-    var tezina = osnovaLay.reduce(function (s, l) { return s + (num(l.gm2) || 0) * D.kgF; }, 0);
+    var gsumOsnova = osnovaLay.reduce(function (s, l) { return s + (num(l.gm2) || 0); }, 0);
+    var tezina = (num(D.metriMat) || 0) * (sirStampe / 1000) * gsumOsnova / 1000;
     var jeLaminat = (D.LAY || []).length > osnovaLay.length;
     var fmt2 = function (v) { return (Math.round((v || 0) * 100) / 100).toFixed(2).replace('.', ','); };
     var parsePct = function (v) {

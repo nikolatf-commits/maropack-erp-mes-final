@@ -1276,6 +1276,9 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
     const [povratQr, setPovratQr] = useState("");
     const [povratRoll, setPovratRoll] = useState(null);
     const [povratForm, setPovratForm] = useState({ hilzna: "FI76", spoljasnjiPrecnik: "", lokacija: "Magacin", napomena: "Povrat u magacin" });
+    // Rezervacije rolne po nalogu (za povrat kad je rolna rezervisana za VIŠE naloga)
+    const [povratNalozi, setPovratNalozi] = useState([]);      // [{ nalog_ref, alocirano_m }]
+    const [povratNalogRef, setPovratNalogRef] = useState("");  // izabrani nalog za koji se radi povrat
     // Vraćanje iz štamparije — prozor za prečnik/hilznu (preračun metraže/kg kao kod povrata).
     const [stampModal, setStampModal] = useState(null); // { roll }
     // Vraćanje iz štamparije — LISTA vraćenih rolni (odštampane/čiste), škart se računa.
@@ -1603,6 +1606,13 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
         if (updates.clearReservation) {
             payload.rezervisano = null;
             payload.dodeljeno_nalogu = null;
+        }
+        // Eksplicitno postavljanje preostale rezervacije (povrat jednog od više naloga).
+        if (Object.prototype.hasOwnProperty.call(updates, "rezervisanoSet")) {
+            payload.rezervisano = (number(updates.rezervisanoSet) > 0) ? Math.round(number(updates.rezervisanoSet)) : null;
+        }
+        if (Object.prototype.hasOwnProperty.call(updates, "dodeljenoSet")) {
+            payload.dodeljeno_nalogu = String(updates.dodeljenoSet || "").trim() || null;
         }
         if (Object.prototype.hasOwnProperty.call(updates, "napomena")) {
             // Ako je prosleđen updates.napomenaAkcija (npr. "Povrat", "Popis", "Unos"),
@@ -2716,6 +2726,18 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
         if (!found) { msg?.("Rolna nije pronađena u magacinu", "err"); return; }
         setPovratRoll(found);
         setPovratForm((f) => ({ ...f, lokacija: found.lokacija || "Magacin" }));
+        // Učitaj za KOJE naloge je rolna rezervisana (da povrat zna kome pripisati potrošnju)
+        try {
+            const { data: rez } = await supabase.from("materijal_stavke")
+                .select("nalog_ref, alocirano_m, izdato_m, status").eq("rolna_id", found.id).in("status", ["rezervisano", "izdato"]);
+            const m = {};
+            (rez || []).forEach((s) => { const ref = String(s.nalog_ref || "").trim(); if (!ref) return; if (!m[ref]) m[ref] = { nalog_ref: ref, alocirano_m: 0 }; m[ref].alocirano_m += number(s.alocirano_m) || 0; });
+            let lst = Object.values(m);
+            // rezerva: ako nema stavki, probaj iz dodeljeno_nalogu (može biti više, razdvojeno zarezom)
+            if (!lst.length && found.dodeljeno_nalogu) lst = String(found.dodeljeno_nalogu).split(/[,;]+/).map(x => x.trim()).filter(Boolean).map(x => ({ nalog_ref: x, alocirano_m: 0 }));
+            setPovratNalozi(lst);
+            setPovratNalogRef(lst.length === 1 ? lst[0].nalog_ref : "");
+        } catch (e) { setPovratNalozi([]); setPovratNalogRef(""); }
         await logHistory({ qr: found.qr || q, event: "QR SKEN / POVRAT", opis: `Pronađena rolna za povrat · lokacija ${found.lokacija || "—"} · stanje ${displayStatus(found.status)}`, stanje: found.status });
     }
 
@@ -2732,28 +2754,40 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
         const potrosenoM = Math.max(0, Math.round(staroM - meters));
         const potrosenoKg = Math.max(0, Math.round((staroKg - kg) * 100) / 100);
         const novaLokacija = String(effectiveForm?.lokacija || povratForm?.lokacija || povratRoll.lokacija || "Magacin").trim();
-        // Za koji nalog je rolna bila iskorišćena (upisuje se u napomenu pri povratu).
-        const nalogRef = String(povratRoll?.dodeljeno_nalogu || povratRoll?.master_nalog_id || "").trim();
+        // Za koji nalog je rolna bila iskorišćena. Ako je rezervisana za VIŠE naloga,
+        // radnik mora da izabere nalog (povratNalogRef), pa se potrošnja pripiše baš njemu.
+        const nalogRef = String(povratNalogRef || povratRoll?.dodeljeno_nalogu || povratRoll?.master_nalog_id || "").trim();
+        if ((povratNalozi || []).length > 1 && !povratNalogRef) {
+            msg?.("Rolna je rezervisana za više naloga — izaberi za koji nalog je ovaj povrat.", "err");
+            return;
+        }
+        // Oslobodi SAMO rezervaciju izabranog naloga; ostale ostaju.
+        const ostaleRez = (povratNalozi || []).filter((n) => String(n.nalog_ref).trim() !== nalogRef);
+        const noviRez = ostaleRez.reduce((a, n) => a + (number(n.alocirano_m) || 0), 0);
+        const noviDodeljeno = ostaleRez.map((n) => n.nalog_ref).join(", ");
+        const noviStatus = ostaleRez.length ? "Delimično rezervisano" : "Na stanju";
         const napomena = (effectiveForm.napomena || povratForm.napomena || "Povrat u magacin")
-            + (nalogRef ? (" · iskorišćeno za nalog " + nalogRef) : "");
+            + (nalogRef ? (" · iskorišćeno za nalog " + nalogRef) : "")
+            + (ostaleRez.length ? (" · ostaje rezervisano za: " + noviDodeljeno) : "");
 
         try {
             const updated = await persistRollState(povratRoll, {
                 meters,
                 kg,
                 location: novaLokacija,
-                status: "Na stanju",
+                status: noviStatus,
                 napomena,
                 napomenaAkcija: "Povrat",
-                // Nalog je urađen → rolna više NIJE rezervisana; ostatak ide kao slobodan na stanje.
-                clearReservation: true,
+                // Oslobodi rezervaciju samo izabranog naloga; ostatak rezervacija ostaje.
+                rezervisanoSet: noviRez,
+                dodeljenoSet: noviDodeljeno,
             });
 
             await logHistory({
                 qr: updated.qr,
                 event: "POVRAT U MAGACIN",
-                opis: `Hilzna ${effectiveForm.hilzna} (${coreEffectiveDiameter(effectiveForm.hilzna)} mm), spoljašnji prečnik ${effectiveForm.spoljasnjiPrecnik} mm, obračunato ${fmt(meters, 0)} m / ${fmt(kg, 2)} kg, lokacija ${novaLokacija}`,
-                stanje: "Na stanju"
+                opis: `Nalog ${nalogRef || "—"} · hilzna ${effectiveForm.hilzna} (${coreEffectiveDiameter(effectiveForm.hilzna)} mm), spoljašnji prečnik ${effectiveForm.spoljasnjiPrecnik} mm, obračunato ${fmt(meters, 0)} m / ${fmt(kg, 2)} kg, potrošeno ${fmt(potrosenoM, 0)} m, lokacija ${novaLokacija}` + (ostaleRez.length ? ` · ostaje rezervisano za ${noviDodeljeno}` : ""),
+                stanje: noviStatus
             });
             // Trajan log povrata (ne briše ga reload iz baze) — za karticu „Istorija povrata"
             try {
@@ -2785,7 +2819,7 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
                         precnik: number(effectiveForm.spoljasnjiPrecnik) || null,
                         hilzna: effectiveForm.hilzna || null,
                         lokacija: novaLokacija || null,
-                        nalog_ref: povratRoll?.dodeljeno_nalogu || null,
+                        nalog_ref: nalogRef || null,
                         // Potrošeno na nalogu (razlika) + materijal — za Analizu materijala
                         potroseno_m: potrosenoM,
                         potroseno_kg: potrosenoKg,
@@ -2808,13 +2842,16 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
             // FAZA 3: poveži povrat sa nalogom — upiši vraceno_m i izračunaj otpad u ledgeru
             try {
                 if (povratRoll.id && supabase && !supabase.__notConfigured) {
-                    const { data: st } = await supabase.from("materijal_stavke").select("*").eq("rolna_id", povratRoll.id).eq("status", "izdato").order("created_at", { ascending: false }).limit(1);
+                    // Zatvori stavku ledgera BAŠ za izabrani nalog (ne tuđu kad je rolna za više naloga).
+                    let q = supabase.from("materijal_stavke").select("*").eq("rolna_id", povratRoll.id).in("status", ["izdato", "rezervisano"]);
+                    if (nalogRef) q = q.eq("nalog_ref", nalogRef);
+                    const { data: st } = await q.order("created_at", { ascending: false }).limit(1);
                     const s = (st || [])[0];
                     if (s) {
-                        const izdato = number(s.izdato_m), aloc = number(s.alocirano_m);
-                        const utroseno = Math.max(0, izdato - meters);   // stvarni utrošak = izdato − vraćeno
+                        const aloc = number(s.alocirano_m);
+                        const utroseno = potrosenoM;                      // stvarni utrošak na ovom nalogu = stara − nova metraža
                         const otpad = Math.round(aloc - utroseno);        // plan − utrošak
-                        await supabase.from("materijal_stavke").update({ vraceno_m: Math.round(meters), otpad_m: otpad, status: "zatvoreno" }).eq("id", s.id);
+                        await supabase.from("materijal_stavke").update({ izdato_m: Math.round(utroseno), vraceno_m: Math.round(meters), otpad_m: otpad, status: "zatvoreno" }).eq("id", s.id);
                     }
                 }
             } catch (e) { console.warn("povrat→stavka:", e.message); }
@@ -3962,7 +3999,7 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
 
                 {activeTab === "popis" && <PopisTab {...{ card, input, btn, lbl, popisQr, setPopisQr, findPopisRoll, popisRoll, popisForm, setPopisForm, confirmInventoryCount, estimateKgForMeters, onOpenScanner: () => openMobileScanner("popis"), onOpenLocationScanner: () => openLocationScanner("popis"), locationParts, popisScope, setPopisScope, popisScopeOptions, popisScopeLabel, popisSessionId, resetPopisSession, popisExpectedRolls, popisCountedRows, popisCountedRolls, popisMissingRolls, popisExtraRows, popisGotovo, popisProcenat, zavrsiPopis, izveziPopisExcel, popisBusy }} />}
                 {activeTab === "istorija_popisa" && <div style={{ display: "grid", gap: 14 }}><PopisIstorijaCard card={card} btn={btn} /></div>}
-                {activeTab === "povrat" && <PovratTab {...{ card, input, btn, lbl, povratQr, setPovratQr, findPovratRoll, povratRoll, povratForm, setPovratForm, estimateMetersFromDiameter, estimateKgForMeters, confirmReturnToWarehouse, onOpenScanner: () => openMobileScanner("povrat"), onOpenLocationScanner: () => openLocationScanner("povrat"), locationParts }} />}
+                {activeTab === "povrat" && <PovratTab {...{ card, input, btn, lbl, povratQr, setPovratQr, findPovratRoll, povratRoll, povratForm, setPovratForm, estimateMetersFromDiameter, estimateKgForMeters, confirmReturnToWarehouse, onOpenScanner: () => openMobileScanner("povrat"), onOpenLocationScanner: () => openLocationScanner("povrat"), locationParts, povratNalozi, povratNalogRef, setPovratNalogRef }} />}
                 {activeTab === "narudzbine" && <NarudzbineTab operater={operater?.ime || operater} msg={msg} materialMaster={materialMaster} />}
                 {activeTab === "unos" && (
                     <div style={card}>
@@ -5055,7 +5092,7 @@ function MaterialsTab({ card, input, btn, lbl, matFilter, setMatFilter, material
 }
 
 
-function PovratTab({ card, input, btn, lbl, povratQr, setPovratQr, findPovratRoll, povratRoll, povratForm, setPovratForm, estimateMetersFromDiameter, estimateKgForMeters, confirmReturnToWarehouse, onOpenScanner, onOpenLocationScanner, locationParts }) {
+function PovratTab({ card, input, btn, lbl, povratQr, setPovratQr, findPovratRoll, povratRoll, povratForm, setPovratForm, estimateMetersFromDiameter, estimateKgForMeters, confirmReturnToWarehouse, onOpenScanner, onOpenLocationScanner, locationParts, povratNalozi, povratNalogRef, setPovratNalogRef }) {
     const [localForm, setLocalForm] = React.useState(povratForm || { hilzna: "FI76", spoljasnjiPrecnik: "", lokacija: "Magacin", napomena: "Povrat u magacin" });
 
     React.useEffect(() => {
@@ -5083,6 +5120,14 @@ function PovratTab({ card, input, btn, lbl, povratQr, setPovratQr, findPovratRol
                     {onOpenScanner && <button onClick={onOpenScanner} style={{ ...btn, background: "#0f172a", color: "#fff", padding: 14, fontSize: 15 }}>📷 Otvori kameru i skeniraj QR</button>}
                     <label><span style={lbl}>QR / broj rolne</span><input style={input} value={povratQr} onChange={(e) => setPovratQr(e.target.value)} placeholder="Skeniraj QR ili unesi broj rolne" /></label>
                     <button onClick={findPovratRoll} style={{ ...btn, background: "#0f172a", color: "#fff" }}>Pronađi rolnu</button>
+                    {povratRoll && (povratNalozi || []).length > 0 && (
+                        <label><span style={lbl}>Za koji nalog je povrat{(povratNalozi.length > 1) ? " (rolna je rezervisana za više naloga — izaberi)" : ""}</span>
+                            <select style={{ ...input, ...(povratNalozi.length > 1 && !povratNalogRef ? { borderColor: "#f59e0b", background: "#fffbeb" } : {}) }} value={povratNalogRef} onChange={(e) => setPovratNalogRef(e.target.value)}>
+                                {povratNalozi.length > 1 && <option value="">— izaberi nalog —</option>}
+                                {povratNalozi.map((n) => <option key={n.nalog_ref} value={n.nalog_ref}>{n.nalog_ref}{n.alocirano_m ? (" · rez. " + Math.round(n.alocirano_m) + " m") : ""}</option>)}
+                            </select>
+                        </label>
+                    )}
                     <label><span style={lbl}>Hilzna</span><select style={input} value={localForm.hilzna} onChange={(e) => updateLocal({ hilzna: e.target.value })} onBlur={syncLocal}><option value="FI76">FI 76 — računa se 100 mm</option><option value="FI152">FI 152 — računa se 180 mm</option></select></label>
                     <label><span style={lbl}>Spoljašnji prečnik rolne mm</span><input style={input} inputMode="decimal" value={localForm.spoljasnjiPrecnik} onChange={(e) => updateLocal({ spoljasnjiPrecnik: e.target.value })} onBlur={syncLocal} placeholder="npr. 420" /></label>
                     <label><span style={lbl}>Lokacija povrata</span><input style={input} value={localForm.lokacija} onChange={(e) => updateLocal({ lokacija: e.target.value })} onBlur={syncLocal} placeholder="npr. B-01-C-04" /></label>

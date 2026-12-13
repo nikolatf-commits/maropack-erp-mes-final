@@ -107,13 +107,22 @@ async function ucitajSveRolne() {
 // Glavni nalozi se učitavaju SVI (paginirano) — „Ukupno naloga" i „Završeno" su UKUPNI
 // brojači, ne smeju da zavise od 30-dnevnog prozora. Period se primenjuje samo na grafik
 // (prepareNaloziPoDanima sam prozorira dane) i na aktivnosti/rad/zastoje.
+// LAGANA polja glavnih naloga — BEZ teškog `parametri`/`res` (u njima je pun snimak templejta,
+// najveći teret). Količina se izvlači iz parametri kroz JSON put (lagano), a kg/m se računa iz
+// `materijali_struktura` + širine (kgPoMetruNaloga već ima te fallback-ove). Ako neka kolona
+// ne postoji u šemi, ceo upit pada na "*" (staro ponašanje), pa ekran ne puca.
+const NAL_COLS = "id, broj_naloga, broj, master_broj, kupac, proizvod, naziv, status, created_at, datum, rok, tip, tip_proizvoda, sir, sirina, uradjeno, proizvedeno, cena, cena_ukupno, ukupno, vrednost, kreirao_ime, kol, kolicina, metraza, materijali_struktura, mats, porucena_kolicina:parametri->>porucena_kolicina, kolicina_za_rad:parametri->>kolicina_za_rad, metraza_maticne:parametri->>metraza_maticne";
+
 async function ucitajSveNaloge() {
     const PAGE = 1000;
-    let od = 0, sve = [];
+    let od = 0, sve = [], cols = NAL_COLS, light = true;
     for (let i = 0; i < 50; i++) {
-        const { data, error } = await supabase.from("radni_nalozi").select("*").order("created_at", { ascending: false }).range(od, od + PAGE - 1);
-        if (error) throw error;
-        const deo = data || [];
+        let r = await supabase.from("radni_nalozi").select(cols).order("created_at", { ascending: false }).range(od, od + PAGE - 1);
+        if (r.error && light) { light = false; cols = "*"; r = await supabase.from("radni_nalozi").select("*").order("created_at", { ascending: false }).range(od, od + PAGE - 1); }
+        if (r.error) throw r.error;
+        let deo = r.data || [];
+        // vrati „parametri" kao mali objekat sa količinom (da kolicinaNaloga i dalje radi bez teškog templejta)
+        if (light) deo = deo.map((x) => ({ ...x, parametri: { porucena_kolicina: x.porucena_kolicina, kolicina_za_rad: x.kolicina_za_rad, metraza_maticne: x.metraza_maticne } }));
         sve = sve.concat(deo);
         if (deo.length < PAGE) break;
         od += PAGE;
