@@ -178,7 +178,32 @@ async function ucitajPotrosnju(brojevi) {
     return { stavke, iskRolne };
 }
 
-export async function loadDashboardData(timeRange = 30) {
+// ── KEŠ rezultata dashboarda ──────────────────────────────────────────────
+// Dashboard PRO, Menadžerski i Finansije zovu isti loadDashboardData. Bez keša svako
+// otvaranje/prebacivanje ponovo povuče SVE naloge + operacije + magacin (sekunde).
+// Keš: isti period → vraća odmah (kratak TTL), paralelni pozivi dele isti upit.
+// Poništava se na „maropack:nalozi-changed" i na force (ručni/realtime refresh).
+let _dashCache = { key: null, ts: 0, data: null, inflight: null };
+const _DASH_TTL = 60000;   // 60 s
+export function invalidateDashboardCache() { _dashCache = { key: null, ts: 0, data: null, inflight: null }; }
+if (typeof window !== "undefined") { try { window.addEventListener("maropack:nalozi-changed", invalidateDashboardCache); } catch (e) { } }
+
+export async function loadDashboardData(timeRange = 30, force = false) {
+    const key = String(rangeToDays(timeRange));
+    const now = Date.now();
+    if (!force) {
+        if (_dashCache.key === key && _dashCache.data && (now - _dashCache.ts) < _DASH_TTL) return _dashCache.data;
+        if (_dashCache.key === key && _dashCache.inflight) return _dashCache.inflight;
+    }
+    const p = _loadDashboardDataRaw(timeRange).then(
+        (data) => { _dashCache = { key, ts: Date.now(), data, inflight: null }; return data; },
+        (err) => { if (_dashCache.key === key) _dashCache.inflight = null; throw err; }
+    );
+    _dashCache = { key, ts: 0, data: (_dashCache.key === key ? _dashCache.data : null), inflight: p };
+    return p;
+}
+
+async function _loadDashboardDataRaw(timeRange = 30) {
     const days = rangeToDays(timeRange);
     const cutoffDate = dateDaysAgo(days);
 
@@ -192,6 +217,37 @@ export async function loadDashboardData(timeRange = 30) {
     ]);
 
     if (aktivnostiRes.error) throw aktivnostiRes.error;
+
+    // Period-ograničeni upiti (rad/zastoji/sesije) NE zavise od masters/operacija —
+    // pokreni ih ODMAH da teku paralelno sa učitavanjem operacija i potrošnje (kraće ukupno čekanje).
+    const periodPromise = (async () => {
+        let rad = [], zastojiProd = [], radSesije = [];
+        try {
+            const [radRes, zastRes, sesRes] = await Promise.all([
+                supabase.from("operativni_nalozi")
+                    .select(OPER_COLS)
+                    .eq("status", "zavrseno")
+                    .or(`stop_ts.gte.${cutoffDate.toISOString()},and(stop_ts.is.null,created_at.gte.${cutoffDate.toISOString()})`)
+                    .order("created_at", { ascending: false }),
+                supabase.from("nalog_zastoji").select("*").gte("start_ts", cutoffDate.toISOString())
+                    .order("start_ts", { ascending: false }),
+                supabase.from("rad_sesije").select("*").gte("start_ts", cutoffDate.toISOString())
+                    .order("start_ts", { ascending: false }),
+            ]);
+            if (radRes.error) {
+                try {
+                    const r2 = await supabase.from("operativni_nalozi").select("*")
+                        .eq("status", "zavrseno")
+                        .or(`stop_ts.gte.${cutoffDate.toISOString()},and(stop_ts.is.null,created_at.gte.${cutoffDate.toISOString()})`)
+                        .order("created_at", { ascending: false });
+                    if (!r2.error) rad = r2.data || [];
+                } catch (e) { /* ostaje prazno */ }
+            } else rad = radRes.data || [];
+            if (!zastRes.error) zastojiProd = zastRes.data || [];
+            if (sesRes && !sesRes.error) radSesije = sesRes.data || [];
+        } catch (e) { console.warn("Dashboard: praćenje rada nije učitano -", e.message); }
+        return { rad, zastojiProd, radSesije };
+    })();
 
     const sviMasteri = sviMasteriRaw || [];
     const operacije = await ucitajOperacije(sviMasteri.map((n) => n.id).filter(Boolean));
@@ -212,34 +268,7 @@ export async function loadDashboardData(timeRange = 30) {
     // PRAVI izvor rada: radnički ekran (RadnikOperacija) piše u operativni_nalozi i
     // nalog_zastoji — NE u pracenje_rada/proizvodnja_zastoji (te su prazne). Zato dashboard
     // čita: završene operacije (operativni_nalozi.status=zavrseno) + zastoje (nalog_zastoji).
-    let rad = [], zastojiProd = [], radSesije = [];
-    try {
-        const [radRes, zastRes, sesRes] = await Promise.all([
-            supabase.from("operativni_nalozi")
-                .select(OPER_COLS)  // laka polja bez teškog `parametri`
-                .eq("status", "zavrseno")
-                .or(`stop_ts.gte.${cutoffDate.toISOString()},and(stop_ts.is.null,created_at.gte.${cutoffDate.toISOString()})`)
-                .order("created_at", { ascending: false }),
-            supabase.from("nalog_zastoji").select("*").gte("start_ts", cutoffDate.toISOString())
-                .order("start_ts", { ascending: false }),
-            // Radne sesije (segmenti rada po radniku/smeni). Ako tabela ne postoji još,
-            // greška se ignoriše i dashboard radi po starom (operacija → jedan radnik).
-            supabase.from("rad_sesije").select("*").gte("start_ts", cutoffDate.toISOString())
-                .order("start_ts", { ascending: false }),
-        ]);
-        if (radRes.error) {
-            // fallback: ako neka laka kolona fali, povuci "*" (kao ranije)
-            try {
-                const r2 = await supabase.from("operativni_nalozi").select("*")
-                    .eq("status", "zavrseno")
-                    .or(`stop_ts.gte.${cutoffDate.toISOString()},and(stop_ts.is.null,created_at.gte.${cutoffDate.toISOString()})`)
-                    .order("created_at", { ascending: false });
-                if (!r2.error) rad = r2.data || [];
-            } catch (e) { /* ostaje prazno */ }
-        } else rad = radRes.data || [];
-        if (!zastRes.error) zastojiProd = zastRes.data || [];
-        if (sesRes && !sesRes.error) radSesije = sesRes.data || [];
-    } catch (e) { console.warn("Dashboard: praćenje rada nije učitano -", e.message); }
+    const { rad, zastojiProd, radSesije } = await periodPromise;
 
     return {
         nalozi,

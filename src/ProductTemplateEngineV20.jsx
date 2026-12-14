@@ -4866,7 +4866,15 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                             <TextArea label="📝 Napomena (štampa) — ide na nalog za štampu" value={(form.kesa.stampa || {}).napomena || ""} onChange={v => update("kesa.stampa.napomena", v)} placeholder="napomena za štampu..." />
                         </div>
                         <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #e2e8f0" }}>
-                            <BojeStampeEditor value={(form.kesa.stampa || {}).boje} onChange={v => { update("kesa.stampa.boje", v); update("kesa.stampa.brojBoja", String((v || []).length || "")); }} />
+                            <BojeStampeEditor value={(form.kesa.stampa || {}).boje} onChange={v => { update("kesa.stampa.boje", v); update("kesa.stampa.brojBoja", String((v || []).length || "")); }}
+                                kontekst={{
+                                    sirinaStampe: (form.kesa.stampa || {}).sirinaStampe,
+                                    sirinaMat: form.kesa.sirinaMaterijala || form.idealnaSirinaMaterijala,
+                                    gm2Sum: (() => { const Lg = (form.kesa.layers || []); const sel = Lg.filter(l => l.stampa); const base = sel.length ? sel : (Lg.length ? [Lg[0]] : []); return base.reduce((a, l) => a + (bojeNum(l.gm2 ?? l.tezina ?? l.tezinaGm2) || (bojeNum(l.debljina) * bojeNum(l.koeficijent))), 0); })(),
+                                    kolicinaM: (() => { try { return orderMetraze(form).kol || 0; } catch (e) { return 0; } })(),
+                                    cene: (form.kesa.stampa || {}).ceneBoje, trosak: (form.kesa.stampa || {}).trosakBoje
+                                }}
+                                onMeta={(m) => { if (m.ceneBoje !== undefined) update("kesa.stampa.ceneBoje", m.ceneBoje); if (m.trosakBoje !== undefined) update("kesa.stampa.trosakBoje", m.trosakBoje); }} />
                         </div>
                         <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #e2e8f0" }}>
                             <div style={{ fontWeight: 900, color: "#7c3aed", marginBottom: 8 }}>Dizajn za štampu — finalna rolna (JPEG / PNG / PDF)</div>
@@ -5166,7 +5174,15 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                     </Grid>
                     <TextArea label="📝 Napomena (štampa)" value={form.tabak.stampa.napomena || ""} onChange={v => update("tabak.stampa.napomena", v)} placeholder="napomena za štampu…" />
                     <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #e2e8f0" }}>
-                        <BojeStampeEditor value={form.tabak.stampa.boje} onChange={v => update("tabak.stampa.boje", v)} />
+                        <BojeStampeEditor value={form.tabak.stampa.boje} onChange={v => update("tabak.stampa.boje", v)}
+                            kontekst={{
+                                sirinaStampe: (form.tabak.stampa || {}).sirinaStampe,
+                                sirinaMat: form.tabak.sirinaMaterijala || form.idealnaSirinaMaterijala,
+                                gm2Sum: (() => { const Lg = (form.tabak.layers || []); const sel = Lg.filter(l => l.stampa); const base = sel.length ? sel : (Lg.length ? [Lg[0]] : []); return base.reduce((a, l) => a + (bojeNum(l.gm2 ?? l.tezina ?? l.tezinaGm2) || (bojeNum(l.debljina) * bojeNum(l.koeficijent))), 0); })(),
+                                kolicinaM: (() => { try { return orderMetraze(form).kol || 0; } catch (e) { return 0; } })(),
+                                cene: (form.tabak.stampa || {}).ceneBoje, trosak: (form.tabak.stampa || {}).trosakBoje
+                            }}
+                            onMeta={(m) => { if (m.ceneBoje !== undefined) update("tabak.stampa.ceneBoje", m.ceneBoje); if (m.trosakBoje !== undefined) update("tabak.stampa.trosakBoje", m.trosakBoje); }} />
                     </div>
                     <div style={{ marginTop: 12, borderTop: "1px dashed #cbd5e1", paddingTop: 10 }}>
                         <div style={{ fontSize: 12.5, fontWeight: 900, color: "#0e7490", marginBottom: 6 }}>🎨 Dizajn na rolni (štampa) — učitaj sliku, pa okreni ↺ ↻ i zrcalo ⇆</div>
@@ -5339,7 +5355,15 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                     </Grid>
                     <TextArea label="📝 Napomena (štampa)" value={form.polucrevo.stampa.napomena || ""} onChange={v => update("polucrevo.stampa.napomena", v)} placeholder="napomena za štampu…" />
                     <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #e2e8f0" }}>
-                        <BojeStampeEditor value={form.polucrevo.stampa.boje} onChange={v => update("polucrevo.stampa.boje", v)} />
+                        <BojeStampeEditor value={form.polucrevo.stampa.boje} onChange={v => update("polucrevo.stampa.boje", v)}
+                            kontekst={{
+                                sirinaStampe: (form.polucrevo.stampa || {}).sirinaStampe,
+                                sirinaMat: form.polucrevo.sirinaMaterijala || form.idealnaSirinaMaterijala,
+                                gm2Sum: (() => { const Lg = (form.polucrevo.layers || []); const sel = Lg.filter(l => l.stampa); const base = sel.length ? sel : (Lg.length ? [Lg[0]] : []); return base.reduce((a, l) => a + (bojeNum(l.gm2 ?? l.tezina ?? l.tezinaGm2) || (bojeNum(l.debljina) * bojeNum(l.koeficijent))), 0); })(),
+                                kolicinaM: (() => { try { return orderMetraze(form).kol || 0; } catch (e) { return 0; } })(),
+                                cene: (form.polucrevo.stampa || {}).ceneBoje, trosak: (form.polucrevo.stampa || {}).trosakBoje
+                            }}
+                            onMeta={(m) => { if (m.ceneBoje !== undefined) update("polucrevo.stampa.ceneBoje", m.ceneBoje); if (m.trosakBoje !== undefined) update("polucrevo.stampa.trosakBoje", m.trosakBoje); }} />
                     </div>
                     <div style={{ marginTop: 12, borderTop: "1px dashed #cbd5e1", paddingTop: 10 }}>
                         <div style={{ fontSize: 12.5, fontWeight: 900, color: "#2446b8", marginBottom: 6 }}>🎨 Dizajn na rolni — učitaj sliku, pa okreni ↺ ↻ i zrcalo ⇆</div>

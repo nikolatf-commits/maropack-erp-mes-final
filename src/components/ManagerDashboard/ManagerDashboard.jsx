@@ -48,10 +48,10 @@ export default function ManagerDashboard() {
 
     const days = RANGE_MAP[range] || "30";
 
-    async function refresh() {
+    async function refresh(force) {
         setLoading(true);
         try {
-            const loaded = await loadDashboardData(days);
+            const loaded = await loadDashboardData(days, force);
             setData(loaded);
         } catch (e) {
             console.error("Manager dashboard greška:", e);
@@ -66,7 +66,7 @@ export default function ManagerDashboard() {
         // Debounce: realtime promene okidaju najviše 1 osvežavanje na ~4s (da se dashboard
         // ne preučitava na svaki upis kad ih bude puno).
         let t = null;
-        const debounced = () => { if (t) clearTimeout(t); t = setTimeout(() => { refresh(); }, 4000); };
+        const debounced = () => { if (t) clearTimeout(t); t = setTimeout(() => { refresh(true); }, 4000); };
         const sub = supabase
             .channel("manager-dashboard-live")
             .on("postgres_changes", { event: "*", schema: "public", table: "operativni_nalozi" }, debounced)

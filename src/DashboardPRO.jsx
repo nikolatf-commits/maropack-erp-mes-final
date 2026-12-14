@@ -54,7 +54,7 @@ export default function DashboardPRO({ setPage }) {
     const [selectedView, setSelectedView] = useState("overview");
     const [greska, setGreska] = useState("");   // neblokирajuća poruka umesto alert()
 
-    async function loadAllData() {
+    async function loadAllData(force) {
         setLoading(true);
         // Privremene mrežne greške (Failed to fetch, baza se budi posle restarta) se
         // ponavljaju automatski — da operater ne mora ništa da radi.
@@ -66,7 +66,7 @@ export default function DashboardPRO({ setPage }) {
         let poslednja = null;
         for (let pok = 0; pok < 4; pok++) {
             try {
-                const loaded = await loadDashboardData(timeRange);
+                const loaded = await loadDashboardData(timeRange, force);
                 setData(loaded);
                 setGreska("");
                 setLoading(false);
@@ -88,7 +88,7 @@ export default function DashboardPRO({ setPage }) {
         // DEBOUNCE: dashboard sluša 4 tabele (uklj. magacin koji se menja non-stop).
         // Bez ovoga svaka promena = pun reload dashboarda = puno Disk IO na bazi.
         let deb = null;
-        const osveziDeb = () => { if (deb) clearTimeout(deb); deb = setTimeout(() => { deb = null; loadAllData(); }, 1500); };
+        const osveziDeb = () => { if (deb) clearTimeout(deb); deb = setTimeout(() => { deb = null; loadAllData(true); }, 1500); };
         const sub = supabase
             .channel("dashboard-pro-live")
             .on("postgres_changes", { event: "*", schema: "public", table: "radni_nalozi" }, osveziDeb)
@@ -134,7 +134,7 @@ export default function DashboardPRO({ setPage }) {
                 <div style={{ fontSize: 13, color: "#64748b", marginTop: 8, lineHeight: 1.5 }}>Ne mogu da učitam podatke sa baze (Supabase). Ako je baza upravo restartovana, servisu treba par minuta — sačekaj pa pokušaj ponovo.</div>
                 <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 8, wordBreak: "break-word" }}>{String(greska)}</div>
                 <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 16, flexWrap: "wrap" }}>
-                    <button onClick={() => loadAllData()} style={{ border: "none", background: "#2563eb", color: "#fff", borderRadius: 10, padding: "11px 18px", fontWeight: 800, cursor: "pointer" }}>🔄 Pokušaj ponovo</button>
+                    <button onClick={() => loadAllData(true)} style={{ border: "none", background: "#2563eb", color: "#fff", borderRadius: 10, padding: "11px 18px", fontWeight: 800, cursor: "pointer" }}>🔄 Pokušaj ponovo</button>
                     {setPage && <button onClick={() => setPage("nalozi")} style={{ border: "1px solid #cbd5e1", background: "#fff", color: "#334155", borderRadius: 10, padding: "11px 18px", fontWeight: 800, cursor: "pointer" }}>Idi na naloge</button>}
                 </div>
             </div>
@@ -156,7 +156,7 @@ export default function DashboardPRO({ setPage }) {
                         <option value="90">Poslednjih 90 dana</option>
                         <option value="365">Cela godina</option>
                     </select>
-                    <button onClick={loadAllData} style={styles.headerBtn}>🔄 Osveži</button>
+                    <button onClick={() => loadAllData(true)} style={styles.headerBtn}>🔄 Osveži</button>
                     <button onClick={() => setPage && setPage("dashboard")} style={styles.headerBtn}>← Nazad</button>
                 </div>
             </div>
