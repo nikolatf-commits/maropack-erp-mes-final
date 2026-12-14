@@ -1066,7 +1066,7 @@ function potrosnjaBoje(D) {
         var m = s.match(/(\d+(?:[.,]\d+)?)\s*[:\/]\s*(\d+(?:[.,]\d+)?)/);
         if (m) { var a = parseFloat(m[1].replace(',', '.')), r = parseFloat(m[2].replace(',', '.')); if (a + r > 0) return { a: a, r: r, txt: m[1] + ':' + m[2] }; }
         var t = (String(b.tip || '') + ' ' + String(b.oznaka || '')).toLowerCase();
-        if (/bela|bijel|white|lak/.test(t)) return { a: 1, r: 2, txt: '1:2' };
+        if (/bela|bijel|white/.test(t)) return { a: 1, r: 2, txt: '1:2' };
         return { a: 1, r: 1, txt: '1:1' };
     };
     var razrCena = num(cene.razr) || 0;   // cena razређivača €/kg (ista za sve)

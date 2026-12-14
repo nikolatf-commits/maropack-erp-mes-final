@@ -2628,6 +2628,21 @@ function MainAppContent() {
                                             else if (nalStatusF === "zavrseni" && !grGotov) return null;
                                             if (nalKreatorF !== "svi" && imeKorisnika(grKreirao) !== nalKreatorF) return null;
                                             if (nalPretraga.trim()) { var _q = nalPretraga.trim().toLowerCase(); if ([br, grKupac, grProizvod].join(" ").toLowerCase().indexOf(_q) < 0) return null; }
+                                            // ZAVRŠEN NALOG → slim red (jedan red, bez kartica operacija). Klik/▸ otvara PRO pregled sa štampom/PDF.
+                                            if (grGotov) return (
+                                                <div key={key} onClick={function () { setPregNalog(gr[0]); }} title="Klikni za pregled i PDF / štampu" style={Object.assign({}, card, { marginBottom: 8, padding: "11px 18px", cursor: "pointer", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", borderLeft: "5px solid #16a34a" })}>
+                                                    <span style={{ fontWeight: 800, fontSize: 15, color: "#1d4ed8" }}>{br || 'N/A'}</span>
+                                                    <span style={{ background: "#1d4ed820", color: "#1d4ed8", borderRadius: 6, padding: "2px 9px", fontWeight: 800, fontSize: 13 }}>{TIP_LAB[tipNaloga] || "—"}</span>
+                                                    <span style={{ fontWeight: 700, fontSize: 14, color: "#334155" }}>{grKupac}</span>
+                                                    <span style={{ fontWeight: 700, fontSize: 14, color: "#334155" }}>{grProizvod}</span>
+                                                    <span style={{ fontWeight: 800, fontSize: 13, color: "#fff", background: "linear-gradient(135deg,#16a34a,#15803d)", borderRadius: 999, padding: "3px 12px" }}>✅ GOTOVO{grGotovDatum ? " · " + grGotovDatum : ""}</span>
+                                                    {grGotovKasnio !== null ? (grGotovKasnio > 0
+                                                        ? <span style={{ fontWeight: 800, fontSize: 12, color: "#fff", background: "#dc2626", borderRadius: 999, padding: "3px 10px" }}>⏱️ kasnio {grGotovKasnio}d</span>
+                                                        : <span style={{ fontWeight: 800, fontSize: 12, color: "#fff", background: "#0f766e", borderRadius: 999, padding: "3px 10px" }}>⏱️ na vreme</span>) : null}
+                                                    {grKreirao ? <span style={{ fontSize: 12, color: "#64748b", fontWeight: 700 }}>👤 {imeKorisnika(grKreirao)}</span> : null}
+                                                    <span onClick={function (e) { e.stopPropagation(); setPregNalog(gr[0]); }} style={{ marginLeft: "auto", background: "#1d4ed8", color: "#fff", borderRadius: 9, padding: "7px 14px", fontWeight: 800, fontSize: 13, cursor: "pointer", whiteSpace: "nowrap" }}>📄 Pogledaj / PDF</span>
+                                                </div>
+                                            );
                                             return (
                                                 <div key={key} style={Object.assign({}, card, { marginBottom: 18, padding: 22 }, grCekaMat ? { borderTop: "4px solid #f97316", background: "#fffaf5" } : {})}>
                                                     <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12, paddingBottom: 10, borderBottom: "1px solid #f1f5f9", flexWrap: "wrap" }}>

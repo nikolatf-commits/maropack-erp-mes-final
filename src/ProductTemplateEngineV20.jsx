@@ -6097,7 +6097,7 @@ function bojeCenaPoKg(b, cene) {
     return cene.pantone;
 }
 function bojeSplit(b) {
-    var def = (bojeJeLak(b) || bojeJeBela(b)) ? [1, 2] : [1, 1];
+    var def = bojeJeBela(b) ? [1, 2] : [1, 1];
     var a = def[0], r = def[1];
     var m = String(b.odnos || "").match(/(\d+(?:[.,]\d+)?)\s*[:\/]\s*(\d+(?:[.,]\d+)?)/);
     if (m) { a = bojeNum(m[1]); r = bojeNum(m[2]); }
@@ -6192,7 +6192,7 @@ function BojeStampeEditor({ value, onChange, kontekst }) {
                         <input value={b.aniloks || ""} placeholder="aniloks" onChange={(e) => setRow(i, { aniloks: e.target.value })} style={fieldStyle()} />
                         <input value={b.pokrivenost || ""} placeholder="pokriv. %" title="Pokrivenost iz pripreme (npr. 21,35)" onChange={(e) => setRow(i, { pokrivenost: e.target.value })} style={fieldStyle()} />
                         <input value={b.klise || ""} placeholder="kliše" onChange={(e) => setRow(i, { klise: e.target.value })} style={fieldStyle()} />
-                        <input value={b.odnos || ""} placeholder={(bojeJeBela(b) || bojeJeLak(b)) ? "1:2" : "1:1"} title="Odnos boja:razređivač (default 1:1, Bela/Lak 1:2)" onChange={(e) => setRow(i, { odnos: e.target.value })} style={fieldStyle()} />
+                        <input value={b.odnos || ""} placeholder={bojeJeBela(b) ? "1:2" : "1:1"} title="Odnos boja:razređivač (default 1:1, Bela 1:2, Lak 1:1)" onChange={(e) => setRow(i, { odnos: e.target.value })} style={fieldStyle()} />
                         {auto
                             ? <span style={{ fontSize: 10, color: "#94a3b8", fontWeight: 800 }}>automatski</span>
                             : uBazi
@@ -6245,7 +6245,7 @@ function BojeStampeEditor({ value, onChange, kontekst }) {
                                         <td style={{ padding: "4px 6px", textAlign: "right" }}>{potro.L > 0 ? fmt(r.brKg, 2) : "—"}</td>
                                         <td style={{ padding: "4px 6px", textAlign: "right" }}>{potro.L > 0 ? fmt(r.bojaKg, 2) : "—"}</td>
                                         <td style={{ padding: "4px 6px", textAlign: "right" }}>{potro.L > 0 ? fmt(r.razrKg, 2) : "—"}</td>
-                                        <td style={{ padding: "4px 6px", textAlign: "right" }}>{r.b.odnos || ((r.lak || r.bela) ? "1:2" : "1:1")}</td>
+                                        <td style={{ padding: "4px 6px", textAlign: "right" }}>{r.b.odnos || (r.bela ? "1:2" : "1:1")}</td>
                                         <td style={{ padding: "4px 6px", textAlign: "right" }}>{fmt(r.cena, 2)}</td>
                                         <td style={{ padding: "4px 8px", textAlign: "right", fontWeight: 700 }}>{r.eurKg == null ? "—" : fmt(r.eurKg, 3) + " €"}</td>
                                     </tr>

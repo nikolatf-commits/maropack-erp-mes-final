@@ -444,7 +444,7 @@ export const ALATI = {
 
     potrosnja_boje: {
         cita: true,
-        opis: "Računa POTROŠNJU i CENU boje i LAKA za proizvod, po recepturi iz templejta (štampa). Formula (ista kao na radnom nalogu): Boja+Razređivač (kg) = površina(m²) × pokrivenost(%) × aniloks × faktor 0,855 ÷ 1000, gde je površina = dužina × ŠIRINA ŠTAMPE. Boja i Razређivač se razdvoje po ODNOSU (podrazumevano 1:1, Bela/Lak 1:2). Cena boje po TIPU (€/kg): CMYK 6, Pantone 6, Gold/metalik 9, Bela 4, Lak 3. Trošak = Boja (kg) × cena boje + Razређivač (kg) × 1,5 €/kg; boja, lak i razређivač se prikazuju odvojeno i zbrajaju u ukupno. BEZ količine vraća cenu PO KG PROIZVODA (ne zavisi od količine) i potrošnju po dužnom metru; SA kolicina_m ili kolicina_kg vraća i apsolutne kilograme i evre za tu seriju. LAK je uvek prikazan odvojeno od boje. Koristi kad korisnik pita: koliko boje/laka ide na proizvod X, koliko košta boja za maxi spanać, koja je cena boje po kg, koliko ćemo potrošiti boje za tu količinu, koliko evra je boja na toj seriji.",
+        opis: "Računa POTROŠNJU i CENU boje i LAKA za proizvod, po recepturi iz templejta (štampa). Formula (ista kao na radnom nalogu): Boja+Razređivač (kg) = površina(m²) × pokrivenost(%) × aniloks × faktor 0,855 ÷ 1000, gde je površina = dužina × ŠIRINA ŠTAMPE. Boja i Razређivač se razdvoje po ODNOSU (podrazumevano 1:1, Bela 1:2, Lak 1:1). Cena boje po TIPU (€/kg): CMYK 6, Pantone 6, Gold/metalik 9, Bela 4, Lak 3. Trošak = Boja (kg) × cena boje + Razређivač (kg) × 1,5 €/kg; boja, lak i razређivač se prikazuju odvojeno i zbrajaju u ukupno. BEZ količine vraća cenu PO KG PROIZVODA (ne zavisi od količine) i potrošnju po dužnom metru; SA kolicina_m ili kolicina_kg vraća i apsolutne kilograme i evre za tu seriju. LAK je uvek prikazan odvojeno od boje. Koristi kad korisnik pita: koliko boje/laka ide na proizvod X, koliko košta boja za maxi spanać, koja je cena boje po kg, koliko ćemo potrošiti boje za tu količinu, koliko evra je boja na toj seriji.",
         ulaz: {
             naziv: { type: "string", description: "Deo naziva proizvoda (npr. SPANAC)" },
             proizvod_id: { type: "string", description: "ID proizvoda (preskače pretragu po nazivu)" },
@@ -486,7 +486,7 @@ export const ALATI = {
                 return CENE.pantone;
             };
             const split = (b) => {
-                const def = (jeLak(b) || jeBela(b)) ? [1, 2] : [1, 1];
+                const def = jeBela(b) ? [1, 2] : [1, 1];
                 let aa = def[0], rr = def[1];
                 const m = String(b.odnos || "").match(/(\d+(?:[.,]\d+)?)\s*[:\/]\s*(\d+(?:[.,]\d+)?)/);
                 if (m) { aa = N(m[1]); rr = N(m[2]); }
@@ -524,7 +524,7 @@ export const ALATI = {
                 return {
                     boja: b.oznaka || b.tip || "", tip: b.tip || "", lak: jeLak(b),
                     pokrivenost_pct: pokr, aniloks: anil,
-                    odnos: b.odnos || ((jeLak(b) || jeBela(b)) ? "1:2" : "1:1"),
+                    odnos: b.odnos || (jeBela(b) ? "1:2" : "1:1"),
                     cena_boje_eur_kg: c, cena_razredjivaca_eur_kg: razrCena,
                     eur_po_kg_proizvoda: kgPoM > 0 ? { boja: r4(eurBojaPoM / kgPoM), razredjivac: r4(eurRazrPoM / kgPoM), ukupno: r4(eurUkPoM / kgPoM) } : null,
                     serija: L > 0 ? { boja_razr_kg: r2(brPoM * L), boja_kg: r2(bojaPoM * L), razredjivac_kg: r2(razrPoM * L), boja_eur: r2(eurBojaPoM * L), razredjivac_eur: r2(eurRazrPoM * L), ukupno_eur: r2(eurUkPoM * L) } : null,
