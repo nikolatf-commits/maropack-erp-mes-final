@@ -347,6 +347,9 @@ function buildD(nalog) {
         // Ako nije uneta → koristi se širina materijala (normalni nalozi pune celu širinu).
         // Kod montaže / pomerenog motiva upiše se stvarna širina štampe (manja od materijala).
         sirinaStampe: num(st.sirinaStampe) || num(st.sirina_stampe) || 0,
+        // Cene €/kg (override po proizvodu) i ručni trošak po kg — sa templejta (stampa.ceneBoje / stampa.trosakBoje).
+        ceneBoje: (st.ceneBoje && typeof st.ceneBoje === "object") ? st.ceneBoje : null,
+        trosakBoje: (st.trosakBoje && typeof st.trosakBoje === "object") ? st.trosakBoje : null,
         // ID operacije (za pamćenje izbora na nalogu, npr. raspored ivičnog otpada)
         opId: nalog.id || nalog.op_id || nalog.operativni_nalog_id || "",
         // Idealna širina materijala (iz proizvoda/templejta) — da se uporedi sa stvarno korišćenom rolnom
@@ -1108,8 +1111,14 @@ function potrosnjaBoje(D) {
     var bojaEURkg = tezina > 0 ? ukBojaEur / tezina : 0;
     var lakEURkg = tezina > 0 ? ukLakEur / tezina : 0;
     var razrEURkg = tezina > 0 ? ukRazrEur / tezina : 0;
+    // Ručni trošak po kg sa templejta (stampa.trosakBoje) ima prednost nad auto-računom.
+    var _tov = (D.trosakBoje && typeof D.trosakBoje === 'object') ? D.trosakBoje : {};
+    var _manT = function (k) { return _tov[k] != null && _tov[k] !== ''; };
+    if (_manT('boja')) bojaEURkg = num(_tov.boja);
+    if (_manT('lak')) lakEURkg = num(_tov.lak);
+    if (_manT('razr')) razrEURkg = num(_tov.razr);
     var ukupnoEur = ukBojaEur + ukLakEur + ukRazrEur;
-    var ukupnoEURkg = tezina > 0 ? ukupnoEur / tezina : 0;
+    var ukupnoEURkg = _manT('uk') ? num(_tov.uk) : (bojaEURkg + lakEURkg + razrEURkg);
     var cenaBox = ima
         ? '<div class="ulaz" style="margin-top:6px;font-size:12px;background:#f0fdf4;border-left-color:#22c55e;color:#14532d">'
             + '<b>Cena (€/kg proizvoda):</b> Boja <b>' + fmt2(bojaEURkg) + '</b>'

@@ -4293,8 +4293,10 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                                     sirinaStampe: form.folija.stampa.sirinaStampe,
                                     sirinaMat: form.folija.sirinaMaterijala || form.idealnaSirinaMaterijala,
                                     gm2Sum: (() => { const Lg = (form.folija.layers || []); const sel = Lg.filter(l => l.stampa); const base = sel.length ? sel : (Lg.length ? [Lg[0]] : []); return base.reduce((a, l) => a + (bojeNum(l.gm2 ?? l.tezina ?? l.tezinaGm2) || (bojeNum(l.debljina) * bojeNum(l.koeficijent))), 0); })(),
-                                    kolicinaM: (() => { try { return folijaObracun(form).metriMat || 0; } catch (e) { return 0; } })()
-                                }} />
+                                    kolicinaM: (() => { try { return folijaObracun(form).metriMat || 0; } catch (e) { return 0; } })(),
+                                    cene: form.folija.stampa.ceneBoje, trosak: form.folija.stampa.trosakBoje
+                                }}
+                                onMeta={(m) => { if (m.ceneBoje !== undefined) update("folija.stampa.ceneBoje", m.ceneBoje); if (m.trosakBoje !== undefined) update("folija.stampa.trosakBoje", m.trosakBoje); }} />
                         </div>
                         <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #e2e8f0" }}>
                             <div style={{ fontWeight: 900, color: "#1d4ed8", marginBottom: 8 }}>Dizajn na finalnoj rolni (JPEG / PNG / PDF)</div>
@@ -6104,10 +6106,19 @@ function bojeSplit(b) {
     return (a + r) > 0 ? a / (a + r) : 0.5;
 }
 
-function BojeStampeEditor({ value, onChange, kontekst }) {
+function BojeStampeEditor({ value, onChange, kontekst, onMeta }) {
     const boje = Array.isArray(value) ? value : [];
     const TIPOVI = ["Spot (Pantone)", "Proces (CMYK)", "Bela", "Lak", "Metalik"];
     const [kolM, setKolM] = useState("");
+    // Cene €/kg (override po proizvodu) i ručni Trošak po kg — snimaju se na templejt (stampa.ceneBoje / stampa.trosakBoje).
+    const _Kc = kontekst || {};
+    const ceneTpl = (_Kc.cene && typeof _Kc.cene === "object") ? _Kc.cene : {};
+    const trosakM = (_Kc.trosak && typeof _Kc.trosak === "object") ? _Kc.trosak : {};
+    const manTro = (k) => trosakM[k] != null && trosakM[k] !== "";
+    const round3Tmpl = (x) => Math.round((Number(x) || 0) * 1000) / 1000;
+    const setCena = (k, v) => { if (onMeta) onMeta({ ceneBoje: Object.assign({}, ceneTpl, { [k]: v }) }); };
+    const setTrosak = (k, v) => { if (onMeta) onMeta({ trosakBoje: Object.assign({}, trosakM, { [k]: v }) }); };
+    const resetTrosak = () => { if (onMeta) onMeta({ trosakBoje: {} }); };
     function setRow(i, patch) {
         const next = boje.map((b, idx) => (idx === i ? Object.assign({}, b, patch) : b));
         onChange(next);
@@ -6219,6 +6230,17 @@ function BojeStampeEditor({ value, onChange, kontekst }) {
                                 style={{ width: 118, padding: "5px 7px", border: "1px solid #cbd5e1", borderRadius: 7, fontSize: 12, fontWeight: 700, textAlign: "right" }} />
                         </span>
                     </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "9px 11px", borderBottom: "1px solid #dbeafe", background: "#f8fbff" }}>
+                        <span style={{ fontSize: 11, fontWeight: 900, color: "#1d4ed8", alignSelf: "flex-end", paddingBottom: 6 }}>💶 Cene €/kg</span>
+                        {[["cmyk", "CMYK"], ["pantone", "Pantone"], ["gold", "Gold"], ["bela", "Bela"], ["lak", "Lak"], ["razr", "Razređivač"]].map(function (c) {
+                            const vrednost = (ceneTpl[c[0]] != null && ceneTpl[c[0]] !== "") ? ceneTpl[c[0]] : potro.cene[c[0]];
+                            return <label key={c[0]} style={{ fontSize: 10, fontWeight: 800, color: "#64748b", textTransform: "uppercase" }}>{c[1]}
+                                <input type="number" step="0.1" value={vrednost == null ? "" : vrednost} onChange={function (e) { setCena(c[0], e.target.value); }}
+                                    style={{ display: "block", width: 74, marginTop: 2, padding: "6px 7px", border: "1px solid #93c5fd", background: "#eff6ff", borderRadius: 7, fontSize: 13, fontWeight: 700, textAlign: "right", color: "#0f172a" }} />
+                            </label>;
+                        })}
+                        <span style={{ alignSelf: "flex-end", paddingBottom: 6, fontSize: 10.5, color: "#94a3b8" }}>menja se po proizvodu · snima se na templejt i ide na nalog</span>
+                    </div>
                     <div style={{ overflowX: "auto" }}>
                         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5 }}>
                             <thead>
@@ -6265,26 +6287,36 @@ function BojeStampeEditor({ value, onChange, kontekst }) {
                         </table>
                     </div>
                     {potro.kgPoM > 0 ? (
-                        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", padding: "9px 11px", background: "#f0fdf4", borderTop: "1px solid #dcfce7" }}>
-                            <div style={{ flex: 1, minWidth: 120 }}>
-                                <div style={{ fontSize: 10, color: "#15803d", fontWeight: 800, textTransform: "uppercase" }}>Boja</div>
-                                <div style={{ fontSize: 16, fontWeight: 950, color: "#14532d" }}>{fmt(potro.bojaEurKg, 3)} €/kg</div>
-                            </div>
-                            {potro.imaLak && (
-                                <div style={{ flex: 1, minWidth: 120 }}>
-                                    <div style={{ fontSize: 10, color: "#b45309", fontWeight: 800, textTransform: "uppercase" }}>Lak</div>
-                                    <div style={{ fontSize: 16, fontWeight: 950, color: "#7c2d12" }}>{fmt(potro.lakEurKg, 3)} €/kg</div>
+                        (function () {
+                            const vBoja = manTro("boja") ? bojeNum(trosakM.boja) : potro.bojaEurKg;
+                            const vLak = manTro("lak") ? bojeNum(trosakM.lak) : potro.lakEurKg;
+                            const vRazr = manTro("razr") ? bojeNum(trosakM.razr) : potro.razrEurKg;
+                            const vUk = manTro("uk") ? bojeNum(trosakM.uk) : ((vBoja || 0) + (vLak || 0) + (vRazr || 0));
+                            const manAny = manTro("boja") || manTro("lak") || manTro("razr") || manTro("uk");
+                            const cell = function (key, lab, kolor, auto, show) {
+                                if (!show) return null;
+                                const man = manTro(key);
+                                return <div style={{ flex: 1, minWidth: 120, background: "#fff", borderRadius: 10, padding: "6px 10px", border: man ? "1.5px solid #f59e0b" : "1px solid #e2e8f0" }}>
+                                    <div style={{ fontSize: 10, color: kolor, fontWeight: 800, textTransform: "uppercase" }}>{lab}{man ? " ✎ ručno" : ""}</div>
+                                    <input type="number" step="0.001" placeholder={auto == null ? "" : round3Tmpl(auto)} value={man ? trosakM[key] : (auto == null ? "" : round3Tmpl(auto))}
+                                        onChange={function (e) { setTrosak(key, e.target.value); }}
+                                        style={{ width: "100%", marginTop: 2, border: "none", background: man ? "#fffbeb" : "transparent", borderRadius: 8, padding: "3px 4px", fontSize: 17, fontWeight: 950, color: kolor, outline: "none" }} />
+                                </div>;
+                            };
+                            return <div style={{ padding: "9px 11px", background: "#f0fdf4", borderTop: "1px solid #dcfce7" }}>
+                                <div style={{ fontSize: 10.5, fontWeight: 900, color: "#15803d", textTransform: "uppercase", marginBottom: 6 }}>💰 Trošak po kg proizvoda <span style={{ fontWeight: 700, color: "#94a3b8", textTransform: "none" }}>(auto iz cena · možeš ručno da upišeš)</span></div>
+                                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                                    {cell("boja", "Boja €/kg", "#14532d", potro.bojaEurKg, true)}
+                                    {cell("lak", "Lak €/kg", "#9a3412", potro.lakEurKg, potro.imaLak)}
+                                    {cell("razr", "Razređivač €/kg", "#075985", potro.razrEurKg, true)}
+                                    {cell("uk", "Ukupno €/kg", "#0f172a", (potro.bojaEurKg || 0) + (potro.lakEurKg || 0) + (potro.razrEurKg || 0), true)}
                                 </div>
-                            )}
-                            <div style={{ flex: 1, minWidth: 120 }}>
-                                <div style={{ fontSize: 10, color: "#0369a1", fontWeight: 800, textTransform: "uppercase" }}>Razređivač</div>
-                                <div style={{ fontSize: 16, fontWeight: 950, color: "#075985" }}>{fmt(potro.razrEurKg, 3)} €/kg</div>
-                            </div>
-                            <div style={{ flex: 1, minWidth: 120 }}>
-                                <div style={{ fontSize: 10, color: "#334155", fontWeight: 800, textTransform: "uppercase" }}>Ukupno (po kg proizvoda)</div>
-                                <div style={{ fontSize: 17, fontWeight: 950, color: "#0f172a" }}>{fmt((potro.bojaEurKg || 0) + (potro.lakEurKg || 0) + (potro.razrEurKg || 0), 3)} €/kg</div>
-                            </div>
-                        </div>
+                                <div style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                                    <button onClick={resetTrosak} disabled={!manAny} style={{ border: "1px solid #cbd5e1", background: manAny ? "#fff" : "#f1f5f9", color: manAny ? "#334155" : "#94a3b8", borderRadius: 8, padding: "6px 12px", fontWeight: 800, fontSize: 11.5, cursor: manAny ? "pointer" : "default" }}>↺ Vrati trošak na auto</button>
+                                    <span style={{ fontSize: 10.5, color: "#64748b" }}>{manAny ? "Ručno upisan trošak (žuto) ostaje dok ne vratiš na auto. Snima se na proizvod i ide na nalog." : "Upiši svoju vrednost da ručno zadaš trošak po kg."}</span>
+                                </div>
+                            </div>;
+                        })()
                     ) : (
                         <div style={{ padding: "8px 11px", background: "#fff7ed", color: "#9a3412", fontSize: 11.5, borderTop: "1px solid #fed7aa" }}>
                             Za cenu po kg proizvoda unesi i <b>širinu materijala</b> i <b>g/m² slojeva</b> (iznad). Sada prikazujem samo potrošnju po m².
