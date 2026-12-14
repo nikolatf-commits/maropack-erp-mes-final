@@ -70,7 +70,6 @@ export default function ManagerDashboard() {
         const sub = supabase
             .channel("manager-dashboard-live")
             .on("postgres_changes", { event: "*", schema: "public", table: "operativni_nalozi" }, debounced)
-            .on("postgres_changes", { event: "*", schema: "public", table: "magacin" }, debounced)
             .on("postgres_changes", { event: "*", schema: "public", table: "nalog_zastoji" }, debounced)
             .subscribe();
 

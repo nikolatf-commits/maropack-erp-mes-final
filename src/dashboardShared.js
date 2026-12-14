@@ -209,12 +209,15 @@ async function _loadDashboardDataRaw(timeRange = 30) {
 
     // GLAVNI nalozi = radni_nalozi (tabela "nalozi" ne postoji u ovom sistemu).
     // Učitavaju se SVI (ne filtrirani po datumu) da bi „Ukupno naloga"/„Završeno" bili tačni.
-    const [sviMasteriRaw, magZbirRes, rolne, aktivnostiRes] = await Promise.all([
+    // MAGACIN je izbačen sa dashboarda (na zahtev) — više se NE učitavaju rolne, agregat
+    // magacina ni pun sken potrošnje sa rolni. To ubrzava i prvo učitavanje i rad tokom dana
+    // (magacin se menjao non-stop i okidao reload). Zaliha se gleda na ekranu „Magacin".
+    const [sviMasteriRaw, aktivnostiRes] = await Promise.all([
         ucitajSveNaloge(),
-        supabase.from("v_magacin_zbir").select("*").maybeSingle(),   // agregat magacina — 1 red (brzo)
-        ucitajSveRolne(),                                            // slim kolone, za per-tip prikaz
         supabase.from("nalog_aktivnosti").select("*").gte("created_at", cutoffDate.toISOString()).order("created_at", { ascending: false })
     ]);
+    const rolne = [];        // magacin van dashboarda
+    const magZbirRes = null; // magacin van dashboarda
 
     if (aktivnostiRes.error) throw aktivnostiRes.error;
 
@@ -259,10 +262,8 @@ async function _loadDashboardDataRaw(timeRange = 30) {
     const nalozi = sviMasteri.filter((n) => saOperacijama.has(n.id));
     const siroci = sviMasteri.length - nalozi.length;
 
-    // Potrošnja materijala po nalogu (za pravu "uzeto sa rolni" — m i kg).
-    const brojeviNaloga = nalozi.map((n) => String(n.broj_naloga || n.broj || "").trim()).filter(Boolean);
-    let stavke = [], iskRolne = [];
-    try { const p = await ucitajPotrosnju(brojeviNaloga); stavke = p.stavke; iskRolne = p.iskRolne; } catch (e) { console.warn("Dashboard: potrošnja materijala nije učitana -", e.message); }
+    // Potrošnja materijala sa rolni (magacin) je izbačena sa dashboarda — ne skenira se magacin.
+    const stavke = [], iskRolne = [];
     if (siroci > 0) console.warn(`Dashboard: ${siroci} glavnih naloga bez operacija (ostatak brisanja) — ne broje se.`);
 
     // PRAVI izvor rada: radnički ekran (RadnikOperacija) piše u operativni_nalozi i

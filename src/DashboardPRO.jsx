@@ -10,7 +10,6 @@ import {
     grupisiOperacije,
     kolicinaNaloga,
     loadDashboardData,
-    prepareMagacinPoTipu,
     prepareNaloziPoDanima,
     prepareProizvodnjaPoDanima,
     prepareTopProizvodi,
@@ -93,7 +92,6 @@ export default function DashboardPRO({ setPage }) {
             .channel("dashboard-pro-live")
             .on("postgres_changes", { event: "*", schema: "public", table: "radni_nalozi" }, osveziDeb)
             .on("postgres_changes", { event: "*", schema: "public", table: "operativni_nalozi" }, osveziDeb)
-            .on("postgres_changes", { event: "*", schema: "public", table: "magacin" }, osveziDeb)
             .on("postgres_changes", { event: "*", schema: "public", table: "nalog_aktivnosti" }, osveziDeb)
             .subscribe();
 
@@ -112,7 +110,6 @@ export default function DashboardPRO({ setPage }) {
     // isto kao Manager Dashboard. Zato radnici i proizvodnja po danima idu iz data.rad.
     const proizvodnjaPoDanima = useMemo(() => prepareProizvodnjaPoDanima(data.rad), [data.rad]);
     const topProizvodi = useMemo(() => prepareTopProizvodi(data.nalozi), [data.nalozi]);
-    const magacinPoTipu = useMemo(() => prepareMagacinPoTipu(data.rolne), [data.rolne]);
     const workers = useMemo(() => buildWorkersFromRad(data), [data]);
     const opMap = useMemo(() => grupisiOperacije(data.operacije || []), [data.operacije]);
 
@@ -126,7 +123,7 @@ export default function DashboardPRO({ setPage }) {
 
     // Greška pri učitavanju (npr. baza se budi posle restarta) — NE blokira app:
     // jasna poruka + „Pokušaj ponovo", a ostatak aplikacije je i dalje dostupan kroz meni.
-    if (greska && (!data || !((data.nalozi || []).length || (data.rolne || []).length))) {
+    if (greska && (!data || !((data.nalozi || []).length))) {
         return <div style={{ minHeight: "60vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, fontFamily: "Inter,system-ui,Arial,sans-serif" }}>
             <div style={{ maxWidth: 440, width: "100%", background: "#fff", border: "1px solid #fecaca", borderRadius: 16, padding: 22, textAlign: "center", boxShadow: "0 8px 24px rgba(0,0,0,.08)" }}>
                 <div style={{ fontSize: 34 }}>📡</div>
@@ -161,16 +158,12 @@ export default function DashboardPRO({ setPage }) {
                 </div>
             </div>
 
-            <div style={styles.syncInfo}>Izvor: <b>radni_nalozi + operativni_nalozi, magacin, nalog_aktivnosti</b> · Period: <b>{timeRange} dana</b></div>
+            <div style={styles.syncInfo}>Izvor: <b>radni_nalozi + operativni_nalozi, nalog_aktivnosti</b> · Period: <b>{timeRange} dana</b></div>
 
             <div style={styles.kpiGrid}>
                 <KPICard icon="📋" label="Ukupno naloga" value={kpi.ukupnoNaloga} color={COLORS.blue} />
                 <KPICard icon="⚡" label="Aktivni nalozi" value={kpi.aktivniNalozi} subtitle={`${kpi.kasniNalozi} kasni`} color={COLORS.orange} />
                 <KPICard icon="✅" label="Završeno" value={kpi.zavrseniNalozi} color={COLORS.green} />
-                <KPICard icon="📦" label="Rolne na stanju" value={kpi.ukupnoRolni} subtitle="isto kao u Magacinu" color="#8b5cf6" />
-                <KPICard icon="📏" label="Ukupno metara" value={formatNumber(kpi.ukupnoMetara, "m")} subtitle={`${formatNumber(kpi.slobodnoMetara, "m")} slobodno`} color={COLORS.pink} />
-                <KPICard icon="💰" label="Vrednost magacina" value={formatNumber(kpi.vrednostMagacina, "€")} color="#0ea5e9" />
-                <KPICard icon="⚖️" label="Ukupno kg" value={formatNumber(kpi.ukupnoKg, "kg")} color="#f97316" />
                 <KPICard icon="👥" label="Aktivni radnici" value={kpi.aktivniRadnici} subtitle={`${kpi.ukupnoAktivnosti} aktivnosti`} color={COLORS.cyan} />
             </div>
 
@@ -178,7 +171,6 @@ export default function DashboardPRO({ setPage }) {
                 {[
                     ["overview", "📊 Pregled"],
                     ["nalozi", "📋 Analiza naloga"],
-                    ["magacin", "📦 Magacin"],
                     ["analytics", "📈 Napredna analitika"]
                 ].map(([id, label]) => (
                     <button key={id} onClick={() => setSelectedView(id)} style={selectedView === id ? { ...styles.tab, ...styles.tabActive } : styles.tab}>{label}</button>
@@ -260,23 +252,6 @@ export default function DashboardPRO({ setPage }) {
                         </div>
                     </ChartCard>
                 </div>
-            )}
-
-            {selectedView === "magacin" && (
-                <ChartCard title="📦 Magacin po tipu materijala" subtitle="Kg i metraža">
-                    <ResponsiveContainer width="100%" height={340}>
-                        <BarChart data={magacinPoTipu}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                            <XAxis dataKey="tip" />
-                            <YAxis yAxisId="left" />
-                            <YAxis yAxisId="right" orientation="right" />
-                            <Tooltip />
-                            <Legend />
-                            <Bar yAxisId="left" dataKey="kg" fill="#8b5cf6" name="Kg" />
-                            <Bar yAxisId="right" dataKey="metara" fill={COLORS.pink} name="Metara" />
-                        </BarChart>
-                    </ResponsiveContainer>
-                </ChartCard>
             )}
 
             {selectedView === "analytics" && (
