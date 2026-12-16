@@ -1435,6 +1435,9 @@ function MainAppContent() {
     const [nalStatusF, setNalStatusF] = useState("aktivni"); // aktivni | u_toku | ceka | zavrseni | svi
     const [nalKreatorF, setNalKreatorF] = useState("svi");
     const [nalPretraga, setNalPretraga] = useState("");
+    const [nalLimit, setNalLimit] = useState(40);   // koliko naloga liste je prikazano odjednom (ostatak preko „Učitaj još")
+    // Reset prikaza na vrh kad se promeni filter/pretraga, da „Učitaj još" ne nosi stari limit.
+    useEffect(function () { setNalLimit(40); }, [nalStatusF, nalKreatorF, nalPretraga, godNalozi, samoCekaMat]);
     const [stampa, setStampa] = useState(null);
     const [uploading, setUploading] = useState(null);
     const [pdfLoading, setPdfLoading] = useState(false);
@@ -2713,7 +2716,18 @@ function MainAppContent() {
                                         });
                                         var _vid = _kartice.filter(Boolean);
                                         if (!_vid.length) return <div style={Object.assign({}, card, { textAlign: "center", padding: 40, color: "#94a3b8" })}>{'Nema naloga za izabrane filtere' + (nalPretraga.trim() ? ' za „' + nalPretraga.trim() + '".' : '.') + ' Promeni status, kreatora ili pretragu.'}</div>;
-                                        return _vid;
+                                        // VIRTUELNO OGRANIČENJE PRIKAZA: ne crtaj svih 100+ naloga odjednom (spor DOM i skrol).
+                                        // Prikaži prvih `nalLimit`, ostatak preko dugmeta „Učitaj još".
+                                        var _preostalo = _vid.length - nalLimit;
+                                        var _prikaz = _preostalo > 0 ? _vid.slice(0, nalLimit) : _vid;
+                                        return (<>
+                                            {_prikaz}
+                                            {_preostalo > 0 ? (
+                                                <div style={{ textAlign: "center", padding: "4px 0 18px" }}>
+                                                    <button onClick={function () { setNalLimit(function (l) { return l + 40; }); }} style={{ border: "1px solid #cbd5e1", background: "#fff", color: "#1d4ed8", borderRadius: 10, padding: "10px 22px", fontWeight: 800, fontSize: 14, cursor: "pointer", boxShadow: "0 1px 3px rgba(0,0,0,.06)" }}>⬇️ Učitaj još ({_preostalo} preostalo)</button>
+                                                </div>
+                                            ) : null}
+                                        </>);
                                     })()}
                                 </div>
                             )}
