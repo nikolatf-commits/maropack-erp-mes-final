@@ -1340,9 +1340,16 @@ function MainAppContent() {
     // pa se u traci "Glavni nalozi" vidi kad će nalog biti gotov po AKTUELNOM planu.
     const [zavrsetakMap, setZavrsetakMap] = useState({});
     const [fmtPrefill, setFmtPrefill] = useState(null); // prefill za "Formatiranje po potrebi" iz izbora materijala
+    // Najsveziji db (nalozi/master_nalozi) preko ref-a, da efekat NE mora da se
+    // ponovo pretplacuje (ni da ponovo povlaci SVE operativne naloge) na svaku promenu db-a.
+    const dbZavRef = useRef({ nalozi: [], master_nalozi: [] });
+    useEffect(function () { dbZavRef.current = { nalozi: db.nalozi, master_nalozi: db.master_nalozi }; }, [db.nalozi, db.master_nalozi]);
     useEffect(() => {
         let ziv = true;
+        let tajmer = null, uToku = false, ponovo = false;
         async function preracunaj() {
+            if (uToku) { ponovo = true; return; }   // ne preklapaj dve teske obrade — sazmi u jednu
+            uToku = true;
             try {
                 // v62: IZVOR naloga za raspored = `operativni_nalozi` (ISTO kao kalendar/plan).
                 // Plan (loadProductionPlan) čuva ID-jeve operacija IZ `operativni_nalozi`; ako orderMap
@@ -1361,12 +1368,12 @@ function MainAppContent() {
                         if (data.length < PAGE) break;
                     }
                 } catch (e) { /* fallback ispod */ }
-                const izvor = operativni.length ? operativni : (db.nalozi || []);
+                const izvor = operativni.length ? operativni : (dbZavRef.current.nalozi || []);
                 if (!izvor.length) { if (ziv) setZavrsetakMap({}); return; }
                 const [plan, masine] = await Promise.all([loadProductionPlan(), loadMachines()]);
                 // operaterom „Završeno" (i „stiglo") žive u `nalozi`/`master_nalozi` — unakrsno → „zavrseno".
                 const gotoveOp = new Set();
-                [].concat(Array.isArray(db.nalozi) ? db.nalozi : [], Array.isArray(db.master_nalozi) ? db.master_nalozi : []).forEach((r) => {
+                [].concat(Array.isArray(dbZavRef.current.nalozi) ? dbZavRef.current.nalozi : [], Array.isArray(dbZavRef.current.master_nalozi) ? dbZavRef.current.master_nalozi : []).forEach((r) => {
                     const s = String((r && r.status) || "").toLowerCase();
                     if (s.indexOf("zavr") === 0 || s.indexOf("stiglo") >= 0) gotoveOp.add(canonRef(r.broj_naloga || r.broj || r.id) + "|" + opKljuc(r));
                 });
@@ -1395,21 +1402,27 @@ function MainAppContent() {
                 raspored.forEach((s) => { const ref = canonRef(s.o.id); if (!zav[ref] || s.end > zav[ref]) zav[ref] = s.end; });
                 if (ziv) setZavrsetakMap(zav);
             } catch (e) { if (ziv) setZavrsetakMap({}); }
+            finally { uToku = false; if (ponovo && ziv) { ponovo = false; zakaziPreracun(); } }
         }
-        preracunaj();
-        const off = subscribeProductionPlan(() => preracunaj()); // osveži kad se plan promeni
-        const onNal = () => preracunaj();                        // osveži kad radnik START/ZAVRŠI (operativni_nalozi)
-        if (typeof window !== "undefined") window.addEventListener("maropack:nalozi-changed", onNal);
+        // Vise realtime dogadjaja zaredom (rezervacija vise rolni, kreiranje naloga) sazmi
+        // u JEDAN preracun umesto da svaki pokrene novo povlacenje SVIH operativnih naloga.
+        function zakaziPreracun() { if (tajmer) clearTimeout(tajmer); tajmer = setTimeout(function () { tajmer = null; preracunaj(); }, 700); }
+        zakaziPreracun();
+        const off = subscribeProductionPlan(zakaziPreracun); // osveži kad se plan promeni
+        if (typeof window !== "undefined") window.addEventListener("maropack:nalozi-changed", zakaziPreracun);
         const ch = supabase.channel("gotov-op-" + Math.random().toString(36).slice(2))
-            .on("postgres_changes", { event: "*", schema: "public", table: "operativni_nalozi" }, () => preracunaj())
+            .on("postgres_changes", { event: "*", schema: "public", table: "operativni_nalozi" }, zakaziPreracun)
+            .on("postgres_changes", { event: "*", schema: "public", table: "nalozi" }, zakaziPreracun)
+            .on("postgres_changes", { event: "*", schema: "public", table: "master_nalozi" }, zakaziPreracun)
             .subscribe();
         return () => {
             ziv = false;
+            try { if (tajmer) clearTimeout(tajmer); } catch (e) { }
             try { off && off(); } catch (e) { }
-            try { if (typeof window !== "undefined") window.removeEventListener("maropack:nalozi-changed", onNal); } catch (e) { }
+            try { if (typeof window !== "undefined") window.removeEventListener("maropack:nalozi-changed", zakaziPreracun); } catch (e) { }
             try { supabase.removeChannel(ch); } catch (e) { }
         };
-    }, [db.nalozi, db.master_nalozi]);
+    }, [user]);
     const [notif, setNotif] = useState(null);
     const [lIme, setLIme] = useState("");
     const [lPass, setLPass] = useState("");
