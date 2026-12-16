@@ -5246,6 +5246,22 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                 <div style={{ fontSize: 12, color: "#64748b", marginBottom: 8 }}>
                     Isti crtež ide na radni nalog za rezanje. {form.tabak.stampa.stampaSe && (form.tabak.stampa.dizajn || {}).url ? "Dizajn (skica štampe)" : "Tabaci"} {form.tabak.perforacija ? "i perforacija " : ""}se vide na svakom tabaku.
                 </div>
+                {form.tabak.stampa.stampaSe && (form.tabak.stampa.dizajn || {}).url && (() => {
+                    const dz = form.tabak.stampa.dizajn || {};
+                    const setDz = (patch) => update("tabak.stampa.dizajn", { ...dz, ...patch });
+                    const btn = { border: "1px solid #cbd5e1", background: "#fff", borderRadius: 8, padding: "6px 10px", fontWeight: 800, fontSize: 12, cursor: "pointer" };
+                    const inp = { width: 70, padding: "6px 8px", border: "1px solid #67e8f9", background: "#fff", borderRadius: 8, fontSize: 12.5, fontWeight: 700, textAlign: "right" };
+                    const lab = { fontSize: 10, fontWeight: 800, color: "#64748b", textTransform: "uppercase", display: "block" };
+                    return <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "flex-end", marginBottom: 10, padding: "10px 12px", border: "1px solid #a5f3fc", background: "#ecfeff", borderRadius: 10 }}>
+                        <span style={{ fontSize: 11.5, fontWeight: 900, color: "#0e7490", alignSelf: "center" }}>🎨 Dizajn na tabaku — rotiraj / razvuci:</span>
+                        <button type="button" style={btn} onClick={() => setDz({ rotacija: (((Number(dz.rotacija) || 0) + 270) % 360) })}>↺ −90°</button>
+                        <button type="button" style={btn} onClick={() => setDz({ rotacija: (((Number(dz.rotacija) || 0) + 90) % 360) })}>↻ +90°</button>
+                        <button type="button" style={btn} onClick={() => setDz({ zrcalo: (dz.zrcalo === -1 ? 1 : -1) })}>⇆ Zrcalo</button>
+                        <div><label style={lab}>Širina (%)</label><input type="text" inputMode="decimal" style={inp} value={dz.sirinaPct ?? 100} onChange={(e) => setDz({ sirinaPct: e.target.value })} /></div>
+                        <div><label style={lab}>Visina (%)</label><input type="text" inputMode="decimal" style={inp} value={dz.visinaPct ?? 100} onChange={(e) => setDz({ visinaPct: e.target.value })} /></div>
+                        <button type="button" style={btn} onClick={() => setDz({ sirinaPct: 100, visinaPct: 100, rotacija: 0, zrcalo: 1 })}>Puna / reset</button>
+                    </div>;
+                })()}
                 <TabakSkica
                     W={Number(form.tabak.sirina) || 0}
                     L={Number(form.tabak.duzina) || 0}
@@ -6167,7 +6183,14 @@ function BojeStampeEditor({ value, onChange, kontekst, onMeta }) {
     const prikaziPotro = !!kontekst && boje.some(b => bojeNum(b.pokrivenost) > 0);
     let potro = null;
     if (prikaziPotro) {
-        const cene = Object.assign({}, BOJE_CENE_TMPL, K.cene || {});
+        // Override cene mogu doći kao string sa zarezom ("6,5") ili prazne — normalizuj u broj;
+        // prazno/0 → podrazumevana cena, da ručni unos sa zarezom NE razbije račun (NaN).
+        const _ceneRaw = Object.assign({}, BOJE_CENE_TMPL, K.cene || {});
+        const cene = {};
+        Object.keys(_ceneRaw).forEach((k) => {
+            const v = _ceneRaw[k];
+            cene[k] = (v === "" || v == null) ? (BOJE_CENE_TMPL[k] || 0) : (bojeNum(v) || BOJE_CENE_TMPL[k] || 0);
+        });
         const FAKT = bojeNum(K.faktor) || 0.855;
         const Wp = bojeNum(K.sirinaStampe) || bojeNum(K.sirinaMat) || 0;   // mm (štampa)
         const Wm = bojeNum(K.sirinaMat) || 0;                              // mm (materijal)
@@ -6259,7 +6282,7 @@ function BojeStampeEditor({ value, onChange, kontekst, onMeta }) {
                         {[["cmyk", "CMYK"], ["pantone", "Pantone"], ["gold", "Gold"], ["bela", "Bela"], ["lak", "Lak"], ["razr", "Razređivač"]].map(function (c) {
                             const vrednost = (ceneTpl[c[0]] != null && ceneTpl[c[0]] !== "") ? ceneTpl[c[0]] : potro.cene[c[0]];
                             return <label key={c[0]} style={{ fontSize: 10, fontWeight: 800, color: "#64748b", textTransform: "uppercase" }}>{c[1]}
-                                <input type="number" step="0.1" value={vrednost == null ? "" : vrednost} onChange={function (e) { setCena(c[0], e.target.value); }}
+                                <input type="text" inputMode="decimal" value={vrednost == null ? "" : vrednost} onChange={function (e) { setCena(c[0], e.target.value); }}
                                     style={{ display: "block", width: 74, marginTop: 2, padding: "6px 7px", border: "1px solid #93c5fd", background: "#eff6ff", borderRadius: 7, fontSize: 13, fontWeight: 700, textAlign: "right", color: "#0f172a" }} />
                             </label>;
                         })}
@@ -6322,7 +6345,7 @@ function BojeStampeEditor({ value, onChange, kontekst, onMeta }) {
                                 const man = manTro(key);
                                 return <div style={{ flex: 1, minWidth: 120, background: "#fff", borderRadius: 10, padding: "6px 10px", border: man ? "1.5px solid #f59e0b" : "1px solid #e2e8f0" }}>
                                     <div style={{ fontSize: 10, color: kolor, fontWeight: 800, textTransform: "uppercase" }}>{lab}{man ? " ✎ ručno" : ""}</div>
-                                    <input type="number" step="0.001" placeholder={auto == null ? "" : round3Tmpl(auto)} value={man ? trosakM[key] : (auto == null ? "" : round3Tmpl(auto))}
+                                    <input type="text" inputMode="decimal" placeholder={auto == null ? "" : String(round3Tmpl(auto))} value={man ? trosakM[key] : (auto == null ? "" : round3Tmpl(auto))}
                                         onChange={function (e) { setTrosak(key, e.target.value); }}
                                         style={{ width: "100%", marginTop: 2, border: "none", background: man ? "#fffbeb" : "transparent", borderRadius: 8, padding: "3px 4px", fontSize: 17, fontWeight: 950, color: kolor, outline: "none" }} />
                                 </div>;
