@@ -3,29 +3,29 @@ import { getNavGroups } from "./config/navigation.js";
 import { LanguageProvider, useLang, LanguageSwitcher } from "./LanguageProvider.jsx";
 import { supabase } from "./supabase.js";
 import { LOGO_B64, SPULNA_B64 } from "./constants.js";
-import html2canvas from "html2canvas";
-import jsPDF from "jspdf";
-import AIAsistentKalkulacije from "./AIAsistent-Kalkulacije.jsx";
-import PregledNalogaPRO from "./PregledNalogaPRO.jsx";
+// PERF: jsPDF + html2canvas su teški (vendor-pdf). Učitavaju se DINAMIČKI tek u downloadPDF
+// (pri izvozu PDF-a), da ne usporavaju prvo otvaranje aplikacije.
+const AIAsistentKalkulacije = React.lazy(() => import("./AIAsistent-Kalkulacije.jsx"));
+const PregledNalogaPRO = React.lazy(() => import("./PregledNalogaPRO.jsx"));
 import RadnikOperacija from "./RadnikOperacija.jsx";
 import ProizvodQR from "./ProizvodQR.jsx";
 import { izracunajRaspored, radnoSada } from "./utils/planRaspored.js";
 import { loadProductionPlan, loadMachines, subscribeProductionPlan } from "./services/erpMesCore.js";
 import { opKljuc, metriZaMasinu, mapaOperacija, canonRef } from "./utils/nalogMetrika.js";
-import ProductTemplateEngineV20 from "./ProductTemplateEngineV20.jsx";
-import UvozSpulnaExcel from "./UvozSpulnaExcel.jsx";
-import ProductMasterPRO from "./ProductMasterPRO.jsx";
-import ListaProizvodaKupci from './ListaProizvodaKupci.jsx';
-import AnalizaMaterijalStavke from './AnalizaMaterijalStavke.jsx';
-import PotrosniMaterijal from './PotrosniMaterijal.jsx';
-import PonudePRO from "./PonudePRO.jsx";
-import KalkulacijaFolije from "./KalkulacijaFolije.jsx";
-import KalkulacijaKese from "./KalkulacijaKese.jsx";
-import KalkulacijaTabaka from "./KalkulacijaTabaka.jsx";
-import KalkulacijaPolucreva from "./KalkulacijaPolucreva.jsx";
-import KalkulacijaSpulne from "./KalkulacijaSpulne.jsx";
-import KalkulatorMaticnihRolni from "./KalkulatorMaticnihRolni.jsx";
-import PlanerRezanjaIzMagacina from "./PlanerRezanjaIzMagacina.jsx";
+const ProductTemplateEngineV20 = React.lazy(() => import("./ProductTemplateEngineV20.jsx"));
+const UvozSpulnaExcel = React.lazy(() => import("./UvozSpulnaExcel.jsx"));
+const ProductMasterPRO = React.lazy(() => import("./ProductMasterPRO.jsx"));
+const ListaProizvodaKupci = React.lazy(() => import('./ListaProizvodaKupci.jsx'));
+const AnalizaMaterijalStavke = React.lazy(() => import('./AnalizaMaterijalStavke.jsx'));
+const PotrosniMaterijal = React.lazy(() => import('./PotrosniMaterijal.jsx'));
+const PonudePRO = React.lazy(() => import("./PonudePRO.jsx"));
+const KalkulacijaFolije = React.lazy(() => import("./KalkulacijaFolije.jsx"));
+const KalkulacijaKese = React.lazy(() => import("./KalkulacijaKese.jsx"));
+const KalkulacijaTabaka = React.lazy(() => import("./KalkulacijaTabaka.jsx"));
+const KalkulacijaPolucreva = React.lazy(() => import("./KalkulacijaPolucreva.jsx"));
+const KalkulacijaSpulne = React.lazy(() => import("./KalkulacijaSpulne.jsx"));
+const KalkulatorMaticnihRolni = React.lazy(() => import("./KalkulatorMaticnihRolni.jsx"));
+const PlanerRezanjaIzMagacina = React.lazy(() => import("./PlanerRezanjaIzMagacina.jsx"));
 import QRCode from "qrcode";
 
 
@@ -81,53 +81,51 @@ if (typeof window !== "undefined" && !window.__MAROPACK_FRONTEND_ERROR_LOGGER__)
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import Login from './auth/Login';
 import ProtectedRoute from './auth/ProtectedRoute';
-import AuditLog from './admin/AuditLog';
-import UserManagement from './UserManagement';
-
+const AuditLog = React.lazy(() => import('./admin/AuditLog'));
+const UserManagement = React.lazy(() => import('./UserManagement'));
 // ✅ RADNIK & MAGACIN PANEL - NOVI SISTEM
 
 // ✅ MANAGER DASHBOARD
-import ManagerDashboard from './components/ManagerDashboard/ManagerDashboard';
-
+const ManagerDashboard = React.lazy(() => import('./components/ManagerDashboard/ManagerDashboard'));
 // ✅ LISTA KALKULACIJA
-import ListaKalkulacija from './ListaKalkulacija';
+const ListaKalkulacija = React.lazy(() => import('./ListaKalkulacija'));
 import { kreirajPonuduIzKalkulacije, kreirajPonuduOdViseKalkulacija } from './utils/kalkulacijeHelpers';
 import { buildOrderSourcePack, extractTemplate, extractKalkulacija } from './utils/nalogDataLink';
 
 // ✅ PRO MODULI
-import DashboardPRO from './DashboardPRO.jsx';
-import VrednostNalogaKartica from './VrednostNalogaKartica.jsx';
-import ObjedinjenNalog from './ObjedinjenNalog.jsx';
-import NarudzbineTab from './modules/NarudzbineTab.jsx';
+const DashboardPRO = React.lazy(() => import('./DashboardPRO.jsx'));
+const VrednostNalogaKartica = React.lazy(() => import('./VrednostNalogaKartica.jsx'));
+const ObjedinjenNalog = React.lazy(() => import('./ObjedinjenNalog.jsx'));
+const NarudzbineTab = React.lazy(() => import('./modules/NarudzbineTab.jsx'));
 import { imeKorisnika } from './dashboardShared.js';
 import MobileApp from './MobileApp.jsx';
 
 // ✅ AI MODULI
-import AIProductionPlanner from './AIProductionPlanner.jsx';
-import AIChatAssistant from './AIChatAssistant.jsx';
-import AIWasteOptimizer from './AIWasteOptimizer.jsx';
-import AIQualityInspector from './AIQualityInspector.jsx';
-import FormatiranjeRolniPRO from './modules/FormatiranjeRolniPRO.jsx';
-import FormatiranjePoPotrebi from './modules/FormatiranjePoPotrebi.jsx';
-import NoviFormatiranjeNalog from './modules/NoviFormatiranjeNalog.jsx';
-import ProductionPlannerPRO from './modules/ProductionPlannerPRO.jsx';
-import RolneWarehouseEngine from './modules/RolneWarehouseEngine.jsx';
-import LiveProductionMES from './modules/LiveProductionMES.jsx';
-import QualityControlPRO from './modules/QualityControlPRO.jsx';
-import FinansijeKPI_PRO from './modules/FinansijeKPI_PRO.jsx';
-import TehnickiListPRO from './modules/TehnickiListPRO.jsx';
-import ProductAIWorkflow from './modules/ProductAIWorkflow.jsx';
-import DocumentAIWorkflow from './modules/DocumentAIWorkflow.jsx';
-import SystemStatusPRO from './modules/SystemStatusPRO.jsx';
-import BackupSecurityCenter from './modules/BackupSecurityCenter.jsx';
-import MachineSchedulerPRO from './modules/MachineSchedulerPRO.jsx';
-import AIAgentCommandCenter from './modules/AIAgentCommandCenter.jsx';
-import AIPomoc from './modules/AIPomoc.jsx';
-import AIKoriscenje from './modules/AIKoriscenje.jsx';
-import SystemStabilizationCenter from './modules/SystemStabilizationCenter.jsx';
-import ProductionHardeningCenter from './modules/ProductionHardeningCenter.jsx';
-import FinalQADeploymentCenter from './modules/FinalQADepoymentCenter.jsx';
-import FinalProductionReadinessCenter from './modules/FinalProductionReadinessCenter.jsx';
+const AIProductionPlanner = React.lazy(() => import('./AIProductionPlanner.jsx'));
+const AIChatAssistant = React.lazy(() => import('./AIChatAssistant.jsx'));
+const AIWasteOptimizer = React.lazy(() => import('./AIWasteOptimizer.jsx'));
+const AIQualityInspector = React.lazy(() => import('./AIQualityInspector.jsx'));
+const FormatiranjeRolniPRO = React.lazy(() => import('./modules/FormatiranjeRolniPRO.jsx'));
+const FormatiranjePoPotrebi = React.lazy(() => import('./modules/FormatiranjePoPotrebi.jsx'));
+const NoviFormatiranjeNalog = React.lazy(() => import('./modules/NoviFormatiranjeNalog.jsx'));
+const ProductionPlannerPRO = React.lazy(() => import('./modules/ProductionPlannerPRO.jsx'));
+const RolneWarehouseEngine = React.lazy(() => import('./modules/RolneWarehouseEngine.jsx'));
+const LiveProductionMES = React.lazy(() => import('./modules/LiveProductionMES.jsx'));
+const QualityControlPRO = React.lazy(() => import('./modules/QualityControlPRO.jsx'));
+const FinansijeKPI_PRO = React.lazy(() => import('./modules/FinansijeKPI_PRO.jsx'));
+const TehnickiListPRO = React.lazy(() => import('./modules/TehnickiListPRO.jsx'));
+const ProductAIWorkflow = React.lazy(() => import('./modules/ProductAIWorkflow.jsx'));
+const DocumentAIWorkflow = React.lazy(() => import('./modules/DocumentAIWorkflow.jsx'));
+const SystemStatusPRO = React.lazy(() => import('./modules/SystemStatusPRO.jsx'));
+const BackupSecurityCenter = React.lazy(() => import('./modules/BackupSecurityCenter.jsx'));
+const MachineSchedulerPRO = React.lazy(() => import('./modules/MachineSchedulerPRO.jsx'));
+const AIAgentCommandCenter = React.lazy(() => import('./modules/AIAgentCommandCenter.jsx'));
+const AIPomoc = React.lazy(() => import('./modules/AIPomoc.jsx'));
+const AIKoriscenje = React.lazy(() => import('./modules/AIKoriscenje.jsx'));
+const SystemStabilizationCenter = React.lazy(() => import('./modules/SystemStabilizationCenter.jsx'));
+const ProductionHardeningCenter = React.lazy(() => import('./modules/ProductionHardeningCenter.jsx'));
+const FinalQADeploymentCenter = React.lazy(() => import('./modules/FinalQADepoymentCenter.jsx'));
+const FinalProductionReadinessCenter = React.lazy(() => import('./modules/FinalProductionReadinessCenter.jsx'));
 import AppErrorBoundary from './components/AppErrorBoundary.jsx';
 import { fetchCoreData, generateMasterFromPonuda } from './services/supabaseCore.js';
 
@@ -1458,7 +1456,7 @@ function MainAppContent() {
     async function downloadPDF(ref, filename) {
         if (!ref.current) return;
         setPdfLoading(true);
-        try { const canvas = await html2canvas(ref.current, { scale: 2, useCORS: true, backgroundColor: "#ffffff" }); const imgData = canvas.toDataURL("image/png"); const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" }); const pdfW = pdf.internal.pageSize.getWidth(); const pdfH = (canvas.height * pdfW) / canvas.width; pdf.addImage(imgData, "PNG", 0, 0, pdfW, pdfH); pdf.save(filename + ".pdf"); msg("PDF preuzet!"); }
+        try { const html2canvas = (await import("html2canvas")).default; const _jspdf = await import("jspdf"); const jsPDF = _jspdf.jsPDF || _jspdf.default; const canvas = await html2canvas(ref.current, { scale: 2, useCORS: true, backgroundColor: "#ffffff" }); const imgData = canvas.toDataURL("image/png"); const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" }); const pdfW = pdf.internal.pageSize.getWidth(); const pdfH = (canvas.height * pdfW) / canvas.width; pdf.addImage(imgData, "PNG", 0, 0, pdfW, pdfH); pdf.save(filename + ".pdf"); msg("PDF preuzet!"); }
         catch (e) { msg("Greska PDF", "err"); }
         setPdfLoading(false);
     }
@@ -2927,7 +2925,9 @@ function AppContent() {
     // Logged in → show protected app
     return (
         <ProtectedRoute>
-            <MainAppContent />
+            <React.Suspense fallback={<div style={{ minHeight: "60vh", display: "flex", alignItems: "center", justifyContent: "center", color: "#64748b", fontWeight: 700, fontSize: 15 }}>⏳ Učitavanje ekrana…</div>}>
+                <MainAppContent />
+            </React.Suspense>
         </ProtectedRoute>
     );
 }
