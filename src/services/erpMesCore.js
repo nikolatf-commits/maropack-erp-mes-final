@@ -145,8 +145,17 @@ export async function saveMachines(machines) {
             max_diameter: Number(m.maxDiameter) || null, core: m.core, speed: Number(m.speed) || null,
             setup_min: Number(m.setupMin) || null, capabilities: m.capabilities || [], note: m.note || ''
         }));
-        await supabase.from('masine').upsert(payload, { onConflict: 'id' });
+        // VAŽNO: ranije se greška iz baze ignorisala, pa je izmena ostajala samo u localStorage
+        // ovog browsera (drugi je ne vide), a korisniku je svejedno pisalo „sačuvano". Sada
+        // vraćamo tačan rezultat da UI može da prijavi da upis u zajedničku bazu NIJE uspeo.
+        const { error } = await supabase.from('masine').upsert(payload, { onConflict: 'id' });
+        if (error) {
+            try { console.error('saveMachines: upis u bazu „masine" nije uspeo:', error.message || error); } catch (e) { }
+            return { ok: false, error: (error && (error.message || error.hint || error.code)) || 'nepoznata greška' };
+        }
+        return { ok: true };
     }
+    return { ok: false, error: 'Supabase nije konfigurisan (baza nije dostupna)' };
 }
 
 // Plan proizvodnje se čuva u BAZI (plan_proizvodnje, jedan red id=1) da bi bio isti na

@@ -615,7 +615,9 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
     };
     const saveMachine = async (m) => {
         const next = machines.map(x => x.id === m.id ? { ...m, maxWidth: Number(m.maxWidth), minWidth: Number(m.minWidth), maxDiameter: Number(m.maxDiameter), speed: Number(m.speed), setupMin: Number(m.setupMin) } : x);
-        setMachines(next); await saveMachines(next); await logTrace('machine_updated', { machineId: m.id, machine: m.name }); setEditing(null); setTrace(getTraceLog()); msg?.('✅ Mašina sačuvana');
+        setMachines(next); const _r = await saveMachines(next); await logTrace('machine_updated', { machineId: m.id, machine: m.name }); setEditing(null); setTrace(getTraceLog());
+        if (_r && _r.ok === false) { msg?.('⚠️ Sačuvano SAMO lokalno — upis u zajedničku bazu nije uspeo (' + (_r.error || '') + '). Drugi neće videti izmenu dok se ovo ne reši.'); }
+        else { msg?.('✅ Mašina sačuvana u zajedničku bazu — svi je vide'); }
     };
     const resetMachines = async () => { const next = primeniSmene(ensureStampa(DEFAULT_MACHINES)); setMachines(next); await saveMachines(next); msg?.('✅ Vraćen standardni park + 3 štamparije + smene'); };
 
