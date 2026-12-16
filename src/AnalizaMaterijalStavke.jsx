@@ -492,7 +492,7 @@ export default function AnalizaMaterijalStavke({ msg }) {
     const selSt = { border: "1px solid #cbd5e1", borderRadius: 9, padding: "7px 10px", fontWeight: 800, fontSize: 12.5, background: "#fff", color: "#334155" };
 
     return (
-        <div style={{ maxWidth: 1080, margin: "0 auto", padding: "8px 4px 40px" }}>
+        <div style={{ maxWidth: 1600, width: "100%", margin: "0 auto", padding: "8px 4px 40px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6, flexWrap: "wrap" }}>
                 <div style={{ fontSize: 22, fontWeight: 950 }}>📊 Analiza potrošnje materijala</div>
                 <div style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
