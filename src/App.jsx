@@ -1462,13 +1462,18 @@ function MainAppContent() {
     }
 
     const loadDataRef = useRef(null);
+    // PERF: početno i realtime učitavanje vuče SAMO skorašnji prozor (brzo). Kad zatreba
+    // cela istorija (Finansije, „Sve godine"), uključimo pun skup i on ostaje do kraja sesije.
+    const fullLoadedRef = useRef(false);
     useEffect(function () {
         if (!user) return;
         async function loadData() {
             try {
                 let core = { proizvodi: [], ponude: [], nalozi: [], master_nalozi: [], rolne: [], masine: [], radnici: [], production_sessions: [], qc_zapisnici: [] };
                 try {
-                    core = await fetchCoreData();
+                    // Dok nije zatražena puna istorija → skraćeno (zadnjih ~18 meseci): brzo,
+                    // a aktivni nalozi iz prethodne godine ostaju (mlađi su od prozora).
+                    core = await fetchCoreData(fullLoadedRef.current ? {} : { recentMonths: 18 });
                 } catch (coreError) {
                     console.warn("Supabase Core tabele nisu dostupne ili RLS blokira čitanje, podaci iz baze nisu dostupni:", coreError.message);
                 }
@@ -1527,6 +1532,17 @@ function MainAppContent() {
             document.removeEventListener("visibilitychange", onFocus);
         };
     }, [user]);
+
+    // Kad korisnik otvori Finansije+KPI ili izabere „Sve godine" u listi naloga, treba
+    // cela istorija (ne samo skorašnji prozor). Uključimo pun skup JEDNOM i preučitamo;
+    // od tada ostaje pun do kraja sesije (realtime osvežavanja takođe vuku pun skup).
+    useEffect(function () {
+        if (fullLoadedRef.current) return;
+        if (page === "finansije_kpi" || godNalozi === "sve") {
+            fullLoadedRef.current = true;
+            try { if (loadDataRef.current) loadDataRef.current(); } catch (e) { }
+        }
+    }, [page, godNalozi]);
 
     async function updN(id, f, v) {
         try { const { error } = await supabase.from('nalozi').update({ [f]: v }).eq('id', id); if (error) throw error; }

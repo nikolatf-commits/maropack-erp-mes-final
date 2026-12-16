@@ -164,14 +164,47 @@ async function safeSelect(table, orderCol = "created_at") {
     return svi;
 }
 
-export async function fetchCoreData() {
+// BRZO ČITANJE: samo redovi noviji od `months` meseci (po created_at). Koristi se za
+// nalog-tabele (radni_nalozi, operativni_nalozi) na početnom učitavanju, da se ne vuče
+// cela istorija. VAŽNO: skraćuje po DATUMU KREIRANJA — sve operacije jednog naloga su
+// kreirane zajedno, pa se nalog povlači ceo (napredak „x/y" ostaje tačan), a aktivni
+// nalog iz prošle godine ostaje (mlađi je od prozora). Ako kolona/filter ne radi ili
+// upit padne, BEZBEDNO se vraća na pun safeSelect (ništa se ne gubi).
+async function safeSelectRecent(table, months) {
+    const cutoff = new Date();
+    cutoff.setMonth(cutoff.getMonth() - (Number(months) || 18));
+    const cutoffIso = cutoff.toISOString();
+    const PAGE = 1000;
+    const svi = [];
+    for (let od = 0; ; od += PAGE) {
+        const { data, error } = await supabase.from(table).select("*")
+            .gte("created_at", cutoffIso).order("created_at", { ascending: false })
+            .range(od, od + PAGE - 1);
+        if (error) {
+            console.warn(`fetchCoreData: skraćeno čitanje "${table}" nije uspelo (${error.message}) → pun select.`);
+            return await safeSelect(table); // fallback: pun skup, nikad prazno zbog greške
+        }
+        if (!data || data.length === 0) break;
+        svi.push(...data);
+        if (data.length < PAGE) break;
+        if (od > 100000) break;
+    }
+    return svi;
+}
+
+export async function fetchCoreData(opts = {}) {
     // Izvor istine = živa baza (RolneWarehouseEngine šema).
+    // opts.recentMonths (npr. 18) → nalog-tabele se učitavaju SAMO za skorašnji prozor
+    // (brzo prvo učitavanje). Bez njega → pun skup (istorija/finansije/arhiva).
+    const rm = opts && opts.recentMonths ? opts.recentMonths : null;
+    const selRadni = rm ? safeSelectRecent("radni_nalozi", rm) : safeSelect("radni_nalozi");
+    const selOper = rm ? safeSelectRecent("operativni_nalozi", rm) : safeSelect("operativni_nalozi");
     const [proizvodi, ponude, naloziRaw, glavniRaw, operativniRaw, magacinRaw, masine, radnici, sesije, qc] = await Promise.all([
         safeSelect("proizvodi"),
         safeSelect("ponude"),
         safeSelect("nalozi"),
-        safeSelect("radni_nalozi"),
-        safeSelect("operativni_nalozi"),
+        selRadni,
+        selOper,
         safeSelect("magacin"),
         safeSelect("masine"),
         safeSelect("radnici"),
