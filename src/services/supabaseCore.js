@@ -35,9 +35,25 @@ export function mapDbPonuda(p) {
     };
 }
 
+// Rekonstrukcija „lakih" parametara iz alias polja (p_*) kad se lista učita BEZ teškog
+// `parametri` (ceo templejt se vuče tek pri otvaranju naloga). Zadržava samo polja koja
+// lista koristi (čeka materijal, slojevi, izvor, broj ponude, datum isporuke).
+function reconLakiParametri(n) {
+    if (!n) return null;
+    if (n.p_delimican === undefined && n.p_nedodeljeni === undefined && n.p_izvor === undefined
+        && n.p_ponuda_broj === undefined && n.p_datum_isporuke === undefined) return null;
+    const lp = {};
+    if (n.p_delimican != null) lp.delimican_materijal = n.p_delimican;
+    if (n.p_nedodeljeni != null) lp.nedodeljeni_slojevi = n.p_nedodeljeni;
+    if (n.p_izvor != null) lp.izvor = n.p_izvor;
+    if (n.p_ponuda_broj != null) lp.ponuda_broj = n.p_ponuda_broj;
+    if (n.p_datum_isporuke != null) lp.datum_isporuke = n.p_datum_isporuke;
+    return lp;
+}
+
 export function mapDbNalog(n) {
     if (!n) return n;
-    const parametri = n.parametri || n.podaci || {};
+    const parametri = n.parametri || n.podaci || reconLakiParametri(n) || {};
     const opParams = n.parametri_operacije || {};
     const podaci = { ...parametri, ...opParams };
     const master = n.master_nalog || podaci.master_nalog || null;
@@ -78,7 +94,7 @@ export function mapDbNalog(n) {
 
 export function mapDbMaster(m, nalozi = []) {
     if (!m) return m;
-    const podaci = m.parametri || m.podaci || {};
+    const podaci = m.parametri || m.podaci || reconLakiParametri(m) || {};
     const mappedNalozi = nalozi.filter((n) => String(n.glavni_nalog_id || n.master_nalog_id) === String(m.id));
     return {
         ...podaci,
@@ -170,18 +186,18 @@ async function safeSelect(table, orderCol = "created_at") {
 // kreirane zajedno, pa se nalog povlači ceo (napredak „x/y" ostaje tačan), a aktivni
 // nalog iz prošle godine ostaje (mlađi je od prozora). Ako kolona/filter ne radi ili
 // upit padne, BEZBEDNO se vraća na pun safeSelect (ništa se ne gubi).
-async function safeSelectRecent(table, months) {
+async function safeSelectRecent(table, months, cols = "*") {
     const cutoff = new Date();
     cutoff.setMonth(cutoff.getMonth() - (Number(months) || 18));
     const cutoffIso = cutoff.toISOString();
     const PAGE = 1000;
     const svi = [];
     for (let od = 0; ; od += PAGE) {
-        const { data, error } = await supabase.from(table).select("*")
+        const { data, error } = await supabase.from(table).select(cols)
             .gte("created_at", cutoffIso).order("created_at", { ascending: false })
             .range(od, od + PAGE - 1);
         if (error) {
-            console.warn(`fetchCoreData: skraćeno čitanje "${table}" nije uspelo (${error.message}) → pun select.`);
+            console.warn(`fetchCoreData: skraćeno čitanje "${table}" (lake kolone) nije uspelo (${error.message}) → pun select.`);
             return await safeSelect(table); // fallback: pun skup, nikad prazno zbog greške
         }
         if (!data || data.length === 0) break;
@@ -197,8 +213,13 @@ export async function fetchCoreData(opts = {}) {
     // opts.recentMonths (npr. 18) → nalog-tabele se učitavaju SAMO za skorašnji prozor
     // (brzo prvo učitavanje). Bez njega → pun skup (istorija/finansije/arhiva).
     const rm = opts && opts.recentMonths ? opts.recentMonths : null;
-    const selRadni = rm ? safeSelectRecent("radni_nalozi", rm) : safeSelect("radni_nalozi");
-    const selOper = rm ? safeSelectRecent("operativni_nalozi", rm) : safeSelect("operativni_nalozi");
+    // LAKE KOLONE: lista/plan ne vuku teški `parametri`/`rezultati` (ceo templejt), nego samo polja
+    // koja lista koristi + par „lakih" delova parametara (čeka materijal, slojevi, izvor, ponuda, rok).
+    // Ceo templejt se čita tek kad otvoriš nalog (PregledNalogaPRO sam dovuče pune podatke).
+    const OPER_LIGHT = "id, glavni_nalog_id, broj_naloga, tip_proizvoda, tip_naloga, naziv, kupac, proizvod, status, redosled, created_by, start_time, end_time, radnik, napomena, created_at, updated_at, product_master_id, template_id, template_version, kalkulacija_id, ponuda_id, masina, start_ts, stop_ts, pauza_ts, uradjeno, skart, materijal_poslat, materijal_poslat_ts, materijal_poslat_ko, kreirao_ime, kreirao_user_id, rok_isporuke, skart_jed, uradjeno_jed, p_delimican:parametri->delimican_materijal, p_nedodeljeni:parametri->nedodeljeni_slojevi, p_izvor:parametri->>izvor, p_ponuda_broj:parametri->>ponuda_broj, p_datum_isporuke:parametri->>datum_isporuke";
+    const RADNI_LIGHT = "id, broj_naloga, tip_proizvoda, kalkulacija_id, kupac, naziv, proizvod, status, created_by, created_at, updated_at, product_master_id, template_id, template_version, ponuda_id, kalkulacija_ref, kreirao_ime, kreirao_user_id, rok_isporuke, p_delimican:parametri->delimican_materijal, p_nedodeljeni:parametri->nedodeljeni_slojevi, p_izvor:parametri->>izvor, p_ponuda_broj:parametri->>ponuda_broj, p_datum_isporuke:parametri->>datum_isporuke";
+    const selRadni = rm ? safeSelectRecent("radni_nalozi", rm, RADNI_LIGHT) : safeSelect("radni_nalozi");
+    const selOper = rm ? safeSelectRecent("operativni_nalozi", rm, OPER_LIGHT) : safeSelect("operativni_nalozi");
     const [proizvodi, ponude, naloziRaw, glavniRaw, operativniRaw, magacinRaw, masine, radnici, sesije, qc] = await Promise.all([
         safeSelect("proizvodi"),
         safeSelect("ponude"),

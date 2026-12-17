@@ -243,9 +243,16 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
             // Podaci (uklj. parametri.template) su tu od kreiranja; nema potrebe za mrežnim
             // dovlačenjem koje pravi "Učitavam" i sporost pri prelasku kroz kartice.
             const vecImam = (naloziProp || []).filter(pripadaNalogu);
-            if (vecImam.length) {
+            // Koristi prosleđene (props) SAMO ako nose PUN templejt (parametri.res/template/slojevi).
+            // Posle „lakih kolona" lista nema težak templejt, pa tada padamo na dovlačenje punih
+            // podataka iz baze (ispod) — da pregled i štampa imaju sve dimenzije/slojeve.
+            const imajuPun = vecImam.length > 0 && vecImam.every((n) => {
+                const p = (n && typeof n.parametri === "object" && n.parametri) ? n.parametri : {};
+                return !!(n.res || p.res || p.template || p.layers || p.folija || p.kesa || p.tabak || p.spulna || p.polucrevo);
+            });
+            if (imajuPun) {
                 setNalozi(vecImam.map(enrichNalogForPrint));
-                return;   // imamo sve — bez dovlačenja, bez "Učitavam"
+                return;   // imamo pun templejt — bez dovlačenja, bez "Učitavam"
             }
 
             setLoading(true);
