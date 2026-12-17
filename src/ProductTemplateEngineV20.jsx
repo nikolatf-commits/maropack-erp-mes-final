@@ -2048,9 +2048,13 @@ function SmartFolijaTemplateEngine({ form, update }) {
 }
 
 function makeProductMasterIdFromTemplate(source = {}) {
-    // source._t (ako je zadat) ulazi u seed → „Sačuvaj kao novi" dobija JEDINSTVEN id/QR,
-    // čak i kad su kupac/naziv/šifra/tip isti kao kod originala.
-    const seed = [source.kupac, source.naziv, source.sifra, source.type, source._t].filter(Boolean).join('-') || String(Date.now());
+    // „Sačuvaj kao novi" (source._t zadat) → ODMAH jedinstven id/QR (vreme u base36 + nasumično),
+    // da se NIKAD ne sudari sa postojećim proizvodom. Ranije je 6-cifreni heš umeo da ispadne isti
+    // kao kod drugog proizvoda pa je pucao jedinstveni ključ „ux_proizvodi_qr".
+    if (source._t) {
+        return 'PROD-' + Number(source._t).toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
+    }
+    const seed = [source.kupac, source.naziv, source.sifra, source.type].filter(Boolean).join('-') || String(Date.now());
     let h = 0;
     for (let i = 0; i < seed.length; i++) h = ((h << 5) - h + seed.charCodeAt(i)) | 0;
     return 'PROD-' + Math.abs(h).toString().padStart(6, '0').slice(0, 6);
@@ -3750,10 +3754,20 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                 error = res.error; data = res.data;
                 if (!error) break;
                 const poruka = [error.message, error.details, error.hint].filter(Boolean).join(" ");
-                // TRKA: neko je u istom trenutku ubacio isti template_id (jedinstveni indeks javi grešku)
-                // → pređi na UPDATE tog reda umesto novog insert-a.
-                if (!existingDbId && templateId && /duplicate key|23505|unique/i.test(poruka)) {
-                    try { const { data: pos } = await supabase.from("proizvodi").select("id").eq("template_id", templateId).limit(1); if (pos && pos[0] && pos[0].id) { existingDbId = pos[0].id; continue; } } catch (e) { }
+                const jeDuplikat = /duplicate key|23505|unique/i.test(poruka);
+                // (A) Kad NE pravimo baš nov proizvod: nađi POSTOJEĆI red (po template_id, pa po
+                // product_master_id/QR) i uradi UPDATE umesto duplog insert-a — to je bio uzrok duplikata
+                // kad dvoje rade ili kad je proizvod učitan samo preko template_id.
+                if (jeDuplikat && !existingDbId && mode !== "new") {
+                    try { if (templateId) { const { data: pos } = await supabase.from("proizvodi").select("id").eq("template_id", templateId).limit(1); if (pos && pos[0] && pos[0].id) { existingDbId = pos[0].id; continue; } } } catch (e) { }
+                    try { if (payloadR.product_master_id) { const { data: pos } = await supabase.from("proizvodi").select("id").eq("product_master_id", payloadR.product_master_id).limit(1); if (pos && pos[0] && pos[0].id) { existingDbId = pos[0].id; continue; } } } catch (e) { }
+                }
+                // (B) Sudar QR-a (ux_proizvodi_qr): napravi SVEŽ jedinstven QR i probaj ponovo kao insert —
+                // tako se nov proizvod sačuva, a tuđi (postojeći) proizvod se NE dira/pregazi.
+                if (jeDuplikat && !existingDbId && /qr|proizvodi_qr/i.test(poruka)) {
+                    const svez = 'PROD-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
+                    payloadR = { ...payloadR, product_master_id: svez, qr_token: svez };
+                    continue;
                 }
                 const m = poruka.match(/'([^']+)' column|column "([^"]+)"|the '([^']+)' column|find the '([^']+)'/i);
                 const kol = m && (m[1] || m[2] || m[3] || m[4]);

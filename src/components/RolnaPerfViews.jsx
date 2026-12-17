@@ -226,13 +226,15 @@ export function tabakSkicaSVG(opts) {
             s += `<rect x="${x}" y="${cy0}" width="${colW}" height="${rowH}" fill="#cffafe" fill-opacity=".4" stroke="#0891b2" stroke-width="1"/>`;
             if (imaStampu && colW > 10) {
                 const cid = "tc" + (_PID++);
-                const pad = 3;
-                const availW = Math.max(2, (colW - pad * 2) * sWp), availH = Math.max(2, (rowH - pad * 2) * sHp);
+                // POPUNI CEO TABAK: na 100% dizajn prekrije punu širinu i visinu tabaka
+                // (colW × rowH), proporcije se zadrže, a višak se odseče ("cover" / slice).
+                // sWp/sHp < 100% smanjuju dizajn unutar tabaka (centriran).
+                const availW = Math.max(2, colW * sWp), availH = Math.max(2, rowH * sHp);
                 const IW = (rot === 90 || rot === 270) ? availH : availW;
                 const IH = (rot === 90 || rot === 270) ? availW : availH;
                 const ccx = x + colW / 2, ccy = cy0 + rowH / 2;
                 s += `<clipPath id="${cid}"><rect x="${x}" y="${cy0}" width="${colW}" height="${rowH}"/></clipPath>`;
-                s += `<g clip-path="url(#${cid})"><g transform="translate(${ccx},${ccy}) rotate(${rot}) scale(${mir},1)"><image href="${dzUrl}" x="${-IW / 2}" y="${-IH / 2}" width="${IW}" height="${IH}" preserveAspectRatio="xMidYMid meet"/></g></g>`;
+                s += `<g clip-path="url(#${cid})"><g transform="translate(${ccx},${ccy}) rotate(${rot}) scale(${mir},1)"><image href="${dzUrl}" x="${-IW / 2}" y="${-IH / 2}" width="${IW}" height="${IH}" preserveAspectRatio="xMidYMid slice"/></g></g>`;
             }
             if (perf) s += perfInCell(perf, x, cy0, colW, rowH, W, L);
             // oznaka tabaka: centar ako nema dizajna, u ugao sa belim okvirom ako ima

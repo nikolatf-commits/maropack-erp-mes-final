@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAROPACK — predlog početnog ekrana</title>
+<style>
+  :root{
+    --plava:#1d4ed8; --plava2:#2446b8; --tamno:#0f172a; --siva:#64748b;
+    --bg:#eef2f7; --card:#ffffff; --linija:#e2e8f0;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--tamno)}
+  .wrap{max-width:1180px;margin:0 auto;padding:18px 16px 60px}
+
+  /* top bar */
+  .top{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--linija);border-radius:16px;padding:12px 18px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+  .brand{font-weight:900;font-size:18px;display:flex;align-items:center;gap:9px}
+  .brand .dot{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#1d4ed8,#2446b8);display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px}
+  .top .user{margin-left:auto;display:flex;align-items:center;gap:8px;font-weight:800;color:#334155;font-size:14px}
+  .top .user .av{width:30px;height:30px;border-radius:50%;background:#1d4ed820;color:#1d4ed8;display:flex;align-items:center;justify-content:center;font-weight:900}
+
+  /* hero */
+  .hero{margin:18px 2px 6px}
+  .hero h1{margin:0;font-size:24px;font-weight:900}
+  .hero p{margin:4px 0 0;color:var(--siva);font-weight:600;font-size:14px}
+
+  .note{margin:14px 0 18px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:10px 14px;color:#1e40af;font-size:13px;font-weight:700}
+
+  /* brze akcije */
+  .brze{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px}
+  .qa{background:linear-gradient(135deg,#1d4ed8,#2446b8);color:#fff;border-radius:16px;padding:16px;cursor:pointer;box-shadow:0 4px 14px rgba(29,78,216,.25);transition:transform .12s}
+  .qa:hover{transform:translateY(-2px)}
+  .qa .ic{font-size:26px}
+  .qa .t{font-weight:900;font-size:15px;margin-top:8px}
+  .qa .s{font-size:12px;opacity:.9;margin-top:2px}
+
+  /* sekcije */
+  .grupa{background:var(--card);border:1px solid var(--linija);border-radius:16px;padding:16px 16px 18px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .grupa h2{margin:0 0 12px;font-size:15px;font-weight:900;display:flex;align-items:center;gap:9px;color:#0f172a}
+  .grupa h2 .gi{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:16px;background:#1d4ed812}
+  .plocice{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+  .pl{display:flex;align-items:center;gap:10px;border:1px solid var(--linija);border-radius:12px;padding:11px 12px;cursor:pointer;background:#fff;transition:all .12s}
+  .pl:hover{border-color:#1d4ed8;background:#f8faff;transform:translateY(-1px)}
+  .pl .pi{font-size:20px;width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:#f1f5f9;flex:0 0 auto}
+  .pl .pt{font-weight:800;font-size:13.5px;line-height:1.15}
+  .pl .ps{font-size:11px;color:var(--siva);font-weight:600;margin-top:1px}
+
+  .foot{color:#94a3b8;font-size:12px;text-align:center;margin-top:18px}
+  @media(max-width:720px){ .brze{grid-template-columns:repeat(2,1fr)} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top">
+    <div class="brand"><span class="dot">📦</span> MAROPACK · Proizvodnja</div>
+    <div class="user"><span class="av">A</span> Admin <span style="color:#eab308">👑</span></div>
+  </div>
+
+  <div class="hero">
+    <h1>Dobro jutro, Admin 👋</h1>
+    <p>Sreda, 17. 12. 2026. · Izaberi gde želiš da uđeš</p>
+  </div>
+
+  <div class="note">⚡ Lagan početni ekran — otvara se odmah. Podaci se učitavaju tek kad uđeš u sekciju koja ih koristi.</div>
+
+  <!-- BRZE AKCIJE -->
+  <div class="brze">
+    <div class="qa"><div class="ic">🏭</div><div class="t">Glavni nalozi</div><div class="s">11 čeka materijal · 137 otvorenih</div></div>
+    <div class="qa"><div class="ic">🧮</div><div class="t">Nova kalkulacija</div><div class="s">Folije · Kese · Tabaci…</div></div>
+    <div class="qa"><div class="ic">🏪</div><div class="t">Magacin rolni</div><div class="s">Stanje i rezervacije</div></div>
+    <div class="qa"><div class="ic">📅</div><div class="t">Plan proizvodnje</div><div class="s">Raspored po mašinama</div></div>
+  </div>
+
+  <!-- KALKULACIJE -->
+  <div class="grupa">
+    <h2><span class="gi">🧮</span> Kalkulacije</h2>
+    <div class="plocice">
+      <div class="pl"><span class="pi">🎞️</span><div><div class="pt">Folije</div><div class="ps">Kalkulacija folije</div></div></div>
+      <div class="pl"><span class="pi">🛍️</span><div><div class="pt">Kese</div><div class="ps">Kalkulacija kesa</div></div></div>
+      <div class="pl"><span class="pi">📄</span><div><div class="pt">Tabaci</div><div class="ps">Kalkulacija tabaka</div></div></div>
+      <div class="pl"><span class="pi">➰</span><div><div class="pt">Polucreva</div><div class="ps">Kalkulacija</div></div></div>
+      <div class="pl"><span class="pi">🧵</span><div><div class="pt">Špulne</div><div class="ps">Kalkulacija</div></div></div>
+      <div class="pl"><span class="pi">📋</span><div><div class="pt">Sve kalkulacije</div><div class="ps">Lista</div></div></div>
+      <div class="pl"><span class="pi">🤖</span><div><div class="pt">AI Kalkulacije</div><div class="ps">Automatski</div></div></div>
+    </div>
+  </div>
+
+  <!-- PROIZVODNJA -->
+  <div class="grupa">
+    <h2><span class="gi">🏭</span> Proizvodnja</h2>
+    <div class="plocice">
+      <div class="pl"><span class="pi">🏭</span><div><div class="pt">Glavni nalozi</div><div class="ps">Pregled i štampa</div></div></div>
+      <div class="pl"><span class="pi">📄</span><div><div class="pt">Ponude</div><div class="ps">PON-…</div></div></div>
+      <div class="pl"><span class="pi">📅</span><div><div class="pt">Plan proizvodnje</div><div class="ps">Mašine / Gantt</div></div></div>
+      <div class="pl"><span class="pi">🔴</span><div><div class="pt">Praćenje</div><div class="ps">Uživo na mašinama</div></div></div>
+      <div class="pl"><span class="pi">✅</span><div><div class="pt">Kontrola kvaliteta</div><div class="ps">QC zapisnici</div></div></div>
+      <div class="pl"><span class="pi">📄</span><div><div class="pt">Tehnički listovi</div><div class="ps">TL</div></div></div>
+    </div>
+  </div>
+
+  <!-- MAGACIN -->
+  <div class="grupa">
+    <h2><span class="gi">🏪</span> Magacin</h2>
+    <div class="plocice">
+      <div class="pl"><span class="pi">🏪</span><div><div class="pt">Magacin rolni</div><div class="ps">Rolne i materijal</div></div></div>
+      <div class="pl"><span class="pi">📊</span><div><div class="pt">Kalkulator rolni</div><div class="ps">Matične rolne</div></div></div>
+      <div class="pl"><span class="pi">✂️</span><div><div class="pt">Planer rezanja</div><div class="ps">Iz magacina</div></div></div>
+      <div class="pl"><span class="pi">✂️</span><div><div class="pt">Formatiranje</div><div class="ps">Po potrebi</div></div></div>
+      <div class="pl"><span class="pi">📊</span><div><div class="pt">Analiza materijala</div><div class="ps">Potrošnja / otpad</div></div></div>
+      <div class="pl"><span class="pi">🧰</span><div><div class="pt">Potrošni materijal</div><div class="ps">Hilzne, lepak…</div></div></div>
+      <div class="pl"><span class="pi">📦</span><div><div class="pt">Narudžbine</div><div class="ps">Poručivanje</div></div></div>
+    </div>
+  </div>
+
+  <!-- BAZA PROIZVODA -->
+  <div class="grupa">
+    <h2><span class="gi">📚</span> Baza proizvoda</h2>
+    <div class="plocice">
+      <div class="pl"><span class="pi">🗂️</span><div><div class="pt">Proizvodi po kupcima</div><div class="ps">Lista</div></div></div>
+      <div class="pl"><span class="pi">🧩</span><div><div class="pt">Objedinjen nalog</div><div class="ps">Više u jedan</div></div></div>
+      <div class="pl"><span class="pi">📚</span><div><div class="pt">Baza proizvoda PRO</div><div class="ps">Master</div></div></div>
+      <div class="pl"><span class="pi">🧩</span><div><div class="pt">Template Engine</div><div class="ps">Templejti</div></div></div>
+      <div class="pl"><span class="pi">📥</span><div><div class="pt">Uvoz špulni</div><div class="ps">Iz Excela</div></div></div>
+    </div>
+  </div>
+
+  <!-- DASHBORDI I FINANSIJE -->
+  <div class="grupa">
+    <h2><span class="gi">📊</span> Dashbordi i finansije</h2>
+    <div class="plocice">
+      <div class="pl"><span class="pi">📊</span><div><div class="pt">Dashboard PRO</div><div class="ps">Pregled</div></div></div>
+      <div class="pl"><span class="pi">🏭</span><div><div class="pt">Menadžerski</div><div class="ps">Rukovodstvo</div></div></div>
+      <div class="pl"><span class="pi">💰</span><div><div class="pt">Finansije + KPI</div><div class="ps">Prihod / marža</div></div></div>
+      <div class="pl"><span class="pi">💶</span><div><div class="pt">Vrednost naloga</div><div class="ps">Po nalogu</div></div></div>
+    </div>
+  </div>
+
+  <!-- AI -->
+  <div class="grupa">
+    <h2><span class="gi">🤖</span> AI asistent</h2>
+    <div class="plocice">
+      <div class="pl"><span class="pi">🧠</span><div><div class="pt">AI Command Center</div><div class="ps">Agent</div></div></div>
+      <div class="pl"><span class="pi">💬</span><div><div class="pt">AI chat</div><div class="ps">Pitaj</div></div></div>
+      <div class="pl"><span class="pi">⚡</span><div><div class="pt">AI tok rada</div><div class="ps">Workflow</div></div></div>
+      <div class="pl"><span class="pi">📄</span><div><div class="pt">AI Dokumenti / OCR</div><div class="ps">Čitanje</div></div></div>
+      <div class="pl"><span class="pi">♻️</span><div><div class="pt">Optimizacija otpada</div><div class="ps">AI</div></div></div>
+    </div>
+  </div>
+
+  <!-- SISTEM -->
+  <div class="grupa">
+    <h2><span class="gi">⚙️</span> Sistem</h2>
+    <div class="plocice">
+      <div class="pl"><span class="pi">👥</span><div><div class="pt">Korisnici</div><div class="ps">Nalozi i uloge</div></div></div>
+      <div class="pl"><span class="pi">⚙️</span><div><div class="pt">Podešavanja</div><div class="ps">Aplikacija</div></div></div>
+      <div class="pl"><span class="pi">📜</span><div><div class="pt">Audit evidencija</div><div class="ps">Istorija akcija</div></div></div>
+      <div class="pl"><span class="pi">🟢</span><div><div class="pt">Status sistema</div><div class="ps">Zdravlje</div></div></div>
+    </div>
+  </div>
+
+  <div class="foot">Maketa početnog ekrana · kartice i grupe se prilagođavaju ulozi korisnika (npr. magacioner vidi samo Magacin)</div>
+
+</div>
+</body>
+</html>
