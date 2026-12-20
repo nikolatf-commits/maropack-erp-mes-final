@@ -830,19 +830,21 @@ function napHtml(D, op) {
         + '<div style="font-weight:800">' + parts.join(' · ') + '</div>'
         + '</div>';
 }
-function statRow(D, extra) {
+function statRow(D, extra, opts) {
+    opts = opts || {};
     var jed = (D.jedinica || 'm');
     // Zadata (poručena) vrednost u JEDINICI koju je kupac zadao — jasno označena.
     var mLab = 'Dužina trake' + (jed === 'm' ? ' (zadato)' : '');
     var kgLab = 'Kilaža' + (jed === 'kg' ? ' (zadato)' : '');
     var kgVal = (jed === 'kg' && D.zadatoV) ? fmtN(D.zadatoV) : fmtN(Math.round(D.kgUkupno || 0));
     var out = '<div class="stats">'
-        + stat(mLab, fmtN(D.kolicina), 'm', COLm)
+        // Na nalogu za ŠTAMPU se NE prikazuje „Dužina trake" (finalna traka po slojevima) — nego matična (metara za štampu).
+        + (opts.stampa ? '' : stat(mLab, fmtN(D.kolicina), 'm', COLm))
         + stat(kgLab, kgVal, 'kg', '#0d9488');
     if (jed === 'kom' && D.zadatoV) out += stat('Količina (zadato)', fmtN(D.zadatoV), 'kom', '#6366f1');
     out += (extra || '')
-        + stat('Matična +' + (D.skartPct || 5) + '%', fmtN(D.metriMatPlus), 'm', '#059669')
-        + stat('Debljina', D.TOTu, 'µm', '#0ea5e9')
+        + stat(opts.stampa ? ('Metara za štampu +' + (D.skartPct || 5) + '%') : ('Matična +' + (D.skartPct || 5) + '%'), fmtN(D.metriMatPlus), 'm', '#059669')
+        + stat('Debljina', (opts.stampa && opts.debU != null) ? opts.debU : D.TOTu, 'µm', '#0ea5e9')
         + stat('Slojeva', D.LAY.length, D.LAY.length === 4 ? 'kvadripleks' : (D.LAY.length === 3 ? 'tripleks' : (D.LAY.length === 2 ? 'dupleks' : 'sloj')), '#14b8a6')
         + (D.jeTabak
             ? stat('Ban', D.N || '—', 'popreko', COLp)
@@ -1156,7 +1158,7 @@ function pStampa(D) {
         + '<th style="text-align:center;background:' + c + '12;color:' + c + '">Tip</th>'
         + '<th style="text-align:center;background:' + c + '12;color:' + c + '">Anilox (l/cm · cm³)</th>'
         + '<th style="text-align:center;background:' + c + '12;color:' + c + '">Kliše</th>'
-        + '</tr></thead>'; return pageWrap(D, hd(D, '🖨️', T("nalog.nalog_stampa"), c, 'štampa') + '<div class="body">' + identBlock(D.kupac, D.tipLabel, D.proizvod) + statRow(D) + infoBlock(D) +
+        + '</tr></thead>'; return pageWrap(D, hd(D, '🖨️', T("nalog.nalog_stampa"), c, 'štampa') + '<div class="body">' + identBlock(D.kupac, D.tipLabel, D.proizvod) + statRow(D, '', { stampa: true, debU: L0.u }) + infoBlock(D) +
         '<div class="sec">' + secH(1, c, 'Materijal koji se štampa', 'iz templejta') + '<table>' + th(['Sloj', 'Vrsta', 'Pod-vrsta', 'Oznaka', 'Proizvođač', { t: 'Debljina (µm)', n: 1 }, { t: 'Širina', n: 1 }, { t: 'Kg', n: 1 }], c) + '<tbody><tr><td><span class="dot-c" style="background:' + L0.c + '"></span>1</td><td>' + esc(L0.n) + '</td><td>' + esc(L0.pv || '—') + '</td><td>' + esc(L0.oz || '—') + '</td><td>' + esc(L0.pr || '—') + '</td><td class="n">' + L0.u + ' µm</td><td class="n">' + D.sirinaMat + '</td><td class="n">' + kg(D, L0) + '</td></tr></tbody></table></div>' +
         '<div class="sec">' + secH(2, c, 'Parametri štampe', 'iz templejta') + '<div class="info">' + infoC('Mašina', D.stampa.masina) + infoC('Strana', D.stampa.strana) + infoC('Broj boja', D.stampa.brojBoja) + infoC('Smer', D.stampa.smer) + infoC('Kliše', D.stampa.klise) + infoC('Obim valjka', D.stampa.obimValjka) + infoC('Hilzna', D.stampa.hilzna) + infoC('Štamparija', D.stampa.stamparija) + '</div></div>' +
         '<div class="sec">' + secH(3, c, 'Redosled boja', 'boja · anilox (linijatura · kubikaža)') + '<table>' + bojeThead + '<tbody>' + bojeRows + '</tbody></table></div>' +
@@ -2443,7 +2445,7 @@ const V6_CSS = `
   /* Puna širina A4 (unutar 8mm margina), bez isecanja sadržaja po ivicama */
   /* .a4 = TAČNO cela A4 strana (210×297mm) → nalog u punoj veličini popunjava ceo papir,
      bez skupljanja. min-height:297mm + body flex:1 gura podnožje na dno strane. */
-  .nv6 .a4{ box-shadow:none!important; margin:0 auto!important; width:210mm!important; max-width:210mm!important; min-height:297mm!important; border-radius:0!important; overflow:hidden!important; page-break-after:always; break-after:page; }
+  .nv6 .a4{ box-shadow:none!important; margin:0 auto!important; width:210mm!important; max-width:210mm!important; min-height:297mm!important; border-radius:0!important; overflow:visible!important; page-break-after:always; break-after:page; }
   .nv6:last-child .a4:last-child{ page-break-after:auto; break-after:auto; }
   /* Ne prelamaj sekcije, tabele-redove i kartice preko dve strane */
   .nv6 .sec, .nv6 .stat, .nv6 .c, .nv6 tr{ page-break-inside:avoid; break-inside:avoid; }
