@@ -1064,7 +1064,7 @@ function potrosnjaBoje(D) {
     var parsePct = function (v) {
         var s = String(v == null ? '' : v).replace('%', '').replace(',', '.').trim();
         var n = parseFloat(s); if (isNaN(n)) return 0;
-        return n > 1 ? n / 100 : n;        // „21,35" → 0,2135
+        return n / 100;        // pokrivenost se uvek unosi u %, kao u editoru: „0,86" → 0,0086; „21,35" → 0,2135
     };
     var parseOdnos = function (b) {
         var s = String(b.odnos || '').trim();
