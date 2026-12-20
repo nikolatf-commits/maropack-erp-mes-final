@@ -41,13 +41,20 @@ export function mapDbPonuda(p) {
 function reconLakiParametri(n) {
     if (!n) return null;
     if (n.p_delimican === undefined && n.p_nedodeljeni === undefined && n.p_izvor === undefined
-        && n.p_ponuda_broj === undefined && n.p_datum_isporuke === undefined) return null;
+        && n.p_ponuda_broj === undefined && n.p_datum_isporuke === undefined
+        && n.p_kreirao_ime === undefined && n.p_kreirao === undefined
+        && n.p_napravio === undefined && n.p_kreirao_korisnik === undefined) return null;
     const lp = {};
     if (n.p_delimican != null) lp.delimican_materijal = n.p_delimican;
     if (n.p_nedodeljeni != null) lp.nedodeljeni_slojevi = n.p_nedodeljeni;
     if (n.p_izvor != null) lp.izvor = n.p_izvor;
     if (n.p_ponuda_broj != null) lp.ponuda_broj = n.p_ponuda_broj;
     if (n.p_datum_isporuke != null) lp.datum_isporuke = n.p_datum_isporuke;
+    // KO JE KREIRAO NALOG — ime se čuvalo u `parametri`, pa mora i u laka polja (inače „nestane").
+    if (n.p_kreirao_ime != null) lp.kreirao_ime = n.p_kreirao_ime;
+    if (n.p_kreirao != null) lp.kreirao = n.p_kreirao;
+    if (n.p_napravio != null) lp.napravio = n.p_napravio;
+    if (n.p_kreirao_korisnik != null) lp.kreirao_korisnik = n.p_kreirao_korisnik;
     return lp;
 }
 
@@ -60,6 +67,7 @@ export function mapDbNalog(n) {
     return {
         ...podaci,
         ...n,
+        parametri: n.parametri || parametri,  // izloži (laka ili puna) parametre da ih lista čita (kreator, čeka materijal, slojevi…)
         broj_naloga: n.broj_naloga || n.broj || podaci.broj_naloga || podaci.ponBr,
         ponBr: n.broj_naloga || n.pon_br || podaci.ponBr || n.broj,
         pon_br: n.pon_br || podaci.ponBr || n.broj_naloga,
@@ -99,6 +107,7 @@ export function mapDbMaster(m, nalozi = []) {
     return {
         ...podaci,
         ...m,
+        parametri: m.parametri || podaci,  // izloži (laka ili puna) parametre da ih lista čita (kreator, čeka materijal…)
         id: m.id,
         broj: m.broj || m.broj_naloga || podaci.broj || podaci.ponBr,
         broj_naloga: m.broj_naloga || m.broj || podaci.broj_naloga || podaci.ponBr,
@@ -216,8 +225,8 @@ export async function fetchCoreData(opts = {}) {
     // LAKE KOLONE: lista/plan ne vuku teški `parametri`/`rezultati` (ceo templejt), nego samo polja
     // koja lista koristi + par „lakih" delova parametara (čeka materijal, slojevi, izvor, ponuda, rok).
     // Ceo templejt se čita tek kad otvoriš nalog (PregledNalogaPRO sam dovuče pune podatke).
-    const OPER_LIGHT = "id, glavni_nalog_id, broj_naloga, tip_proizvoda, tip_naloga, naziv, kupac, proizvod, status, redosled, created_by, start_time, end_time, radnik, napomena, created_at, updated_at, product_master_id, template_id, template_version, kalkulacija_id, ponuda_id, masina, start_ts, stop_ts, pauza_ts, uradjeno, skart, materijal_poslat, materijal_poslat_ts, materijal_poslat_ko, kreirao_ime, kreirao_user_id, rok_isporuke, skart_jed, uradjeno_jed, p_delimican:parametri->delimican_materijal, p_nedodeljeni:parametri->nedodeljeni_slojevi, p_izvor:parametri->>izvor, p_ponuda_broj:parametri->>ponuda_broj, p_datum_isporuke:parametri->>datum_isporuke";
-    const RADNI_LIGHT = "id, broj_naloga, tip_proizvoda, kalkulacija_id, kupac, naziv, proizvod, status, created_by, created_at, updated_at, product_master_id, template_id, template_version, ponuda_id, kalkulacija_ref, kreirao_ime, kreirao_user_id, rok_isporuke, p_delimican:parametri->delimican_materijal, p_nedodeljeni:parametri->nedodeljeni_slojevi, p_izvor:parametri->>izvor, p_ponuda_broj:parametri->>ponuda_broj, p_datum_isporuke:parametri->>datum_isporuke";
+    const OPER_LIGHT = "id, glavni_nalog_id, broj_naloga, tip_proizvoda, tip_naloga, naziv, kupac, proizvod, status, redosled, created_by, start_time, end_time, radnik, napomena, created_at, updated_at, product_master_id, template_id, template_version, kalkulacija_id, ponuda_id, masina, start_ts, stop_ts, pauza_ts, uradjeno, skart, materijal_poslat, materijal_poslat_ts, materijal_poslat_ko, kreirao_ime, kreirao_user_id, rok_isporuke, skart_jed, uradjeno_jed, p_delimican:parametri->delimican_materijal, p_nedodeljeni:parametri->nedodeljeni_slojevi, p_izvor:parametri->>izvor, p_ponuda_broj:parametri->>ponuda_broj, p_datum_isporuke:parametri->>datum_isporuke, p_kreirao_ime:parametri->>kreirao_ime, p_kreirao:parametri->>kreirao, p_napravio:parametri->>napravio, p_kreirao_korisnik:parametri->>kreirao_korisnik";
+    const RADNI_LIGHT = "id, broj_naloga, tip_proizvoda, kalkulacija_id, kupac, naziv, proizvod, status, created_by, created_at, updated_at, product_master_id, template_id, template_version, ponuda_id, kalkulacija_ref, kreirao_ime, kreirao_user_id, rok_isporuke, p_delimican:parametri->delimican_materijal, p_nedodeljeni:parametri->nedodeljeni_slojevi, p_izvor:parametri->>izvor, p_ponuda_broj:parametri->>ponuda_broj, p_datum_isporuke:parametri->>datum_isporuke, p_kreirao_ime:parametri->>kreirao_ime, p_kreirao:parametri->>kreirao, p_napravio:parametri->>napravio, p_kreirao_korisnik:parametri->>kreirao_korisnik";
     const selRadni = rm ? safeSelectRecent("radni_nalozi", rm, RADNI_LIGHT) : safeSelect("radni_nalozi");
     const selOper = rm ? safeSelectRecent("operativni_nalozi", rm, OPER_LIGHT) : safeSelect("operativni_nalozi");
     const [proizvodi, ponude, naloziRaw, glavniRaw, operativniRaw, magacinRaw, masine, radnici, sesije, qc] = await Promise.all([
