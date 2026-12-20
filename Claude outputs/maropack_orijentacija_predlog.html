@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAROPACK — auto-orijentacija dizajna po fazama (predlog)</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:#eef2f7;color:#0f172a}
+  .wrap{max-width:1150px;margin:0 auto;padding:18px 16px 60px}
+  h1{font-size:20px;margin:0 0 4px}
+  .sub{color:#64748b;font-size:13px;margin:0 0 18px;font-weight:600}
+  .card{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:16px 18px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .card h2{font-size:14px;font-weight:900;margin:0 0 12px;display:flex;align-items:center;gap:8px;color:#1d4ed8}
+  .muted{color:#64748b;font-size:12.5px;font-weight:600}
+
+  /* kontrola finalne rolne */
+  .finalrow{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+  .ctrls{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{border:1px solid #cbd5e1;background:#fff;border-radius:9px;padding:8px 12px;font-weight:800;font-size:13px;color:#0f172a;cursor:pointer}
+  .btn.on{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+  .num{width:64px;border:1px solid #cbd5e1;border-radius:9px;padding:8px;font-weight:800;text-align:center}
+
+  /* lanac operacija */
+  .ops{display:flex;gap:8px;flex-wrap:wrap;align-items:stretch}
+  .op{flex:1 1 150px;min-width:140px;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;background:#f8fafc}
+  .op .n{font-weight:900;font-size:13px}
+  .op .b{margin-top:6px;display:inline-block;font-size:11px;font-weight:900;border-radius:999px;padding:3px 9px}
+  .flip{background:#fef3c7;color:#b45309;border:1px solid #fde68a}
+  .noflip{background:#dcfce7;color:#166534;border:1px solid #bbf7d0}
+  .mir{background:#ede9fe;color:#6d28d9;border:1px solid #ddd6fe}
+  .op .src{display:block;margin-top:6px;font-size:10.5px;color:#64748b;font-weight:700}
+
+  /* faze sa dizajnom */
+  .phases{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+  .phase{flex:1 1 180px;min-width:170px;border:1px solid #e2e8f0;border-radius:14px;padding:12px;text-align:center;background:#fff}
+  .phase.final{border:2px solid #16a34a;background:#f0fdf4}
+  .phase .ttl{font-weight:900;font-size:12.5px;margin-bottom:8px}
+  .stage{width:150px;height:110px;margin:0 auto;background:#eff6ff;border:1px dashed #93c5fd;border-radius:10px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .ori{font-size:11px;font-weight:900;margin-top:8px;color:#0f172a}
+  .ori small{display:block;color:#64748b;font-weight:700;font-size:10px;margin-top:2px}
+  .edit{margin-top:6px;font-size:10.5px;color:#1d4ed8;font-weight:800;cursor:pointer}
+  .arrowrow{display:flex;align-items:center;color:#94a3b8;font-weight:900;font-size:18px}
+  .legend{font-size:12px;color:#475569;font-weight:600;margin-top:8px}
+  .legend b{color:#0f172a}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎨 Auto-orijentacija dizajna po fazama</h1>
+  <p class="sub">Postaviš dizajn JEDNOM — na finalnoj rolni. Sistem ga sam izrotira za svaku fazu, čitajući tvoje operacije i slojeve.</p>
+
+  <!-- 1) POSTAVLJANJE NA FINALNOJ ROLNI -->
+  <div class="card">
+    <h2>1 · Postavi dizajn na FINALNOJ ROLNI (kako ide kod kupca)</h2>
+    <div class="finalrow">
+      <div class="stage" id="finalStage"></div>
+      <div>
+        <div class="ctrls">
+          <button class="btn">↺ −90°</button>
+          <button class="btn">↻ +90°</button>
+          <button class="btn">⇆ Ogledalo</button>
+          <label class="muted">Širina % <input class="num" value="100"></label>
+          <label class="muted">Visina % <input class="num" value="100"></label>
+          <button class="btn on">Puna / reset</button>
+        </div>
+        <div class="muted" style="margin-top:10px">Ovo je jedino što ručno nameštaš. Sve ostalo ispod se računa samo.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2) OPERACIJE IZ TEMPLEJTA -->
+  <div class="card">
+    <h2>2 · Operacije iz templejta — efekat na smer (automatski)</h2>
+    <div class="ops">
+      <div class="op"><span class="n">🖨️ Štampa</span><span class="b noflip">polazna</span><span class="src">dizajn se polaže</span></div>
+      <div class="op"><span class="n">✨ Lakiranje</span><span class="b noflip">0° — ne okreće</span><span class="src">čekirano: nenestampani sloj → zaseban lak</span></div>
+      <div class="op"><span class="n">🧩 Kaширanje (duplex)</span><span class="b flip">180° ↕</span><span class="src">štampani web prolazi + spaja se</span></div>
+      <div class="op"><span class="n">🔆 Perforacija</span><span class="b flip">180° ↕</span><span class="src">prolaz kroz mašinu</span></div>
+      <div class="op"><span class="n">✂️ Perforacija i rezanje</span><span class="b flip">180° ↕</span><span class="src">finalni prolaz → finalna rolna</span></div>
+    </div>
+    <div class="legend">Pravilo: operacija okreće dizajn <b>samo ako štampani materijal prolazi kroz nju</b>. Lak na nenestampanom sloju se preskače (iz čekboxa po sloju). Reverzna štampa dodaje <span class="b mir" style="padding:1px 7px">ogledalo</span>.</div>
+  </div>
+
+  <!-- 3) KAKO IDE PO FAZAMA -->
+  <div class="card">
+    <h2>3 · Kako dizajn stoji po fazama (sistem računa unazad)</h2>
+    <div class="phases" id="phases"></div>
+    <div class="legend" style="margin-top:12px">Primer: finalna rolna je „na noge" (ti postavio) → 3 okreta unazad (rezanje, perforacija, kaширanje) → na <b>štampi</b> ide „na glavu" (180°). Operater odštampa naopako, pa posle 3 okreta izađe tačno na finalu. Svaka faza ima i <span style="color:#1d4ed8;font-weight:800">✎ ručnu korekciju</span> za izuzetak.</div>
+  </div>
+</div>
+
+<script>
+  // Dizajn-oznaka: asimetrična da se jasno vidi okret/ogledalo (strelica GORE + tekst + tačka)
+  function glyph(){
+    return `<svg viewBox="0 0 150 110" width="150" height="110" xmlns="http://www.w3.org/2000/svg">
+      <rect x="6" y="6" width="138" height="98" rx="8" fill="#ffffff" stroke="#1d4ed8" stroke-width="2"/>
+      <circle cx="24" cy="24" r="7" fill="#f59e0b"/>
+      <path d="M75 26 L92 50 L81 50 L81 80 L69 80 L69 50 L58 50 Z" fill="#1d4ed8"/>
+      <text x="75" y="98" text-anchor="middle" font-size="15" font-weight="900" fill="#0f172a" font-family="Arial">MAROPACK</text>
+    </svg>`;
+  }
+  // transformacija: rotacija (deg) + ogledalo (mir=-1)
+  function stageHTML(deg, mir){
+    const sc = mir ? ' scale(-1,1)' : '';
+    return `<div style="transform:rotate(${deg}deg)${sc};transition:transform .3s">${glyph()}</div>`;
+  }
+  document.getElementById('finalStage').innerHTML = stageHTML(0,false);
+
+  // Faze u redosledu proizvodnje + izračunata orijentacija (primer sa 3 okreta)
+  const faze = [
+    {ttl:'🖨️ Štampa',            deg:180, mir:false, note:'na glavu (180°)'},
+    {ttl:'✨ Lakiranje',          deg:180, mir:false, note:'isto (lak ne okreće)'},
+    {ttl:'🧩 Kaширanje',          deg:0,   mir:false, note:'na noge (okret 180°)'},
+    {ttl:'🔆 Perforacija',        deg:180, mir:false, note:'na glavu (okret 180°)'},
+    {ttl:'✂️ Finalna rolna',      deg:0,   mir:false, note:'na noge — OVDE postavljaš', final:true},
+  ];
+  const wrap = document.getElementById('phases');
+  faze.forEach((f,i)=>{
+    const div = document.createElement('div');
+    div.className = 'phase' + (f.final ? ' final' : '');
+    div.innerHTML = `<div class="ttl">${f.ttl}</div>
+      <div class="stage">${stageHTML(f.deg, f.mir)}</div>
+      <div class="ori">${f.deg===0?'▲ na noge':'▼ na glavu'}${f.mir?' · ogledalo':''}<small>${f.note}</small></div>
+      <div class="edit">✎ ručna korekcija</div>`;
+    wrap.appendChild(div);
+    if(i<faze.length-1){ const a=document.createElement('div'); a.className='arrowrow'; a.textContent='→'; wrap.appendChild(a); }
+  });
+</script>
+</body>
+</html>

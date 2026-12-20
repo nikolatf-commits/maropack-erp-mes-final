@@ -1091,19 +1091,14 @@ function potrosnjaBoje(D) {
             + '<td class="n">' + (pf > 0 ? fmt2(pf * 100) + '%' : '—') + '</td>'
             + '<td class="n">' + (anil || '—') + '</td>'
             + '<td class="n">' + fmt2(br) + '</td><td class="n">' + fmt2(bo) + '</td><td class="n">' + fmt2(ra) + '</td>'
-            + '<td style="text-align:center;color:#64748b">' + od.txt + '</td>'
-            + '<td class="n">' + (anil > 0 ? fmt2(cen) : '—') + '</td>'
-            + '<td class="n">' + ((pf > 0 && anil > 0) ? fmt2(eurBoja) + ' €' : '—') + '</td>'
-            + '<td class="n">' + (ra > 0 ? fmt2(eurRazr) + ' €' : '—') + '</td>'
-            + '<td class="n" style="font-weight:800">' + ((pf > 0 && anil > 0) ? fmt2(eurRow) + ' €' : '—') + '</td></tr>';
+            + '<td style="text-align:center;color:#64748b">' + od.txt + '</td></tr>';
     }).join('');
     var head = '<thead><tr>'
-        + ['RB', 'Naziv boje', 'Pokriv.', 'Anil.', 'B+R kg', 'Boja kg', 'Razr. kg', 'Odnos', 'Cena €/kg', 'Tr. boje €', 'Tr. razr. €', 'Tr. ukupno €']
+        + ['RB', 'Naziv boje', 'Pokriv.', 'Anil.', 'B+R kg', 'Boja kg', 'Razr. kg', 'Odnos']
             .map(function (t, i) { return '<th style="text-align:' + (i === 1 ? 'left' : 'center') + ';background:' + c + '12;color:' + c + '">' + t + '</th>'; }).join('')
         + '</tr></thead>';
     var foot = '<tr style="font-weight:900;background:#f8fafc"><td colspan="2" style="text-align:right">UKUPNO</td>'
-        + '<td class="n">' + fmt2(ukPct) + '%</td><td></td><td class="n">' + fmt2(ukBR) + '</td><td class="n">' + fmt2(ukB) + '</td><td class="n">' + fmt2(ukR) + '</td><td></td><td></td>'
-        + '<td class="n">' + fmt2(ukBojaEur + ukLakEur) + ' €</td><td class="n">' + fmt2(ukRazrEur) + ' €</td><td class="n">' + fmt2(ukBojaEur + ukLakEur + ukRazrEur) + ' €</td></tr>';
+        + '<td class="n">' + fmt2(ukPct) + '%</td><td></td><td class="n">' + fmt2(ukBR) + '</td><td class="n">' + fmt2(ukB) + '</td><td class="n">' + fmt2(ukR) + '</td><td></td></tr>';
     var sirNapomena = (num(D.sirinaStampe) && num(D.sirinaStampe) !== num(D.sirinaMat))
         ? ('širina štampe ' + Math.round(sirStampe) + ' mm (materijal ' + D.sirinaMat + ' mm)')
         : ('širina štampe ' + Math.round(sirStampe) + ' mm');
@@ -1125,15 +1120,14 @@ function potrosnjaBoje(D) {
             + (ukLakEur > 0 ? ' · Lak <b>' + fmt2(lakEURkg) + '</b>' : '')
             + ' · Razređivač <b>' + fmt2(razrEURkg) + '</b> = <b>' + fmt2(ukupnoEURkg) + ' €/kg</b>'
             + ' &nbsp;·&nbsp; ukupan trošak <b>' + fmt2(ukupnoEur) + ' €</b> (boja ' + fmt2(ukBojaEur + ukLakEur) + ' € + razređivač ' + fmt2(ukRazrEur) + ' €, težina ' + (jeLaminat ? 'odštampanog sloja ' : '') + fmt2(tezina) + ' kg)'
-            + '<div style="font-size:10.5px;color:#64748b;margin-top:3px">Cene: CMYK ' + fmt2(cene.cmyk) + ' · Pantone ' + fmt2(cene.pantone) + ' · Gold ' + fmt2(cene.gold) + ' · Bela ' + fmt2(cene.bela) + ' · Lak ' + fmt2(cene.lak) + ' · Razређivač ' + fmt2(razrCena) + ' €/kg</div></div>'
+            + '<div style="font-size:10.5px;color:#64748b;margin-top:3px">Cene: CMYK ' + fmt2(cene.cmyk) + ' · Pantone ' + fmt2(cene.pantone) + ' · Gold ' + fmt2(cene.gold) + ' · Bela ' + fmt2(cene.bela) + ' · Lak ' + fmt2(cene.lak) + ' · Razređivač ' + fmt2(razrCena) + ' €/kg</div></div>'
         : '';
     var nap = ima
         ? '<div class="ulaz" style="margin-top:6px;font-size:11px">Površina ' + fmt2(povrsina) + ' m² (dužina ' + fmtN(D.metriMat) + ' m × ' + sirNapomena + ') · faktor ' + String(faktor).replace('.', ',') + '. Boja+Razr = površina × pokrivenost × aniloks × faktor.</div>'
         : '<div class="ulaz" style="margin-top:6px;font-size:11px;color:#b45309">Unesi pokrivenost (%) po boji u editoru boja da se potrošnja izračuna.</div>';
     var colg = '<colgroup>'
-        + '<col style="width:3.2%"><col style="width:16%"><col style="width:7.5%"><col style="width:5.5%">'
-        + '<col style="width:8.5%"><col style="width:8%"><col style="width:8.5%"><col style="width:6%">'
-        + '<col style="width:8.8%"><col style="width:8.8%"><col style="width:8.8%"><col style="width:9.9%">'
+        + '<col style="width:6%"><col style="width:34%"><col style="width:11%"><col style="width:8%">'
+        + '<col style="width:12%"><col style="width:11%"><col style="width:12%"><col style="width:6%">'
         + '</colgroup>';
     return '<div class="sec">' + secH(4, c, 'Potrošnja i cena boje', 'pokrivenost × aniloks × površina × faktor') + '<table class="boje-potro">' + colg + head + '<tbody>' + rows + foot + '</tbody></table>' + cenaBox + nap + '</div>';
 }
