@@ -1462,34 +1462,48 @@ function MainAppContent() {
     }
 
     const loadDataRef = useRef(null);
+    const loadRetryRef = useRef(null);
     // PERF: početno i realtime učitavanje vuče SAMO skorašnji prozor (brzo). Kad zatreba
     // cela istorija (Finansije, „Sve godine"), uključimo pun skup i on ostaje do kraja sesije.
     const fullLoadedRef = useRef(false);
     useEffect(function () {
         if (!user) return;
         async function loadData() {
+            let core = null, ok = true;
             try {
-                let core = { proizvodi: [], ponude: [], nalozi: [], master_nalozi: [], rolne: [], masine: [], radnici: [], production_sessions: [], qc_zapisnici: [] };
-                try {
-                    // Dok nije zatražena puna istorija → skraćeno (zadnjih ~18 meseci): brzo,
-                    // a aktivni nalozi iz prethodne godine ostaju (mlađi su od prozora).
-                    core = await fetchCoreData(fullLoadedRef.current ? {} : { recentMonths: 18 });
-                } catch (coreError) {
-                    console.warn("Supabase Core tabele nisu dostupne ili RLS blokira čitanje, podaci iz baze nisu dostupni:", coreError.message);
-                }
-
-                setDb({
-                    proizvodi: core.proizvodi || [],
-                    ponude: core.ponude || [],
-                    nalozi: core.nalozi || [],
-                    master_nalozi: core.master_nalozi || [],
-                    rolne: core.rolne || [],
-                    masine: core.masine || [],
-                    radnici: core.radnici || [],
-                    production_sessions: core.production_sessions || [],
-                    qc_zapisnici: core.qc_zapisnici || []
-                });
-            } catch (e) { console.error(e); }
+                // Dok nije zatražena puna istorija → skraćeno (zadnjih ~18 meseci): brzo,
+                // a aktivni nalozi iz prethodne godine ostaju (mlađi su od prozora).
+                core = await fetchCoreData(fullLoadedRef.current ? {} : { recentMonths: 18 });
+            } catch (coreError) {
+                ok = false;
+                console.warn("Supabase Core tabele nisu dostupne / RLS / mreža:", coreError && coreError.message);
+            }
+            // ⚠ KLJUČNO: na grešci (ili ako ništa nije stiglo) NE gazi postojeće podatke praznim —
+            // to je pravilo koje je ranije pravilo „0 naloga" na trenutni mrežni prekid/tajm-aut.
+            // Zadrži poslednje poznato i tiho pokušaj ponovo.
+            if (!ok || !core) {
+                if (loadRetryRef.current) clearTimeout(loadRetryRef.current);
+                loadRetryRef.current = setTimeout(function () { try { loadData(); } catch (e) { } }, 1500);
+                return;
+            }
+            setDb(function (old) {
+                old = old || {};
+                // Uzmi sveže ako ih IMA; ako je neka tabela stigla prazna (verovatno pad upita),
+                // zadrži prethodnu vrednost umesto da je obrišeš. Tako jedan neuspeli upit
+                // ne obriše sve naloge sa ekrana.
+                var uzmi = function (sveze, staro) { return (Array.isArray(sveze) && sveze.length) ? sveze : ((Array.isArray(staro) && staro.length) ? staro : (sveze || [])); };
+                return {
+                    proizvodi: uzmi(core.proizvodi, old.proizvodi),
+                    ponude: uzmi(core.ponude, old.ponude),
+                    nalozi: uzmi(core.nalozi, old.nalozi),
+                    master_nalozi: uzmi(core.master_nalozi, old.master_nalozi),
+                    rolne: uzmi(core.rolne, old.rolne),
+                    masine: core.masine || old.masine || [],
+                    radnici: uzmi(core.radnici, old.radnici),
+                    production_sessions: uzmi(core.production_sessions, old.production_sessions),
+                    qc_zapisnici: uzmi(core.qc_zapisnici, old.qc_zapisnici)
+                };
+            });
         }
         loadDataRef.current = loadData;
         loadData();
@@ -1527,6 +1541,7 @@ function MainAppContent() {
 
         return function () {
             if (debounceTimer) clearTimeout(debounceTimer);
+            if (loadRetryRef.current) clearTimeout(loadRetryRef.current);
             supabase.removeChannel(ch);
             window.removeEventListener("maropack:nalozi-changed", onNaloziChanged);
             document.removeEventListener("visibilitychange", onFocus);
