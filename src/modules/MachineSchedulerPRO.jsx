@@ -153,7 +153,7 @@ function calcDurationMin(machine, order) {
     // KESE: prave se po KOMADIMA, ne po metrima → metraža im je 0 pa su svi padali na 30 min.
     // Ispravno: vreme = setup + broj_komada / (brzina × BAN). „Ban" = koliko kesa ide popreko
     // (2 trake → 2 kese po taktu → upola kraće vreme). Brzina kese je u KOMADIMA/min (po traci).
-    if (String(order.opTip || order.type || '').toLowerCase() === 'kesa') {
+    if (['kese', 'kesa'].includes(String(order.opTip || order.type || '').toLowerCase())) {
         const kom = Number(order.komada || order.kom || order.kolicinaUkupno || 0);
         const ban = Math.max(1, Number(order.ban) || 1);
         const speed = Number(machine && machine.speed) || 0;
@@ -199,7 +199,7 @@ function OrderCard({ order, onDragStart, compact = false }) {
             </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, marginTop: 10, fontSize: 12 }}>
-            <div><b>{order.metri ? order.metri.toLocaleString('sr-RS') + ' m' : '—'}</b><br /><span style={{ color: '#64748b' }}>{order.brojTraka > 1 ? 'matična rolna' : 'količina'}</span></div>
+            <div><b>{['kese', 'kesa'].includes(String(order.opTip || order.type || '').toLowerCase()) ? (Number(order.komada || order.kom || 0).toLocaleString('sr-RS') + ' kom') : (order.metri ? order.metri.toLocaleString('sr-RS') + ' m' : '—')}</b><br /><span style={{ color: '#64748b' }}>{['kese', 'kesa'].includes(String(order.opTip || order.type || '').toLowerCase()) ? 'komada' : (order.brojTraka > 1 ? 'matična rolna' : 'količina')}</span></div>
             <div><b>{order.width} mm</b><br /><span style={{ color: '#64748b' }}>širina</span></div>
             <div><b>{order.rok ? new Date(order.rok).toLocaleDateString('sr-RS') : '—'}</b><br /><span style={{ color: '#64748b' }}>rok</span></div>
         </div>
@@ -274,7 +274,7 @@ function Plocica({ order, durMin = null, celoNalog = '', selected = false, onCli
                 <span style={{ fontFamily: 'ui-monospace,Menlo,Consolas,monospace', fontWeight: 700, fontSize: 11, color: '#475569', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{order.id}</span>
             </div>
             <div style={{ fontSize: 11.5, color: '#94a3b8', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {order.metri ? order.metri.toLocaleString('sr-RS') + ' m' : '—'}{order.brojBoja > 0 ? ' · ' + order.brojBoja + ' boja' : ''}{order.brojTraka > 1 ? ' · ' + order.brojTraka + ' trake' : ''}{order.perforacija ? ' · ✂️ perf' : ''}{celoNalog ? '  ·  ' + celoNalog : ''}
+                {['kese', 'kesa'].includes(String(order.opTip || order.type || '').toLowerCase()) ? (Number(order.komada || order.kom || 0).toLocaleString('sr-RS') + ' kom') : (order.metri ? order.metri.toLocaleString('sr-RS') + ' m' : '—')}{order.brojBoja > 0 ? ' · ' + order.brojBoja + ' boja' : ''}{order.brojTraka > 1 ? ' · ' + order.brojTraka + ' trake' : ''}{order.perforacija ? ' · ✂️ perf' : ''}{celoNalog ? '  ·  ' + celoNalog : ''}
             </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', justifyContent: 'center', gap: 5, padding: '8px 10px', borderLeft: '1px solid #f1f5f9' }}>
