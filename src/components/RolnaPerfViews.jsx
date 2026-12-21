@@ -644,7 +644,18 @@ export function RolnaDizajnEditor({ value = {}, onChange, hidePreview = false })
 // Editor za templejt: parametri perforacije + živi kotirani crtež
 // nema=true -> perforacije nema: sakriva se crtež perforacije i njegova polja,
 // ostaje SAMO prikaz "Dizajn na finalnoj rolni".
-export function PerforacijaEditor({ value = {}, onChange, dizajn, nema = false }) {
+// Okreti dizajna između FINALNE ROLNE i ŠTAMPE: svaki prolaz (faza) POSLE štampe okrene
+// web 180°. Paran zbir → na štampi isto kao finalna rolna; neparan → 180°.
+export function flipInfoIzFaza(faze) {
+    const F = Array.isArray(faze) ? faze : [];
+    const norm = (s) => String(s || "").toLowerCase();
+    const idx = F.findIndex((f) => /\u0161tamp|stamp/.test(norm(f)));
+    let flips = 0;
+    if (idx >= 0) flips = F.slice(idx + 1).filter((f) => !/materijal/.test(norm(f))).length;
+    return { flips, deg: (flips % 2) * 180, imaStampa: idx >= 0 };
+}
+
+export function PerforacijaEditor({ value = {}, onChange, dizajn, nema = false, faze = [] }) {
     const v = { tip: "linija", odVrha: 50, odDna: 50, sirina: 270, visina: 600, razmakRupa: 5, linije: null, pozLeve: "", pozDesne: "", odLeveIvice: 20, odDesneIvice: 20, gustina: "standardna", velicinaRupe: "", raspored: "poravnato", ...(value || {}) };
     const jeZona = v.tip === "mikro_zona";
     const sirinaN = Number(v.sirina) || 0;
@@ -698,16 +709,30 @@ export function PerforacijaEditor({ value = {}, onChange, dizajn, nema = false }
         </div>
     );
 
+    // Orijentacija FINALNE ROLNE (ručno) + izvedena orijentacija NA ŠTAMPI (automatski iz faza).
+    const finalDeg = v.dizajnRotacija ?? (dizajn && dizajn.rotacija) ?? 0;
+    const finalMir = v.dizajnZrcalo ?? (dizajn && dizajn.zrcalo) ?? 1;
+    const flipInfo = flipInfoIzFaza(faze);
+    const manualDeg = (v.stampaManualDeg === 0 || v.stampaManualDeg) ? Number(v.stampaManualDeg) : null;
+    const stampaRucno = manualDeg != null || v.stampaManualMir != null;
+    const effDeg = manualDeg != null ? manualDeg : flipInfo.deg;
+    const stampaMirFlag = v.stampaManualMir != null ? v.stampaManualMir : false;
+    const stampaDeg = (finalDeg + effDeg) % 360;
+    const stampaMir = finalMir * (stampaMirFlag ? -1 : 1);
+    const imaDizajn = !!(dizajn && dizajn.url);
+    const _tglBtn = (on) => ({ ..._ebtn, padding: "3px 8px", background: on ? "#1d4ed8" : "#fff", color: on ? "#fff" : "#334155", borderColor: on ? "#1d4ed8" : "#cbd5e1" });
+
     // Prikaz "Dizajn na finalnoj rolni" — deljen (bez perforacije kada je nema=true)
     const dizajnBlok = (
-        <div style={{ flex: nema ? "1 1 100%" : "1 1 280px", minWidth: 260 }}>
-            <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 4 }}>
+        <div style={{ flex: nema ? "1 1 280px" : "1 1 280px", minWidth: 260 }}>
+            <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 4, flexWrap: "wrap" }}>
                 <span style={{ fontSize: 11, fontWeight: 900, color: "#1d4ed8" }}>DIZAJN NA FINALNOJ ROLNI</span>
-                <button type="button" style={{ ..._ebtn, padding: "3px 8px" }} onClick={() => set("dizajnRotacija", (((v.dizajnRotacija ?? (dizajn && dizajn.rotacija) ?? 0) + 270) % 360))}>↺</button>
-                <button type="button" style={{ ..._ebtn, padding: "3px 8px" }} onClick={() => set("dizajnRotacija", (((v.dizajnRotacija ?? (dizajn && dizajn.rotacija) ?? 0) + 90) % 360))}>↻</button>
+                <button type="button" style={{ ..._ebtn, padding: "3px 8px" }} onClick={() => set("dizajnRotacija", ((finalDeg + 270) % 360))}>↺</button>
+                <button type="button" style={{ ..._ebtn, padding: "3px 8px" }} onClick={() => set("dizajnRotacija", ((finalDeg + 90) % 360))}>↻</button>
+                <button type="button" title="Ogledalo (levo-desno)" style={_tglBtn(finalMir < 0)} onClick={() => set("dizajnZrcalo", (finalMir < 0 ? 1 : -1))}>⇆ Ogledalo</button>
             </div>
             <RolnaDizajn dizajnUrl={dizajn && dizajn.url} w={dizajn && dizajn.w} h={dizajn && dizajn.h}
-                rotacija={v.dizajnRotacija ?? (dizajn && dizajn.rotacija) ?? 0} zrcalo={(dizajn && dizajn.zrcalo) ?? 1}
+                rotacija={finalDeg} zrcalo={finalMir}
                 sirinaPct={(dizajn && dizajn.sirinaPct) ?? 100} visinaPct={(dizajn && dizajn.visinaPct) ?? 100}
                 perfSirinaMm={(!nema && (imaPoz || v.tip === 'mikro_zona')) ? sirinaN : 0}
                 perfLinije={(!nema && imaPoz) ? perfLinije : []}
@@ -720,12 +745,34 @@ export function PerforacijaEditor({ value = {}, onChange, dizajn, nema = false }
         </div>
     );
 
+    // Automatski izvedena orijentacija NA ŠTAMPI (iz faza) + ručna korekcija.
+    const stampaBlok = (imaDizajn && flipInfo.imaStampa) ? (
+        <div style={{ flex: "1 1 280px", minWidth: 260 }}>
+            <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 4, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 11, fontWeight: 900, color: "#7c3aed" }}>🖨️ DIZAJN NA ŠTAMPI {effDeg % 360 === 0 ? "(isto)" : "(180°)"}{stampaMir < 0 ? " · ogledalo" : ""}</span>
+                <span style={{ fontSize: 10, fontWeight: 800, color: "#94a3b8" }}>{flipInfo.flips} {flipInfo.flips === 1 ? "okret" : "okreta"}</span>
+            </div>
+            <RolnaDizajn dizajnUrl={dizajn.url} w={dizajn.w} h={dizajn.h}
+                rotacija={stampaDeg} zrcalo={stampaMir}
+                sirinaPct={(dizajn.sirinaPct) ?? 100} visinaPct={(dizajn.visinaPct) ?? 100}
+                maxWidth={520} />
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
+                <span style={{ fontSize: 10.5, fontWeight: 800, color: "#64748b" }}>Ručno:</span>
+                <button type="button" style={_tglBtn(!stampaRucno)} onClick={() => onChange && onChange({ ...v, stampaManualDeg: null, stampaManualMir: null })}>Auto</button>
+                <button type="button" style={{ ..._ebtn, padding: "3px 8px" }} onClick={() => onChange && onChange({ ...v, stampaManualDeg: (effDeg % 360 === 0 ? 180 : 0) })}>↻ 180°</button>
+                <button type="button" style={_tglBtn(stampaMir < 0)} onClick={() => onChange && onChange({ ...v, stampaManualMir: !stampaMirFlag })}>⇆ Ogledalo</button>
+                {stampaRucno && <span style={{ fontSize: 10, fontWeight: 800, color: "#b45309" }}>✎ ručno</span>}
+            </div>
+        </div>
+    ) : null;
+
     // Nema perforacije -> prikaži samo dizajn na finalnoj rolni
     if (nema) {
         return (
             <div>
                 <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
                     {dizajnBlok}
+                    {stampaBlok}
                 </div>
             </div>
         );
@@ -817,6 +864,7 @@ export function PerforacijaEditor({ value = {}, onChange, dizajn, nema = false }
                     <PerforacijaCrtez tip={v.tip} odVrha={v.odVrha} odDna={v.odDna} sirina={v.sirina} visina={v.visina} razmakRupa={v.razmakRupa} linije={perfLinije} odLeveIvice={v.odLeveIvice} odDesneIvice={v.odDesneIvice} gustina={v.gustina} velicinaRupe={v.velicinaRupe} raspored={v.raspored} zone={jeZona ? zoneArr : []} maxWidth={520} />
                 </div>
                 {dizajnBlok}
+                {stampaBlok}
             </div>
         </div>
     );

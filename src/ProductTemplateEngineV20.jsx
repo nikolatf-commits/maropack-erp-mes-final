@@ -4345,7 +4345,6 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                     <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #e2e8f0" }}>
                         <div style={{ fontWeight: 900, color: "#1d4ed8", marginBottom: 8 }}>Dizajn na finalnoj rolni (JPEG / PNG / PDF)</div>
                         <RolnaDizajnEditor value={form.folija.stampa.dizajn} onChange={v => update("folija.stampa.dizajn", v)} />
-                        <StampaOrijentacija form={form} value={form.folija.stampa.dizajn} onChange={v => update("folija.stampa.dizajn", v)} />
                         <ViseDizajnaEditor value={form.folija.stampa.viseDizajna} onChange={v => update("folija.stampa.viseDizajna", v)} />
                     </div>
                 </Section>
@@ -4560,7 +4559,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                                 ? "Dizajn na finalnoj rolni"
                                 : "Crtež perforacije (kotirano) + dizajn na finalnoj rolni"}
                         </div>
-                        <PerforacijaEditor value={form.folija.perforacija} dizajn={form.folija.stampa.dizajn} nema={!!(form.folija.perforacija && form.folija.perforacija.nema)} onChange={v => update("folija.perforacija", v)} />
+                        <PerforacijaEditor value={form.folija.perforacija} dizajn={form.folija.stampa.dizajn} faze={form.faze} nema={!!(form.folija.perforacija && form.folija.perforacija.nema)} onChange={v => update("folija.perforacija", v)} />
                     </div>
                 </Section>
                 </>)}
@@ -5252,7 +5251,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                     </label>
                 </div>
                 {form.tabak.perforacija && <div style={{ marginTop: 8 }}>
-                    <PerforacijaEditor value={form.tabak.perforacija} dizajn={form.tabak.stampa.dizajn} onChange={v => update("tabak.perforacija", v)} />
+                    <PerforacijaEditor value={form.tabak.perforacija} dizajn={form.tabak.stampa.dizajn} faze={form.faze} onChange={v => update("tabak.perforacija", v)} />
                 </div>}
                 <TextArea label="📝 Napomena (rezanje / dorada)" value={form.tabak.izradaNapomena || ""} onChange={v => update("tabak.izradaNapomena", v)} placeholder="napomena za rezač (rezanje, dorada, pakovanje)…" />
             </Section>
@@ -5430,7 +5429,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                 <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 800, fontSize: 13, cursor: "pointer", marginBottom: 8 }}>
                     <input type="checkbox" checked={!!form.polucrevo.perforacija} onChange={e => update("polucrevo.perforacija", e.target.checked ? { tip: "linija", odVrha: 50, odDna: 50, sirina: Number(form.polucrevo.sirina) || 300, visina: 600, razmakRupa: 5, linije: [{ poz: "", strana: "leva", razmak: "" }] } : null)} /> Ima perforaciju
                 </label>
-                {form.polucrevo.perforacija && <PerforacijaEditor value={form.polucrevo.perforacija} dizajn={form.polucrevo.stampa.dizajn} onChange={v => update("polucrevo.perforacija", v)} />}
+                {form.polucrevo.perforacija && <PerforacijaEditor value={form.polucrevo.perforacija} dizajn={form.polucrevo.stampa.dizajn} faze={form.faze} onChange={v => update("polucrevo.perforacija", v)} />}
             </Section>
 
             <Section title="✂️ Rezanje (matična → trake ravne folije)" color="#2446b8">
