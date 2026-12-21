@@ -61,6 +61,14 @@ export function opKljuc(n) {
 // Ista prioritetna lista kao na štampanom nalogu.
 export function extraktNalog(n) {
     if (!n) return { kolicina: 0, brojTraka: 0, metriMasine: 0, sirina: 0, rok: "", kom: 0, brojBoja: 0, tipProizvoda: "" };
+    // --- KEŠ: ako nalog već ima izračunat rezime (plan_meta), vrati njega ---
+    // Bezbedno: ako plan_meta ne postoji ili je nevalidan, pada na punu računicu kao do sada.
+    {
+        const _pm = safeJson(n.plan_meta, null);
+        if (_pm && typeof _pm === "object" && _pm.__v === 1 && _pm.metriMasine != null) {
+            return _pm;
+        }
+    }
     const od = safeJson(n.order_data, {});
     const res = safeJson(n.res, {});
     const rez = safeJson(n.rezultati, {});
@@ -240,6 +248,18 @@ export function extraktNalog(n) {
     };
 }
 export function metriMasineNaloga(n) { return extraktNalog(n).metriMasine; }
+// Napravi "plan_meta" rezime za čuvanje u bazi (keš za brz plan proizvodnje).
+// Računa iz punog templejta (ignoriše postojeći keš) i doda verziju __v.
+export function izracunajPlanMeta(n) {
+    if (!n) return null;
+    try {
+        const kopija = Object.assign({}, n);
+        delete kopija.plan_meta; // da ne vrati keš umesto sveže računice
+        const ex = extraktNalog(kopija);
+        if (!ex || ex.metriMasine == null) return null;
+        return Object.assign({}, ex, { __v: 1 });
+    } catch (e) { return null; }
+}
 
 // v56: da li proizvod IMA perforaciju — prepoznaje se po IZABRANOM TIPU perforacije
 // (mikro / makro / rupe), uključenoj laserskoj perforaciji (kpdf.enabled), ili „PERF" u nazivu.

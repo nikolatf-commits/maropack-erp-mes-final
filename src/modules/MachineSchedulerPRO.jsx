@@ -15,6 +15,10 @@ import GanttPlanPRO from './GanttPlanPRO.jsx';
 // na SVOM telefonu, planerov ekran to vidi za par sekundi (Supabase realtime).
 import { supabase } from '../supabase.js';
 
+// v55: keš naloga na nivou modula — kad se vratiš u plan, odmah pokaže poslednje
+// učitane naloge (instant), pa u pozadini osveži. Preživi mount/unmount komponente.
+let _naloziCache = null;
+
 // v52: boje operacija na jednom mestu (koristi ih i OrderCard i red čekanja na mašini)
 const OP_BOJA = { stampa: '#2563eb', lakiranje: '#7c3aed', kasiranje: '#0891b2', rezanje: '#dc2626', rezanje_tabaka: '#0d9488', pravljenje_creva: '#4338ca', formatiranje: '#ea580c', kese: '#16a34a', spulne: '#9333ea' };
 
@@ -365,13 +369,13 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
     // obrnuto u produkcijskom (minifikovanom) buildu baca "Cannot access before initialization".
     // v54.1: sveži operativni nalozi nezavisno od parenta — radnikov START/ZAVRŠI sa
     // telefona menja bazu, a ovaj kanal povuče promenu i kalendar se ODMAH preračuna.
-    const [naloziZivi, setNaloziZivi] = useState(null);
+    const [naloziZivi, setNaloziZivi] = useState(_naloziCache);  // v55: instant iz keša na povratku
     useEffect(() => {
         let ziv = true;
         async function sveziNalozi() {
             try {
                 const { data } = await supabase.from('operativni_nalozi').select('*').limit(2000);
-                if (ziv && Array.isArray(data)) setNaloziZivi(data);
+                if (Array.isArray(data)) { _naloziCache = data; if (ziv) setNaloziZivi(data); }  // v55: napuni keš
             } catch (e) { /* zadrži poslednje poznato */ }
         }
         sveziNalozi();   // INICIJALNO učitavanje punih naloga ODMAH na otvaranju plana (bez ovoga metraža/komadi su 0 → sva vremena 30 min).
