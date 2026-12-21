@@ -374,6 +374,7 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
                 if (ziv && Array.isArray(data)) setNaloziZivi(data);
             } catch (e) { /* zadrži poslednje poznato */ }
         }
+        sveziNalozi();   // INICIJALNO učitavanje punih naloga ODMAH na otvaranju plana (bez ovoga metraža/komadi su 0 → sva vremena 30 min).
         const ch = supabase.channel('plan-nalozi-' + Math.random().toString(36).slice(2))
             .on('postgres_changes', { event: '*', schema: 'public', table: 'operativni_nalozi' }, () => sveziNalozi())
             .subscribe();
