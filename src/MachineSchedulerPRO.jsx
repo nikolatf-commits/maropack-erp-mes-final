@@ -150,6 +150,16 @@ function calcDurationMin(machine, order) {
     if (!order) return 0;
     const rucno = Number(order.trajanjeRucno || 0);
     if (rucno > 0) return rucno;                                   // ručno uneto ima prednost
+    // KESE: prave se po KOMADIMA, ne po metrima → metraža im je 0 pa su svi padali na 30 min.
+    // Ispravno: vreme = setup + broj_komada / (brzina × BAN). „Ban" = koliko kesa ide popreko
+    // (2 trake → 2 kese po taktu → upola kraće vreme). Brzina kese je u KOMADIMA/min (po traci).
+    if (String(order.opTip || order.type || '').toLowerCase() === 'kesa') {
+        const kom = Number(order.komada || order.kom || order.kolicinaUkupno || 0);
+        const ban = Math.max(1, Number(order.ban) || 1);
+        const speed = Number(machine && machine.speed) || 0;
+        const setup = Number(machine && machine.setupMin) || 0;
+        if (kom > 0 && speed > 0) return Math.max(10, Math.round(setup + kom / (speed * ban)));
+    }
     return procenaMinNaMasini(machine, order.metri) || Number(order.durationMin || 60);
 }
 
@@ -364,6 +374,9 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
                 if (ziv && Array.isArray(data)) setNaloziZivi(data);
             } catch (e) { /* zadrži poslednje poznato */ }
         }
+        sveziNalozi();   // INICIJALNO učitavanje punih naloga ODMAH na otvaranju plana.
+        // (Bez ovoga se puni nalozi učitavaju tek kad se nešto promeni u bazi, pa je metraža
+        //  ostajala 0 i sva vremena su stajala na fallback 30 min dok god se ništa ne promeni.)
         const ch = supabase.channel('plan-nalozi-' + Math.random().toString(36).slice(2))
             .on('postgres_changes', { event: '*', schema: 'public', table: 'operativni_nalozi' }, () => sveziNalozi())
             .subscribe();
@@ -414,7 +427,7 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
                 customer: n.kupac || "",
                 width: Number(n.sir || n.sirina || n.idealnaSirinaMaterijala || 0) || ex.sirina || "—",
                 metri,
-                kolicinaUkupno: ex.kolicina, brojTraka: ex.brojTraka, kom: ex.kom, brojBoja: ex.brojBoja, tipProizvoda: ex.tipProizvoda,
+                kolicinaUkupno: ex.kolicina, brojTraka: ex.brojTraka, kom: ex.kom, komada: ex.komada, ban: ex.ban, brojBoja: ex.brojBoja, tipProizvoda: ex.tipProizvoda,
                 rok: n.rok || n.rok_isporuke || n.datum_isporuke || n.deadline || ex.rok || "",
                 // Nedelja isporuke (KW) — obavezna za prikaz roka; iz templejta, ili se izračuna iz datuma.
                 nedelja: (function () { try { const t = (n.parametri && n.parametri.template) || n.template || {}; return n.nedelja_isporuke || n.nedeljaIsporuke || t.nedeljaIsporuke || t.nedelja_isporuke || ""; } catch (e) { return ""; } })(),

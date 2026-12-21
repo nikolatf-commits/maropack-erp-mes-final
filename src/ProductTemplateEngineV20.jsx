@@ -4345,6 +4345,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                     <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #e2e8f0" }}>
                         <div style={{ fontWeight: 900, color: "#1d4ed8", marginBottom: 8 }}>Dizajn na finalnoj rolni (JPEG / PNG / PDF)</div>
                         <RolnaDizajnEditor value={form.folija.stampa.dizajn} onChange={v => update("folija.stampa.dizajn", v)} />
+                        <StampaOrijentacija form={form} value={form.folija.stampa.dizajn} onChange={v => update("folija.stampa.dizajn", v)} />
                         <ViseDizajnaEditor value={form.folija.stampa.viseDizajna} onChange={v => update("folija.stampa.viseDizajna", v)} />
                     </div>
                 </Section>
@@ -6137,6 +6138,83 @@ function TextArea({ label, value, onChange, placeholder = "", rows = 3 }) {
     return <div><label style={labelStyle()}>{lepaLabela(label)}</label>
         <textarea value={value || ""} placeholder={placeholder} rows={rows} onChange={(e) => onChange(e.target.value)}
             style={{ ...fieldStyle(), minHeight: 68, resize: "vertical", lineHeight: 1.45, fontFamily: "inherit" }} /></div>;
+}
+
+// ── AUTO-ORIJENTACIJA DIZAJNA ZA ŠTAMPU ──────────────────────────────────────
+// Dizajn se postavlja JEDNOM — kako izgleda na FINALNOJ ROLNI. Sistem računa UNAZAD
+// kroz operacije kako mora da ide na ŠTAMPI. Svaki prolaz štampanog materijala kroz
+// mašinu okreće ga 180° (noge↔glava). Lak na NEŠTAMPANOM sloju ne okreće. Reverzna
+// štampa (naličje / štampa „unutra") dodaje ogledalo. Ručna korekcija uvek ima prednost.
+function flipInfoStampe(form) {
+    const f = (form && form.folija) || {};
+    const L = Array.isArray(f.layers) ? f.layers : [];
+    const st = f.stampa || {};
+    const imaStampa = L.some(l => l && (l.stampa || l.st || l["Š"])) || bojeNum(st.brojBoja) > 0
+        || (Array.isArray(st.boje) && st.boje.some(b => b && b.tip !== "Lak"));
+    const brLak = L.filter(l => l && l.lak).length;
+    const imaKas = L.length > 1;
+    // Lak okreće štampani web samo ako je lak NA štampanom sloju (ili na spoju posle kaширanja).
+    const stampaniIdx = L.map((l, i) => (l && (l.stampa || l.st || l["Š"])) ? i : -1).filter(i => i >= 0);
+    const lakIdx = L.map((l, i) => (l && l.lak) ? i : -1).filter(i => i >= 0);
+    const lakNaSpoj = brLak >= 2 && imaKas;
+    const lakOkrece = lakIdx.length > 0 && (lakNaSpoj || lakIdx.some(i => stampaniIdx.includes(i)));
+    // Okreti posle štampe (štampani web prolazi i premotava se): lak(ako dira štampu) + kaширanje + rezanje.
+    let flips = 0;
+    if (lakOkrece) flips += 1;
+    if (imaKas) flips += 1;
+    flips += 1; // perforacija/rezanje — finalni prolaz za foliju
+    // Reverzna štampa (naličje / „unutra") → ogledalo.
+    const strana = (String(st.strana || "") + " " + String((f.finalRoll || {}).stampaStrana || "")).toLowerCase();
+    const mir = /nali[cč]|unutra|reverz/.test(strana);
+    return { flips, deg: (flips % 2) * 180, mir, imaStampa };
+}
+
+function StampaOrijentacija({ form, value, onChange }) {
+    const dz = value || {};
+    if (!dz.url) return null;                       // prikaži tek kad je dizajn učitan
+    const info = flipInfoStampe(form);
+    if (!info.imaStampa) return null;               // nema štampe → nema šta da se rotira
+    const set = (patch) => onChange && onChange({ ...dz, ...patch });
+    const autoDeg = info.deg;
+    const manualDeg = (dz.stampaManualDeg === 0 || dz.stampaManualDeg) ? Number(dz.stampaManualDeg) : null;
+    const rucno = manualDeg != null || dz.stampaManualMir != null;
+    const effDeg = manualDeg != null ? manualDeg : autoDeg;
+    const baseRot = Number(dz.rotacija) || 0;
+    const baseMir = Number(dz.zrcalo) || 1;
+    const mirFlag = dz.stampaManualMir != null ? dz.stampaManualMir : info.mir;
+    const effMir = baseMir * (mirFlag ? -1 : 1);
+    const imgBox = { width: 150, height: 110, objectFit: "contain", background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8, transition: "transform .3s" };
+    const cap = { fontSize: 10.5, fontWeight: 900, color: "#64748b", letterSpacing: ".3px", textAlign: "center", marginBottom: 5, textTransform: "uppercase" };
+    const btn = (on) => ({ border: "1px solid " + (on ? "#1d4ed8" : "#cbd5e1"), background: on ? "#1d4ed8" : "#fff", color: on ? "#fff" : "#334155", borderRadius: 8, padding: "6px 10px", fontWeight: 800, fontSize: 12, cursor: "pointer" });
+    return (
+        <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #e2e8f0" }}>
+            <div style={{ fontWeight: 900, color: "#7c3aed", marginBottom: 8 }}>🖨️ Kako dizajn ide na štampi (automatski iz operacija)</div>
+            <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
+                <div>
+                    <div style={cap}>▼ Finalna rolna</div>
+                    <img src={dz.url} alt="finalna rolna" style={{ ...imgBox, transform: `rotate(${baseRot}deg) scaleX(${baseMir})` }} />
+                </div>
+                <div style={{ textAlign: "center", color: "#94a3b8", fontWeight: 900, fontSize: 12 }}>
+                    <div style={{ fontSize: 20 }}>→</div>
+                    <div>{info.flips} {info.flips === 1 ? "okret" : "okreta"}</div>
+                </div>
+                <div>
+                    <div style={{ ...cap, color: "#7c3aed" }}>🖨️ Na štampi {effDeg % 360 === 0 ? "(isto)" : "(180°)"}{effMir < 0 ? " · ogledalo" : ""}</div>
+                    <img src={dz.url} alt="na štampi" style={{ ...imgBox, borderColor: "#c4b5fd", transform: `rotate(${baseRot + effDeg}deg) scaleX(${effMir})` }} />
+                </div>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 10 }}>
+                <span style={{ fontSize: 11.5, fontWeight: 800, color: "#64748b" }}>Ručna korekcija:</span>
+                <button type="button" style={btn(!rucno)} onClick={() => set({ stampaManualDeg: null, stampaManualMir: null })}>Auto</button>
+                <button type="button" style={btn(false)} onClick={() => set({ stampaManualDeg: (effDeg % 360 === 0 ? 180 : 0) })}>↻ Okreni 180°</button>
+                <button type="button" style={btn(effMir < 0)} onClick={() => set({ stampaManualMir: !mirFlag })}>⇆ Ogledalo</button>
+                {rucno && <span style={{ fontSize: 11, fontWeight: 800, color: "#b45309" }}>✎ ručno podešeno</span>}
+            </div>
+            <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 6 }}>
+                Računa se unazad od finalne rolne ({info.flips} okreta: {[form?.folija?.layers?.length > 1 ? "kaширanje" : null, "rezanje"].filter(Boolean).join(" + ")}). Ako na mašini stoji drugačije, ispravi gore — vrednost ide uz dizajn.
+            </div>
+        </div>
+    );
 }
 
 var BOJE_CENE_TMPL = { cmyk: 6, pantone: 6, gold: 9, lak: 3, bela: 4, razr: 1.5 };
