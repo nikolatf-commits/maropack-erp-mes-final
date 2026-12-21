@@ -8,7 +8,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { DEFAULT_MACHINES, ORDER_STATUSES, canMachineRun, getTraceLog, loadMachines, loadProductionPlan, saveMachines, saveProductionPlan, subscribeProductionPlan, statusByKey, logTrace } from '../services/erpMesCore.js';
 // v53: zajednička logika naloga (količina/matična rolna/vreme/redosled operacija) — jedan izvor istine
-import { extraktNalog, procenaMinNaMasini, mapaOperacija, nadjiBlokadu, OP_LABELE, canonRef, autoRasporedPlan, metriZaMasinu, imaPerforaciju } from '../utils/nalogMetrika.js';
+import { extraktNalog, procenaMinNaMasini, mapaOperacija, nadjiBlokadu, OP_LABELE, canonRef, autoRasporedPlan, metriZaMasinu, imaPerforaciju, izracunajPlanMeta, safeJson } from '../utils/nalogMetrika.js';
 // v54: tab "Kalendar" — Gantt po mašinama sa datumima (isti plan, ista drag/drop logika)
 import GanttPlanPRO from './GanttPlanPRO.jsx';
 // v54.1: živo osvežavanje naloga — kad radnik preko QR-a startuje/završi operaciju
@@ -18,6 +18,15 @@ import { supabase } from '../supabase.js';
 // v55: keš naloga na nivou modula — kad se vratiš u plan, odmah pokaže poslednje
 // učitane naloge (instant), pa u pozadini osveži. Preživi mount/unmount komponente.
 let _naloziCache = null;
+
+// v57: LAGANO učitavanje plana — ne povlači teške kolone (parametri/templejt) za svaki
+// nalog, nego samo lagane kolone + plan_meta (izračunat rezime). Teške kolone se čitaju
+// samo za naloge koji JOŠ nemaju plan_meta (novi nalozi), i to ciljano.
+const _PM_TESKE = ['parametri', 'res', 'rezultati', 'order_data', 'product_template', 'template', 'templateData'];
+const _planMetaUradjeno = new Set();   // id-evi za koje smo već upisali plan_meta (anti-petlja)
+function _citajLightCols() { try { return localStorage.getItem('mp_plan_lightcols') || null; } catch (e) { return null; } }
+function _upisiLightCols(c) { try { if (c) localStorage.setItem('mp_plan_lightcols', c); else localStorage.removeItem('mp_plan_lightcols'); } catch (e) { } }
+function _imaPM(n) { const p = safeJson(n && n.plan_meta, null); return !!(p && p.__v === 2 && p.metriMasine != null); }
 
 // v52: boje operacija na jednom mestu (koristi ih i OrderCard i red čekanja na mašini)
 const OP_BOJA = { stampa: '#2563eb', lakiranje: '#7c3aed', kasiranje: '#0891b2', rezanje: '#dc2626', rezanje_tabaka: '#0d9488', pravljenje_creva: '#4338ca', formatiranje: '#ea580c', kese: '#16a34a', spulne: '#9333ea' };
@@ -372,21 +381,74 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
     const [naloziZivi, setNaloziZivi] = useState(_naloziCache);  // v55: instant iz keša na povratku
     useEffect(() => {
         let ziv = true;
+        const prikazi = (arr) => { _naloziCache = arr; if (ziv) setNaloziZivi(arr); };
+        // Upis plan_meta za naloge kojima fali (novi nalozi / prvo punjenje). Menja SAMO
+        // kolonu plan_meta (ne dira ništa drugo). Anti-petlja: svaki id obradimo jednom.
+        const backfillPM = (redovi) => {
+            try {
+                const upis = [];
+                for (const n of (redovi || [])) {
+                    if (!n || n.id == null || _planMetaUradjeno.has(n.id)) continue;
+                    if (_imaPM(n)) { _planMetaUradjeno.add(n.id); continue; }
+                    const pm = izracunajPlanMeta(n);
+                    if (pm) { upis.push({ id: n.id, pm }); _planMetaUradjeno.add(n.id); }
+                }
+                if (!upis.length) return;
+                (async () => {
+                    for (let i = 0; i < upis.length; i += 20) {
+                        const grupa = upis.slice(i, i + 20);
+                        try { await Promise.all(grupa.map(u => supabase.from('operativni_nalozi').update({ plan_meta: u.pm }).eq('id', u.id))); } catch (e) { }
+                    }
+                })();
+            } catch (e) { }
+        };
+        const obradi = (data, puno) => {
+            // Prvi put (pun select) — zapamti lagane kolone za sledeća učitavanja.
+            if (puno && data.length) {
+                const cols = Object.keys(data[0]).filter(c => !_PM_TESKE.includes(c));
+                if (!cols.includes('plan_meta')) cols.push('plan_meta');
+                _upisiLightCols(cols.join(','));
+            }
+            const bez = data.filter(n => n && n.id != null && !_imaPM(n));
+            if (bez.length && !puno) {
+                // Lagano učitani nalozi bez keša (novi) → ciljano povuci PUN red za njih i spoji,
+                // da metraža/perforacija budu tačni; ostali su već tačni preko plan_meta keša.
+                const ids = bez.map(n => n.id);
+                supabase.from('operativni_nalozi').select('*').in('id', ids).then((r) => {
+                    const full = r.data || []; const m = {}; full.forEach(x => { m[x.id] = x; });
+                    prikazi(data.map(n => m[n.id] || n));
+                    backfillPM(full);
+                }).catch(() => { });
+            } else if (bez.length && puno) {
+                backfillPM(bez);   // već imamo pune redove — samo upis keša
+            }
+            prikazi(data);
+        };
         async function sveziNalozi() {
             try {
-                const { data } = await supabase.from('operativni_nalozi').select('*').limit(2000);
-                if (Array.isArray(data)) { _naloziCache = data; if (ziv) setNaloziZivi(data); }  // v55: napuni keš
+                const lightCols = _citajLightCols();
+                const puno = !lightCols;
+                const sel = lightCols || '*';
+                const { data, error } = await supabase.from('operativni_nalozi').select(sel).limit(2000);
+                if (error) {
+                    // Lagane kolone možda zastarele (promena šeme) → očisti i padni na pun select.
+                    if (!puno) { _upisiLightCols(''); const r2 = await supabase.from('operativni_nalozi').select('*').limit(2000); if (Array.isArray(r2.data)) obradi(r2.data, true); }
+                    return;
+                }
+                if (Array.isArray(data)) obradi(data, puno);
             } catch (e) { /* zadrži poslednje poznato */ }
         }
-        sveziNalozi();   // INICIJALNO učitavanje punih naloga ODMAH na otvaranju plana (bez ovoga metraža/komadi su 0 → sva vremena 30 min).
+        sveziNalozi();   // INICIJALNO učitavanje ODMAH na otvaranju plana.
+        let debT = null;
+        const sveziDeb = () => { clearTimeout(debT); debT = setTimeout(sveziNalozi, 700); };  // sažmi navalu promena (realtime echo)
         const ch = supabase.channel('plan-nalozi-' + Math.random().toString(36).slice(2))
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'operativni_nalozi' }, () => sveziNalozi())
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'operativni_nalozi' }, () => sveziDeb())
             .subscribe();
-        const onEvt = () => sveziNalozi();
+        const onEvt = () => sveziDeb();
         window.addEventListener('maropack:nalozi-changed', onEvt);
         // i plan od kolega u drugom tabu/računaru (prevučen nalog) — na 20s
         const t = setInterval(async () => { try { setPlan(await loadProductionPlan()); } catch (e) { } }, 20000);
-        return () => { ziv = false; try { supabase.removeChannel(ch); } catch (e) { } window.removeEventListener('maropack:nalozi-changed', onEvt); clearInterval(t); };
+        return () => { ziv = false; clearTimeout(debT); try { supabase.removeChannel(ch); } catch (e) { } window.removeEventListener('maropack:nalozi-changed', onEvt); clearInterval(t); };
     }, []);
 
     const orders = useMemo(() => {
@@ -432,8 +494,8 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
                 kolicinaUkupno: ex.kolicina, brojTraka: ex.brojTraka, kom: ex.kom, komada: ex.komada, ban: ex.ban, brojBoja: ex.brojBoja, tipProizvoda: ex.tipProizvoda,
                 rok: n.rok || n.rok_isporuke || n.datum_isporuke || n.deadline || ex.rok || "",
                 // Nedelja isporuke (KW) — obavezna za prikaz roka; iz templejta, ili se izračuna iz datuma.
-                nedelja: (function () { try { const t = (n.parametri && n.parametri.template) || n.template || {}; return n.nedelja_isporuke || n.nedeljaIsporuke || t.nedeljaIsporuke || t.nedelja_isporuke || ""; } catch (e) { return ""; } })(),
-                perforacija: imaPerforaciju(n),   // v56: za rutiranje na rezač koji ume perforaciju
+                nedelja: (function () { try { if (ex && ex.nedeljaIsporuke != null && ex.nedeljaIsporuke !== "") return ex.nedeljaIsporuke; const t = (n.parametri && n.parametri.template) || n.template || {}; return n.nedelja_isporuke || n.nedeljaIsporuke || t.nedeljaIsporuke || t.nedelja_isporuke || ""; } catch (e) { return ""; } })(),
+                perforacija: (ex && ex.perforacija != null) ? ex.perforacija : imaPerforaciju(n),   // v56: za rutiranje na rezač; v57: iz keša kad postoji
                 trajanjeRucno: Number(n.trajanje_min || n.durationMin || 0),   // ručno uneto ima prednost
                 durationMin: Math.max(30, Math.round(metri / 100)) || 60,        // fallback kad mašina nema brzinu
                 priority: n.prioritet || n.priority || "normalno",
@@ -443,7 +505,7 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
             });
         });
         return out;
-    }, [db.master_nalozi, db.nalozi]);
+    }, [db.master_nalozi, db.nalozi, naloziZivi]);  // v57: osveži kad stigne sveža/dopunjena lista
     // v53: status svake operacije po glavnom nalogu — da red čekanja pokaže
     // "⏳ čeka ŠTAMPU" kad prethodna operacija istog naloga nije završena.
     const opStatusi = useMemo(() => mapaOperacija((Array.isArray(naloziZivi) && naloziZivi.length) ? naloziZivi : (Array.isArray(db.nalozi) && db.nalozi.length ? db.nalozi : (db.master_nalozi || []))), [db.nalozi, db.master_nalozi, naloziZivi]);

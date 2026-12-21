@@ -65,7 +65,7 @@ export function extraktNalog(n) {
     // Bezbedno: ako plan_meta ne postoji ili je nevalidan, pada na punu računicu kao do sada.
     {
         const _pm = safeJson(n.plan_meta, null);
-        if (_pm && typeof _pm === "object" && _pm.__v === 1 && _pm.metriMasine != null) {
+        if (_pm && typeof _pm === "object" && _pm.__v === 2 && _pm.metriMasine != null) {
             return _pm;
         }
     }
@@ -257,7 +257,19 @@ export function izracunajPlanMeta(n) {
         delete kopija.plan_meta; // da ne vrati keš umesto sveže računice
         const ex = extraktNalog(kopija);
         if (!ex || ex.metriMasine == null) return null;
-        return Object.assign({}, ex, { __v: 1 });
+        // Dodatna polja koja plan prikazuje a inače se čitaju iz TEŠKOG templejta —
+        // da lagano učitavanje (bez parametri/order_data/res) ne izgubi perforaciju/nedelju.
+        let perforacija = false, nedeljaIsporuke = "", lakSlojeva = -1;
+        try { perforacija = imaPerforaciju(kopija); } catch (e) { }
+        try { lakSlojeva = brojLakSlojeva(templejtReda(kopija)); } catch (e) { }
+        try {
+            const par = safeJson(kopija.parametri, {});
+            const od = safeJson(kopija.order_data, {});
+            const t = (par && par.template) || kopija.template || od.template || {};
+            const td = (t && t.data) ? t.data : t;
+            nedeljaIsporuke = kopija.nedelja_isporuke || kopija.nedeljaIsporuke || (td && (td.nedeljaIsporuke || td.nedelja_isporuke)) || "";
+        } catch (e) { }
+        return Object.assign({}, ex, { perforacija, nedeljaIsporuke, lakSlojeva, __v: 2 });
     } catch (e) { return null; }
 }
 
@@ -423,7 +435,7 @@ export function mapaOperacija(sviNalozi) {
         if (k === "ostalo") return;
         (m[master] = m[master] || {})[k] = String(n.status || "ceka");
         const mm = (meta[master] = meta[master] || { lak: -1, rl: 0, rk: 0 });
-        if (mm.lak < 0) mm.lak = brojLakSlojeva(templejtReda(n));
+        if (mm.lak < 0) { const _pm = safeJson(n.plan_meta, null); mm.lak = (_pm && _pm.__v === 2 && _pm.lakSlojeva != null) ? _pm.lakSlojeva : brojLakSlojeva(templejtReda(n)); }
         if (k === "lakiranje") mm.rl = Number(n.redosled) || 0;
         if (k === "kasiranje") mm.rk = Number(n.redosled) || 0;
     });
