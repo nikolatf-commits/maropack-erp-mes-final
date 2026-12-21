@@ -217,6 +217,28 @@ async function safeSelectRecent(table, months, cols = "*") {
     return svi;
 }
 
+// LAKO ČITANJE SAMO ODREĐENIH KOLONA (bez datumskog filtera): učita CELU tabelu,
+// ali samo navedene (lake) kolone — da se NE vuče teški JSON (npr. ceo templejt proizvoda).
+// Ako upit padne (npr. kolona ne postoji), BEZBEDNO se vraća na pun safeSelect — ništa se ne gubi.
+async function safeSelectLight(table, cols) {
+    const PAGE = 1000;
+    const svi = [];
+    for (let od = 0; ; od += PAGE) {
+        const { data, error } = await supabase.from(table).select(cols)
+            .order("created_at", { ascending: false })
+            .range(od, od + PAGE - 1);
+        if (error) {
+            console.warn(`fetchCoreData: lako čitanje "${table}" (lake kolone) nije uspelo (${error.message}) → pun select.`);
+            return await safeSelect(table); // fallback: pun skup, nikad prazno zbog greške
+        }
+        if (!data || data.length === 0) break;
+        svi.push(...data);
+        if (data.length < PAGE) break;
+        if (od > 100000) break;
+    }
+    return svi;
+}
+
 export async function fetchCoreData(opts = {}) {
     // Izvor istine = živa baza (RolneWarehouseEngine šema).
     // opts.recentMonths (npr. 18) → nalog-tabele se učitavaju SAMO za skorašnji prozor
@@ -229,14 +251,20 @@ export async function fetchCoreData(opts = {}) {
     const RADNI_LIGHT = "id, broj_naloga, tip_proizvoda, kalkulacija_id, kupac, naziv, proizvod, status, created_by, created_at, updated_at, product_master_id, template_id, template_version, ponuda_id, kalkulacija_ref, kreirao_ime, kreirao_user_id, rok_isporuke, p_delimican:parametri->delimican_materijal, p_nedodeljeni:parametri->nedodeljeni_slojevi, p_izvor:parametri->>izvor, p_ponuda_broj:parametri->>ponuda_broj, p_datum_isporuke:parametri->>datum_isporuke, p_kreirao_ime:parametri->>kreirao_ime, p_kreirao:parametri->>kreirao, p_napravio:parametri->>napravio, p_kreirao_korisnik:parametri->>kreirao_korisnik";
     const selRadni = rm ? safeSelectRecent("radni_nalozi", rm, RADNI_LIGHT) : safeSelect("radni_nalozi");
     const selOper = rm ? safeSelectRecent("operativni_nalozi", rm, OPER_LIGHT) : safeSelect("operativni_nalozi");
+    // PROIZVODI (Product Master): lista u App-u koristi samo laka polja + `res` (cena/1000m).
+    // Ceo (ogroman) templejt se ne vuče na startu — dovlači se po `id` tek kad otvoriš proizvod.
+    // Ovo je bio NAJTEŽI upit (SELECT * do 1000 proizvoda sa punim templejtom → ~26s).
+    const PROIZVODI_LIGHT = "id, naziv, tip, kupac, sku, template_id, template_version, product_master_id, created_at, sir, status, materijali_struktura, mats, res";
+    // STARA tabela `masine` se više NE koristi (park mašina je u `masine_app`, čita ga erpMesCore).
+    // Njen rezultat (db.masine) se nigde ne čita, pa je ne učitavamo (bio je ~7s suvišnog tereta).
     const [proizvodi, ponude, naloziRaw, glavniRaw, operativniRaw, magacinRaw, masine, radnici, sesije, qc] = await Promise.all([
-        safeSelect("proizvodi"),
+        safeSelectLight("proizvodi", PROIZVODI_LIGHT),
         safeSelect("ponude"),
         safeSelect("nalozi"),
         selRadni,
         selOper,
         safeSelect("magacin"),
-        safeSelect("masine"),
+        Promise.resolve([]),            // stara `masine` tabela — preskočeno (koristi se `masine_app`)
         safeSelect("radnici"),
         safeSelect("mes_sesije"),
         safeSelect("qc_kontrole"),
