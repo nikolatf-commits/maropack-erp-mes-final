@@ -398,11 +398,13 @@ function buildD(nalog) {
             var ima = function (x) { return x !== undefined && x !== null && x !== ""; };
             var finalRot = (_perfRot !== null && _perfRot !== undefined && _perfRot !== "") ? _perfRot
                 : (ima(_perfOri.dizajnRotacija) ? _perfOri.dizajnRotacija : (base.rotacija || 0));
-            var finalMir = ima(_perfOri.dizajnZrcalo) ? Number(_perfOri.dizajnZrcalo) : (base.zrcalo != null ? Number(base.zrcalo) : 1);
+            var finalMir = (base.zrcalo != null) ? Number(base.zrcalo) : (ima(_perfOri.dizajnZrcalo) ? Number(_perfOri.dizajnZrcalo) : 1);
             var fi = flipInfoIzFaza(_fazeNaloga);
-            var manualDeg = (_perfOri.stampaManualDeg === 0 || _perfOri.stampaManualDeg) ? Number(_perfOri.stampaManualDeg) : null;
+            // Ručna korekcija štampe: prvo iz dizajna (gde je korisnik podešava), pa iz perforacije.
+            var manualDeg = (base.stampaManualDeg === 0 || base.stampaManualDeg) ? Number(base.stampaManualDeg)
+                : ((_perfOri.stampaManualDeg === 0 || _perfOri.stampaManualDeg) ? Number(_perfOri.stampaManualDeg) : null);
             var effDeg = manualDeg != null ? manualDeg : fi.deg;
-            var mirFlag = ima(_perfOri.stampaManualMir) ? !!_perfOri.stampaManualMir : false;
+            var mirFlag = ima(base.stampaManualMir) ? !!base.stampaManualMir : (ima(_perfOri.stampaManualMir) ? !!_perfOri.stampaManualMir : false);
             var rot = (((Number(finalRot) || 0) + effDeg) % 360 + 360) % 360;
             var mir = (Number(finalMir) || 1) * (mirFlag ? -1 : 1);
             return Object.assign({}, base, { rotacija: rot, zrcalo: mir });

@@ -4314,7 +4314,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                         </div>
                         <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #e2e8f0" }}>
                             <div style={{ fontWeight: 900, color: "#1d4ed8", marginBottom: 8 }}>Dizajn na finalnoj rolni (JPEG / PNG / PDF)</div>
-                            <RolnaDizajnEditor value={form.folija.stampa.dizajn} onChange={v => update("folija.stampa.dizajn", v)} />
+                            <RolnaDizajnEditor value={form.folija.stampa.dizajn} faze={form.faze} perfRot={(form.folija.perforacija || {}).dizajnRotacija} perfMir={(form.folija.perforacija || {}).dizajnZrcalo} onChange={v => update("folija.stampa.dizajn", v)} />
                             <ViseDizajnaEditor value={form.folija.stampa.viseDizajna} onChange={v => update("folija.stampa.viseDizajna", v)} />
                         </div>
                     </Section>
@@ -4344,7 +4344,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                     </div>
                     <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #e2e8f0" }}>
                         <div style={{ fontWeight: 900, color: "#1d4ed8", marginBottom: 8 }}>Dizajn na finalnoj rolni (JPEG / PNG / PDF)</div>
-                        <RolnaDizajnEditor value={form.folija.stampa.dizajn} onChange={v => update("folija.stampa.dizajn", v)} />
+                        <RolnaDizajnEditor value={form.folija.stampa.dizajn} faze={form.faze} perfRot={(form.folija.perforacija || {}).dizajnRotacija} perfMir={(form.folija.perforacija || {}).dizajnZrcalo} onChange={v => update("folija.stampa.dizajn", v)} />
                         <ViseDizajnaEditor value={form.folija.stampa.viseDizajna} onChange={v => update("folija.stampa.viseDizajna", v)} />
                     </div>
                 </Section>
@@ -5200,7 +5200,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                     </div>
                     <div style={{ marginTop: 12, borderTop: "1px dashed #cbd5e1", paddingTop: 10 }}>
                         <div style={{ fontSize: 12.5, fontWeight: 900, color: "#0e7490", marginBottom: 6 }}>🎨 Dizajn na rolni (štampa) — učitaj sliku, pa okreni ↺ ↻ i zrcalo ⇆</div>
-                        <RolnaDizajnEditor value={form.tabak.stampa.dizajn || {}} onChange={v => update("tabak.stampa.dizajn", v)} />
+                        <RolnaDizajnEditor value={form.tabak.stampa.dizajn || {}} faze={form.faze} perfRot={(form.tabak.perforacija || {}).dizajnRotacija} perfMir={(form.tabak.perforacija || {}).dizajnZrcalo} onChange={v => update("tabak.stampa.dizajn", v)} />
                         <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 6 }}>Štampa ide na matičnu rolnu (isti prozor kao kod folije). Raspored dizajna po tabaku se vidi dole u „Prikaz — raspored tabaka iz matične rolne".</div>
                     </div>
                 </>}
@@ -5397,7 +5397,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                     </div>
                     <div style={{ marginTop: 12, borderTop: "1px dashed #cbd5e1", paddingTop: 10 }}>
                         <div style={{ fontSize: 12.5, fontWeight: 900, color: "#2446b8", marginBottom: 6 }}>🎨 Dizajn na rolni — učitaj sliku, pa okreni ↺ ↻ i zrcalo ⇆</div>
-                        <RolnaDizajnEditor value={form.polucrevo.stampa.dizajn || {}} onChange={v => update("polucrevo.stampa.dizajn", v)} />
+                        <RolnaDizajnEditor value={form.polucrevo.stampa.dizajn || {}} faze={form.faze} perfRot={(form.polucrevo.perforacija || {}).dizajnRotacija} perfMir={(form.polucrevo.perforacija || {}).dizajnZrcalo} onChange={v => update("polucrevo.stampa.dizajn", v)} />
                     </div>
                 </>}
             </Section>
