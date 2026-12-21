@@ -130,7 +130,9 @@ export function getDefaultSchedule() {
 
 export async function loadMachines() {
     if (isSupabaseConfigured && supabase) {
-        const { data, error } = await supabase.from('masine').select('*').order('type').order('code');
+        // Park mašina živi u zasebnoj tabeli `masine_app` (čista šema: code/name/type/…),
+        // odvojeno od stare `masine` (uuid id) koju koristi traceability — da se ne mešaju.
+        const { data, error } = await supabase.from('masine_app').select('*').order('type').order('code');
         if (!error && Array.isArray(data) && data.length) return normalizeMachines(data);
     }
     return ls.get('maropack_machines', DEFAULT_MACHINES);
@@ -142,15 +144,17 @@ export async function saveMachines(machines) {
         const payload = machines.map(m => ({
             id: m.id, code: m.code, name: m.name, type: m.type, group_name: m.group,
             status: m.status, max_width: Number(m.maxWidth) || null, min_width: Number(m.minWidth) || null,
-            max_diameter: Number(m.maxDiameter) || null, core: m.core, speed: Number(m.speed) || null,
-            setup_min: Number(m.setupMin) || null, capabilities: m.capabilities || [], note: m.note || ''
+            max_diameter: Number(m.maxDiameter) || null, core: m.core == null ? null : String(m.core), speed: Number(m.speed) || null,
+            setup_min: Number(m.setupMin) || null, capabilities: m.capabilities || [], note: m.note || '',
+            smene_radnim: (m.smeneRadnim === undefined || m.smeneRadnim === null || m.smeneRadnim === '') ? null : Number(m.smeneRadnim),
+            smene_vikend: (m.smeneVikend === undefined || m.smeneVikend === null || m.smeneVikend === '') ? null : Number(m.smeneVikend)
         }));
         // VAŽNO: ranije se greška iz baze ignorisala, pa je izmena ostajala samo u localStorage
         // ovog browsera (drugi je ne vide), a korisniku je svejedno pisalo „sačuvano". Sada
         // vraćamo tačan rezultat da UI može da prijavi da upis u zajedničku bazu NIJE uspeo.
-        const { error } = await supabase.from('masine').upsert(payload, { onConflict: 'id' });
+        const { error } = await supabase.from('masine_app').upsert(payload, { onConflict: 'id' });
         if (error) {
-            try { console.error('saveMachines: upis u bazu „masine" nije uspeo:', error.message || error); } catch (e) { }
+            try { console.error('saveMachines: upis u bazu „masine_app" nije uspeo:', error.message || error); } catch (e) { }
             return { ok: false, error: (error && (error.message || error.hint || error.code)) || 'nepoznata greška' };
         }
         return { ok: true };
@@ -240,6 +244,7 @@ export function normalizeMachines(data) {
         maxWidth: m.maxWidth ?? m.max_width ?? 0, minWidth: m.minWidth ?? m.min_width ?? 0,
         maxDiameter: m.maxDiameter ?? m.max_diameter ?? 0, core: m.core || '',
         speed: m.speed || 0, setupMin: m.setupMin ?? m.setup_min ?? 0,
+        smeneRadnim: m.smeneRadnim ?? m.smene_radnim ?? undefined, smeneVikend: m.smeneVikend ?? m.smene_vikend ?? undefined,
         capabilities: Array.isArray(m.capabilities) ? m.capabilities : [], note: m.note || ''
     }));
 }
