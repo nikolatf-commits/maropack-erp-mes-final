@@ -10,7 +10,7 @@ import CrtezKese, { KesaPrednja, kesaToConfig, TIPOVI } from "./CrtezKese.jsx";
 import spulnaTechnicalDrawing from "./assets/spulna_technical_drawing.png";
 import { kutijaPoKljucu, KUTIJA_LBL } from "./kutije.js";
 import { toCrtezKesa, KESA_OPCIJE, KESA_GRUPE, KESA_TIP_PRESET, FOOD_TEXT, opcijaNaloga } from "./kesaOpcije.js";
-import { tabakSkicaSVG, polucrevoSkicaSVG } from "./components/RolnaPerfViews.jsx";
+import { tabakSkicaSVG, polucrevoSkicaSVG, flipInfoIzFaza } from "./components/RolnaPerfViews.jsx";
 import { supabase } from "./supabase";
 
 /* ---------- helpers ---------- */
@@ -258,6 +258,17 @@ function buildD(nalog) {
         for (var i = 0; i < kand.length; i++) { var c = kand[i]; if (c && typeof c === "object" && ima(c.dizajnRotacija)) return c.dizajnRotacija; }
         return null;
     })();
+    // Perforacijski objekat koji NOSI orijentaciju dizajna (rotacija/ogledalo/ručne korekcije štampe).
+    const _perfOri = (function () {
+        var ima = function (v) { return v !== undefined && v !== null && v !== ""; };
+        var kand = [folija && folija.perforacija, t && t.folija && t.folija.perforacija, od && od.folija && od.folija.perforacija];
+        var fmts = (folija && folija.formati) || (t && t.folija && t.folija.formati) || [];
+        if (Array.isArray(fmts)) for (var j = 0; j < fmts.length; j++) { if (fmts[j] && fmts[j].perforacija) kand.push(fmts[j].perforacija); }
+        for (var i = 0; i < kand.length; i++) { var c = kand[i]; if (c && typeof c === "object" && (ima(c.dizajnRotacija) || ima(c.dizajnZrcalo) || ima(c.stampaManualDeg) || ima(c.stampaManualMir))) return c; }
+        return (pf && typeof pf === "object") ? pf : {};
+    })();
+    // Spisak faza (za računanje okreta štampa↔finalna rolna).
+    const _fazeNaloga = Array.isArray(t && t.faze) ? t.faze : (Array.isArray(od && od.faze) ? od.faze : []);
     // kg (svi slojevi na matičnoj rolni) + jedinica koju je korisnik zadao + da li ima perforacije
     const kgUkupno = LAY.reduce((s, l) => s + (num(l.gm2) || 0) * kgF, 0);
     // + dodatak (škart): matična rolna i kilaža koje se stvarno skidaju iz magacina
@@ -378,6 +389,23 @@ function buildD(nalog) {
             var rot = (_perfRot !== null && _perfRot !== undefined && _perfRot !== "") ? _perfRot
                 : ((pf.dizajnRotacija !== undefined && pf.dizajnRotacija !== null && pf.dizajnRotacija !== "") ? pf.dizajnRotacija : base.rotacija);
             return Object.assign({}, base, { rotacija: rot });
+        })(),
+        // Dizajn NA ŠTAMPI: orijentacija finalne rolne OKRENUTA po fazama (svaki prolaz posle
+        // štampe = 180°). Mirror iz ogledala finalne rolne × ručne korekcije. Operater štampe
+        // drži ovaj prikaz — da postavi klišee/dizajn kako treba da bi na kraju finalna rolna bila ispravna.
+        dizajnStampa: (function () {
+            var base = (st.dizajn && typeof st.dizajn === "object") ? st.dizajn : {};
+            var ima = function (x) { return x !== undefined && x !== null && x !== ""; };
+            var finalRot = (_perfRot !== null && _perfRot !== undefined && _perfRot !== "") ? _perfRot
+                : (ima(_perfOri.dizajnRotacija) ? _perfOri.dizajnRotacija : (base.rotacija || 0));
+            var finalMir = ima(_perfOri.dizajnZrcalo) ? Number(_perfOri.dizajnZrcalo) : (base.zrcalo != null ? Number(base.zrcalo) : 1);
+            var fi = flipInfoIzFaza(_fazeNaloga);
+            var manualDeg = (_perfOri.stampaManualDeg === 0 || _perfOri.stampaManualDeg) ? Number(_perfOri.stampaManualDeg) : null;
+            var effDeg = manualDeg != null ? manualDeg : fi.deg;
+            var mirFlag = ima(_perfOri.stampaManualMir) ? !!_perfOri.stampaManualMir : false;
+            var rot = (((Number(finalRot) || 0) + effDeg) % 360 + 360) % 360;
+            var mir = (Number(finalMir) || 1) * (mirFlag ? -1 : 1);
+            return Object.assign({}, base, { rotacija: rot, zrcalo: mir });
         })(),
         stampa: {
             masina: st.masina, strana: st.strana, brojBoja: st.brojBoja, smer: st.smerOdmotavanja,
@@ -552,6 +580,7 @@ function roll(D, mw, mh, withPerf) {
 }
 // Finalna rolna za REZANJE: ista slika kao štampa ali sa rotacijom "Dizajn na finalnoj rolni".
 function rollFinal(D, mw, mh) { return roll(Object.assign({}, D, { dizajn: D.dizajnRolna || D.dizajn }), mw, mh, true); }
+function rollStampa(D, mw, mh) { return roll(Object.assign({}, D, { dizajn: D.dizajnStampa || D.dizajn }), mw, mh, true); }
 function rollRez(D, mw, mh) {
     // Vertikalna finalna rolna (kao kod štampe), ali web prikazuje RASPORED TRAKA (slitting) — kao u templejtu (rezanje), ne dizajn štampe.
     var total = D.rez.sirinaMat || 840;
@@ -2311,7 +2340,7 @@ function buildPagesHTML(nalog, vrsta, qr, lang = 'sr') {
         if (vrsta === "pravljenje_creva" || vrsta === "crevo") return pPravljenjeCreva(D);
     }
     var _vdOn = !!(D.viseDizajna && D.viseDizajna.enabled && Array.isArray(D.viseDizajna.trake) && D.viseDizajna.trake.length);
-    if (vrsta === "stampa") return pStampa(D) + pRollBig(D, "IZGLED NA ROLNI (ŠTAMPA)", D.proizvod + " · finalna rolna " + (D.rez.sirinaTrake || "—") + " mm", "Prilog · izgled na rolni", null, true) + (_vdOn ? pMontaza(D) : pDizajnFull(D, D.dizajn, "DIZAJN ZA ŠTAMPU — ORIGINAL"));
+    if (vrsta === "stampa") return pStampa(D) + pRollBig(D, "IZGLED NA ROLNI (ŠTAMPA)", D.proizvod + " · širina rolne " + (D.rez.sirinaTrake || "—") + " mm", "Prilog · izgled na rolni", rollStampa, true) + (_vdOn ? pMontaza(D) : pDizajnFull(D, D.dizajn, "DIZAJN ZA ŠTAMPU — ORIGINAL"));
     if (vrsta === "kasiranje") return pKas(D);
     if (vrsta === "lakiranje") return pLak(D);
     if (vrsta === "perforacija_rezanje" || vrsta === "rezanje") return pRez(D) + pRollBig(D, "IZGLED NA FINALNOJ ROLNI", D.proizvod + " · rolna " + (D.rez.sirinaTrake || "—") + " mm · " + fmtN(D.rez.duzina) + " m", "Prilog · finalna rolna", rollFinal) + (_vdOn ? pMontaza(D) : pDizajnFull(D, D.dizajnRolna || D.dizajn, "DIZAJN NA FINALNOJ ROLNI — ORIGINAL")) + (D.imaPerforaciju ? pPerfBig(D) : "");

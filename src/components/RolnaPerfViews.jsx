@@ -741,30 +741,21 @@ export function PerforacijaEditor({ value = {}, onChange, dizajn, nema = false, 
                 perfOdLeveIvice={v.odLeveIvice} perfOdDesneIvice={v.odDesneIvice} perfGustina={v.gustina} perfVelicinaRupe={v.velicinaRupe}
                 perfZone={jeZona ? zoneArr : []}
                 maxWidth={520} />
+            {(imaDizajn && flipInfo.imaStampa) && (
+                <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px dashed #e2e8f0", display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                    <span style={{ fontSize: 11, fontWeight: 900, color: "#7c3aed" }}>🖨️ Na štampi: {effDeg % 360 === 0 ? "isto" : "180°"}{stampaMir < 0 ? " · ogledalo" : ""}</span>
+                    <span style={{ fontSize: 10, fontWeight: 800, color: "#94a3b8" }}>({flipInfo.flips} {flipInfo.flips === 1 ? "okret" : "okreta"})</span>
+                    <button type="button" style={_tglBtn(!stampaRucno)} onClick={() => onChange && onChange({ ...v, stampaManualDeg: null, stampaManualMir: null })}>Auto</button>
+                    <button type="button" style={{ ..._ebtn, padding: "3px 8px" }} onClick={() => onChange && onChange({ ...v, stampaManualDeg: (effDeg % 360 === 0 ? 180 : 0) })}>↻ 180°</button>
+                    <button type="button" style={_tglBtn(stampaMir < 0)} onClick={() => onChange && onChange({ ...v, stampaManualMir: !stampaMirFlag })}>⇆ Ogledalo</button>
+                    {stampaRucno && <span style={{ fontSize: 10, fontWeight: 800, color: "#b45309" }}>✎ ručno</span>}
+                </div>
+            )}
             {!(dizajn && dizajn.url) && <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 4 }}>Dizajn se učitava u sekciji Štampa.</div>}
         </div>
     );
 
-    // Automatski izvedena orijentacija NA ŠTAMPI (iz faza) + ručna korekcija.
-    const stampaBlok = (imaDizajn && flipInfo.imaStampa) ? (
-        <div style={{ flex: "1 1 280px", minWidth: 260 }}>
-            <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 4, flexWrap: "wrap" }}>
-                <span style={{ fontSize: 11, fontWeight: 900, color: "#7c3aed" }}>🖨️ DIZAJN NA ŠTAMPI {effDeg % 360 === 0 ? "(isto)" : "(180°)"}{stampaMir < 0 ? " · ogledalo" : ""}</span>
-                <span style={{ fontSize: 10, fontWeight: 800, color: "#94a3b8" }}>{flipInfo.flips} {flipInfo.flips === 1 ? "okret" : "okreta"}</span>
-            </div>
-            <RolnaDizajn dizajnUrl={dizajn.url} w={dizajn.w} h={dizajn.h}
-                rotacija={stampaDeg} zrcalo={stampaMir}
-                sirinaPct={(dizajn.sirinaPct) ?? 100} visinaPct={(dizajn.visinaPct) ?? 100}
-                maxWidth={520} />
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
-                <span style={{ fontSize: 10.5, fontWeight: 800, color: "#64748b" }}>Ručno:</span>
-                <button type="button" style={_tglBtn(!stampaRucno)} onClick={() => onChange && onChange({ ...v, stampaManualDeg: null, stampaManualMir: null })}>Auto</button>
-                <button type="button" style={{ ..._ebtn, padding: "3px 8px" }} onClick={() => onChange && onChange({ ...v, stampaManualDeg: (effDeg % 360 === 0 ? 180 : 0) })}>↻ 180°</button>
-                <button type="button" style={_tglBtn(stampaMir < 0)} onClick={() => onChange && onChange({ ...v, stampaManualMir: !stampaMirFlag })}>⇆ Ogledalo</button>
-                {stampaRucno && <span style={{ fontSize: 10, fontWeight: 800, color: "#b45309" }}>✎ ručno</span>}
-            </div>
-        </div>
-    ) : null;
+    const stampaBlok = null;   // v: bez zasebne „treće rolne" — okretanje se primenjuje na samom nalogu za štampu
 
     // Nema perforacije -> prikaži samo dizajn na finalnoj rolni
     if (nema) {
