@@ -218,6 +218,23 @@ export function extraktNalog(n) {
         sirina,
         rok: n.rok || n.rok_isporuke || n.datum_isporuke || od.rok || t.rok || "",
         kom: num2(od.kom || t.porucenaKolicinaKom || n.kom),
+        // Broj kesa (komada) — za kese se količina unosi u komadima (iz kesa kontejnera).
+        komada: num2(kesa.kolicina) || num2(n.kom) || num2(od.kom) || num2(kolicina) || 0,
+        // „Ban" = koliko kesa ide POPREKO materijala (širina materijala ÷ idealna širina kese).
+        // 2 trake → mašina pravi 2 kese po taktu → vreme upola. Za ne-kese je 1 (ne koristi se).
+        ban: (function () {
+            const tipStr = String(n.tip_proizvoda || n.tip || "").toLowerCase();
+            if (!/kes/.test(tipStr)) return 1;
+            const tk = (t && t.kesa) || {};
+            const kW = num2(kesa.sirina), kH = num2(kesa.duzina);
+            const KL = num2(kesa.klapna) || num2(kesa.klapnaMm) || num2(kesa.klapna_mm) || num2(kesa.flap) || num2(tk.klapna) || num2(tk.klapnaMm);
+            const FA = num2(kesa.falta) || num2(kesa.faltaMm) || num2(kesa.falta_mm) || num2(kesa.gusset) || num2(kesa.dno) || num2(tk.falta) || num2(tk.faltaMm);
+            const orient = kesa.orijentacija || tk.orijentacija || "sirina";
+            const poprecnoMm = orient === "duzina" ? (2 * kH + KL + FA) : (2 * kW + KL + FA);
+            const sm0 = num2(kesa.sirinaMaterijala) || num2(t.idealnaSirinaMaterijala) || 0;
+            const banAuto = (sm0 > 0 && poprecnoMm > 0) ? Math.max(1, Math.floor(sm0 / poprecnoMm)) : 0;
+            return Math.max(1, num2(kesa.ban) || banAuto || 1);
+        })(),
         brojBoja: num2(st.brojBoja),
         tipProizvoda: String(n.tip_proizvoda || n.tip || ""),
     };

@@ -8,10 +8,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { DEFAULT_MACHINES, ORDER_STATUSES, canMachineRun, getTraceLog, loadMachines, loadProductionPlan, saveMachines, saveProductionPlan, subscribeProductionPlan, statusByKey, logTrace } from '../services/erpMesCore.js';
 // v53: zajednička logika naloga (količina/matična rolna/vreme/redosled operacija) — jedan izvor istine
-import { extraktNalog, procenaMinNaMasini, mapaOperacija, nadjiBlokadu, OP_LABELE, canonRef, opKljuc, autoRasporedPlan, metriZaMasinu, imaPerforaciju } from '../utils/nalogMetrika.js';
-// v59: „Izvezi izveštaj (Excel)" — profi izveštaj (pregled + analize) iz plana.
-import { izveziPlanExcel } from '../utils/planIzvestaj.js';
-import { izracunajRaspored, radnoSada } from '../utils/planRaspored.js';
+import { extraktNalog, procenaMinNaMasini, mapaOperacija, nadjiBlokadu, OP_LABELE, canonRef, autoRasporedPlan, metriZaMasinu, imaPerforaciju } from '../utils/nalogMetrika.js';
 // v54: tab "Kalendar" — Gantt po mašinama sa datumima (isti plan, ista drag/drop logika)
 import GanttPlanPRO from './GanttPlanPRO.jsx';
 // v54.1: živo osvežavanje naloga — kad radnik preko QR-a startuje/završi operaciju
@@ -153,6 +150,16 @@ function calcDurationMin(machine, order) {
     if (!order) return 0;
     const rucno = Number(order.trajanjeRucno || 0);
     if (rucno > 0) return rucno;                                   // ručno uneto ima prednost
+    // KESE: prave se po KOMADIMA, ne po metrima → metraža im je 0 pa su svi padali na 30 min.
+    // Ispravno: vreme = setup + broj_komada / (brzina × BAN). „Ban" = koliko kesa ide popreko
+    // (2 trake → 2 kese po taktu → upola kraće vreme). Brzina kese je u KOMADIMA/min (po traci).
+    if (String(order.opTip || order.type || '').toLowerCase() === 'kesa') {
+        const kom = Number(order.komada || order.kom || order.kolicinaUkupno || 0);
+        const ban = Math.max(1, Number(order.ban) || 1);
+        const speed = Number(machine && machine.speed) || 0;
+        const setup = Number(machine && machine.setupMin) || 0;
+        if (kom > 0 && speed > 0) return Math.max(10, Math.round(setup + kom / (speed * ban)));
+    }
     return procenaMinNaMasini(machine, order.metri) || Number(order.durationMin || 60);
 }
 
@@ -363,17 +370,8 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
         let ziv = true;
         async function sveziNalozi() {
             try {
-                // PAGINACIJA (2000+ naloga/god): povuci SVE operativne u stranicama po 1000, bez tvrdog limita.
-                const PAGE = 1000;
-                let svi = [];
-                for (let od = 0; od < 500000; od += PAGE) {
-                    const { data, error } = await supabase.from('operativni_nalozi').select('*').range(od, od + PAGE - 1);
-                    if (error) break;
-                    if (!data || !data.length) break;
-                    svi = svi.concat(data);
-                    if (data.length < PAGE) break;
-                }
-                if (ziv && svi.length >= 0) setNaloziZivi(svi);
+                const { data } = await supabase.from('operativni_nalozi').select('*').limit(2000);
+                if (ziv && Array.isArray(data)) setNaloziZivi(data);
             } catch (e) { /* zadrži poslednje poznato */ }
         }
         const ch = supabase.channel('plan-nalozi-' + Math.random().toString(36).slice(2))
@@ -404,15 +402,6 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
             if (t.includes("mater")) return { k: "materijal", l: "MATERIJAL", ikona: "📦" };
             return { k: "ostalo", l: "OPERACIJA", ikona: "⚙️" };
         };
-        // v60: operacije koje je OPERATER označio „Završeno" žive u tabeli `nalozi` (db.nalozi),
-        // a plan čita `operativni_nalozi` — pa ih ovde UNAKRSNO mapiramo. Ključ = master broj
-        // (bez sufiksa operacije) + tip operacije (opKljuc). Čim je operacija tako gotova,
-        // taj nalog dobija status „zavrseno" → NESTAJE iz reda čekanja, kalendara i izveštaja.
-        const gotoveOp = new Set();
-        [].concat(Array.isArray(db.nalozi) ? db.nalozi : [], Array.isArray(db.master_nalozi) ? db.master_nalozi : []).forEach((r) => {
-            const s = String((r && r.status) || "").toLowerCase();
-            if (s.indexOf("zavr") === 0 || s.indexOf("stiglo") >= 0) gotoveOp.add(canonRef(r.broj_naloga || r.broj || r.id) + "|" + opKljuc(r));
-        });
         const out = [];
         (izvor || []).forEach((n) => {
             const op = tipOperacije(n);
@@ -421,8 +410,7 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
             // "stiglo iz štamparije" = štampa je gotova (materijal se vratio) → tretira se kao ZAVRŠENO,
             // pa se štampa ne prikazuje kao "čeka" i ne blokira kaширanje/rezanje.
             // "poslato u štampariju" = radi se eksterno (u toku), ne "čeka".
-            const gotovKodOperatera = gotoveOp.has(canonRef(n.broj_naloga || n.broj || n.id) + "|" + opKljuc(n));
-            const status = (gotovKodOperatera || st.indexOf("zavr") === 0 || st.indexOf("stiglo") >= 0) ? "zavrseno"
+            const status = (st.indexOf("zavr") === 0 || st.indexOf("stiglo") >= 0) ? "zavrseno"
                 : (st.indexOf("radi") === 0 || st.indexOf("toku") >= 0 || st.indexOf("poslato") >= 0) ? "u_radu"
                     : "ceka";
             const ex = extraktNalog(n);
@@ -436,7 +424,7 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
                 customer: n.kupac || "",
                 width: Number(n.sir || n.sirina || n.idealnaSirinaMaterijala || 0) || ex.sirina || "—",
                 metri,
-                kolicinaUkupno: ex.kolicina, brojTraka: ex.brojTraka, kom: ex.kom, brojBoja: ex.brojBoja, tipProizvoda: ex.tipProizvoda,
+                kolicinaUkupno: ex.kolicina, brojTraka: ex.brojTraka, kom: ex.kom, komada: ex.komada, ban: ex.ban, brojBoja: ex.brojBoja, tipProizvoda: ex.tipProizvoda,
                 rok: n.rok || n.rok_isporuke || n.datum_isporuke || n.deadline || ex.rok || "",
                 // Nedelja isporuke (KW) — obavezna za prikaz roka; iz templejta, ili se izračuna iz datuma.
                 nedelja: (function () { try { const t = (n.parametri && n.parametri.template) || n.template || {}; return n.nedelja_isporuke || n.nedeljaIsporuke || t.nedeljaIsporuke || t.nedelja_isporuke || ""; } catch (e) { return ""; } })(),
@@ -494,22 +482,6 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
     // Faze idu REDOM (štampa → kaширanje → rezanje), svaka na svojoj mašini sa svojim smenama.
     // Ne sabira se samo zbir minuta: kaширanje može da napreduje tek vikendom, pa „gotov"
     // zavisi od redosleda i kalendara smena svake mašine. Rezultat: ukupno min, broj faza, datum „gotov".
-    // STVARNI završetak = iz pravog rasporeda (izracunajRaspored) koji SLAŽE naloge u red
-    // po mašini (drugi nalog čeka prvi). Bez ovoga je „gotov" računat nezavisno od „danas"
-    // za svaki nalog, pa su dva naloga na istoj mašini pogrešno pokazivala ISTI datum.
-    const rasporedKraj = useMemo(() => {
-        try {
-            const sidro = radnoSada();
-            const r = izracunajRaspored({ machines, plan, orderMap, opStatusi, sidro });
-            const map = {};
-            (r || []).forEach((s) => {
-                const ref = canonRef(s.o.id);
-                if (!map[ref] || (s.endDate && s.endDate > map[ref])) map[ref] = s.endDate;
-            });
-            return map;
-        } catch (e) { return {}; }
-    }, [machines, plan, orderMap, opStatusi]);
-
     const nalogUkupno = useMemo(() => {
         const danas = new Date(); danas.setHours(0, 0, 0, 0);
         const grupe = {};
@@ -532,12 +504,10 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
                 gotov = kraj;
                 cursor = new Date(kraj); cursor.setDate(cursor.getDate() + 1);   // sledeća faza kreće sutradan
             });
-            // „gotov" iz pravog rasporeda (slaganje u red na mašini) ima prednost; projekcija je rezerva.
-            const gotovStvarni = rasporedKraj[ref] || gotov;
-            acc[ref] = { min, faza, gotovDatum: gotovStvarni };
+            acc[ref] = { min, faza, gotovDatum: gotov };
         });
         return acc;
-    }, [orders, orderMachine, machineById, machineByType, rasporedKraj]);
+    }, [orders, orderMachine, machineById, machineByType]);
     // FIX: iz "Nalozi za raspored" izbaci i ZAVRŠENE naloge (ne samo one koji su na mašini) —
     // završena operacija se više ne raspoređuje, pa ne treba da visi u bazenu.
     const unplanned = orders.filter(o => !plannedIds.has(o.id) && o.status !== 'zavrseno');
@@ -588,24 +558,15 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
         setTrace(getTraceLog());
         msg?.(`✅ ${selId} dodeljen na ${machine.name}`);
     };
-    // v52: pomeri nalog gore/dole u redu čekanja iste mašine.
-    // v60 FIX: radi po ID-u naloga (ne po indeksu prikaza). Red čekanja (assigned)
-    // filtrira završene/nepostojeće naloge, pa se indeks prikaza razilazi sa sirovim
-    // plan[machineId] kad mašina ima završene naloge — ranije su ▲▼ menjali POGREŠNU
-    // (ili skrivenu) stavku i izgledalo je da se ne pomera. Sad nalazimo poziciju po ID-u
-    // i zamenjujemo sa najbližim VIDLJIVIM susedom u datom smeru.
-    const moveInQueue = async (machineId, orderId, dir) => {
+    // v52: pomeri nalog gore/dole u redu čekanja iste mašine
+    const moveInQueue = async (machineId, index, dir) => {
         const lista = [...(plan[machineId] || [])];
-        const pos = lista.indexOf(orderId);
-        if (pos < 0) return;
-        const vidljiv = (id) => { const o = orderMap[id]; return o && o.status !== 'zavrseno'; };
-        let j = pos + dir;
-        while (j >= 0 && j < lista.length && !vidljiv(lista[j])) j += dir;   // preskoči skrivene/završene
-        if (j < 0 || j >= lista.length) return;                             // nema vidljivog suseda u tom smeru
-        [lista[pos], lista[j]] = [lista[j], lista[pos]];
+        const j = index + dir;
+        if (j < 0 || j >= lista.length) return;
+        [lista[index], lista[j]] = [lista[j], lista[index]];
         const next = { ...plan, [machineId]: lista };
         setPlan(next); await snimiPlan(next);
-        await logTrace('queue_reordered', { machineId, orderId, from: pos + 1, to: j + 1 });
+        await logTrace('queue_reordered', { machineId, orderId: lista[j], from: index + 1, to: j + 1 });
         setTrace(getTraceLog());
     };
     const removeFromMachine = async (orderId) => {
@@ -615,9 +576,7 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
     };
     const saveMachine = async (m) => {
         const next = machines.map(x => x.id === m.id ? { ...m, maxWidth: Number(m.maxWidth), minWidth: Number(m.minWidth), maxDiameter: Number(m.maxDiameter), speed: Number(m.speed), setupMin: Number(m.setupMin) } : x);
-        setMachines(next); const _r = await saveMachines(next); await logTrace('machine_updated', { machineId: m.id, machine: m.name }); setEditing(null); setTrace(getTraceLog());
-        if (_r && _r.ok === false) { msg?.('⚠️ Sačuvano SAMO lokalno — upis u zajedničku bazu nije uspeo (' + (_r.error || '') + '). Drugi neće videti izmenu dok se ovo ne reši.'); }
-        else { msg?.('✅ Mašina sačuvana u zajedničku bazu — svi je vide'); }
+        setMachines(next); await saveMachines(next); await logTrace('machine_updated', { machineId: m.id, machine: m.name }); setEditing(null); setTrace(getTraceLog()); msg?.('✅ Mašina sačuvana');
     };
     const resetMachines = async () => { const next = primeniSmene(ensureStampa(DEFAULT_MACHINES)); setMachines(next); await saveMachines(next); msg?.('✅ Vraćen standardni park + 3 štamparije + smene'); };
 
@@ -649,20 +608,6 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
         msg?.(`🤖 AI plan: raspoređeno ${postavljeno} naloga po roku${dodatak}. Proveri „⚠️ probija rok" i koriguj ▲▼.`);
     };
 
-    // v59: izvoz profi izveštaja u Excel (pregled + analize + detaljni listovi).
-    const [izvozRadi, setIzvozRadi] = useState(false);
-    const izveziExcel = async () => {
-        if (izvozRadi) return;
-        setIzvozRadi(true);
-        try {
-            msg?.('⏳ Pravim Excel izveštaj…');
-            const r = await izveziPlanExcel({ machines, plan, orderMap, opStatusi });
-            msg?.(`✅ Izveštaj preuzet (${r.naloga} naloga). Pogledaj Preuzimanja.`);
-        } catch (e) {
-            msg?.('⚠️ Izvoz nije uspeo: ' + (e && e.message ? e.message : 'greška'), 'err');
-        } finally { setIzvozRadi(false); }
-    };
-
     return <div style={styles.page}>
         <div style={styles.hero}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, alignItems: 'center' }}>
@@ -672,7 +617,6 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
                     <button style={{ ...styles.btn, background: 'rgba(255,255,255,.15)', color: 'white', border: '1px solid rgba(255,255,255,.4)' }} onClick={ocistiPlan} title="Skloni sve naloge sa mašina">🧹 Očisti plan</button>
                     <button style={{ ...styles.btn, background: 'white', color: '#0f172a' }} onClick={resetMachines}>Reset mašina</button>
                     <button style={{ ...styles.btn, background: '#2563eb', color: 'white' }} onClick={() => msg?.('Plan je sačuvan')}>Sačuvaj plan</button>
-                    <button style={{ ...styles.btn, background: '#15803d', color: 'white', fontWeight: 900, opacity: izvozRadi ? .7 : 1 }} disabled={izvozRadi} onClick={izveziExcel} title="Profi izveštaj plana (pregled + analize) u Excel .xlsx">{izvozRadi ? '⏳ Pravim…' : '⬇ Izvezi izveštaj (Excel)'}</button>
                 </div>
             </div>
         </div>
@@ -842,8 +786,8 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
                                                     <Plocica order={o} durMin={dur} celoNalog={'ceo nalog ≈ ' + uk.min.toLocaleString('sr-RS') + ' min · gotov ' + fmtD(gotovD)} />
                                                 </div>
                                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2, justifyContent: 'center' }}>
-                                                    <button onClick={() => moveInQueue(machine.id, o.id, -1)} disabled={i === 0} style={{ ...qb, opacity: i === 0 ? .35 : 1 }}>▲</button>
-                                                    <button onClick={() => moveInQueue(machine.id, o.id, 1)} disabled={i === assigned.length - 1} style={{ ...qb, opacity: i === assigned.length - 1 ? .35 : 1 }}>▼</button>
+                                                    <button onClick={() => moveInQueue(machine.id, i, -1)} disabled={i === 0} style={{ ...qb, opacity: i === 0 ? .35 : 1 }}>▲</button>
+                                                    <button onClick={() => moveInQueue(machine.id, i, 1)} disabled={i === assigned.length - 1} style={{ ...qb, opacity: i === assigned.length - 1 ? .35 : 1 }}>▼</button>
                                                     <button onClick={() => removeFromMachine(o.id)} style={{ ...qb, color: '#b91c1c', borderColor: '#fecaca', background: '#fee2e2' }}>×</button>
                                                 </div>
                                                 {(probijaRok || blokada) && <div style={{ position: 'absolute', right: 8, bottom: -7, display: 'flex', gap: 4 }}>
