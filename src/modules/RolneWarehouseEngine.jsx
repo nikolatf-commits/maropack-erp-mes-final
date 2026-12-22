@@ -1288,7 +1288,7 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
                 const k = (Array.isArray(data) && data[0]) ? data[0] : null;
                 if (!alive) return;
                 setPopisKampanja(k);
-                if (k) { if (k.session_id) setPopisSessionId(k.session_id); if (k.started_at) setPopisSessionStart(k.started_at); }
+                // NE diramo per-uređaj sesiju (stari popis radi samostalno); kampanja je zasebna.
             } catch (e) { /* tabela možda ne postoji još — popis radi i bez toga (lokalno) */ }
         }
         loadKampanja();
@@ -2009,8 +2009,11 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
 
     // v: GLOBALNO (ceo magacin, bez obzira na opseg) — za jedan filter: Popisane / Nepopisane / Sve.
     const popisSviNaStanju = useMemo(() => rolne.filter(isRollVisibleOnStock), [rolne]);
-    const popisSvePopisane = useMemo(() => popisSviNaStanju.filter(jePopisanaUSesiji), [popisSviNaStanju, popisStartMs]);
-    const popisSveNepopisane = useMemo(() => popisSviNaStanju.filter((r) => !jePopisanaUSesiji(r)), [popisSviNaStanju, popisStartMs]);
+    // GLOBALNE liste (kartica „Pregled popisa") vezane su za ZAJEDNIČKU KAMPANJU (ne za per-uređaj sesiju).
+    const popisKampanjaStartMs = useMemo(() => { const t = Date.parse((popisKampanja && popisKampanja.started_at) || ""); return isNaN(t) ? 0 : t; }, [popisKampanja]);
+    const jePopisanaUKampanji = (r) => { if (!popisKampanja) return false; const t = Date.parse((r && (r.datum_poslednjeg_popisa || r.datum_popisa)) || ""); return !isNaN(t) && t >= popisKampanjaStartMs; };
+    const popisSvePopisane = useMemo(() => popisSviNaStanju.filter(jePopisanaUKampanji), [popisSviNaStanju, popisKampanjaStartMs, popisKampanja]);
+    const popisSveNepopisane = useMemo(() => popisSviNaStanju.filter((r) => !jePopisanaUKampanji(r)), [popisSviNaStanju, popisKampanjaStartMs, popisKampanja]);
     const popisGlobalProcenat = popisSviNaStanju.length > 0 ? Math.round((popisSvePopisane.length / popisSviNaStanju.length) * 100) : 0;
     const popisFilterLista = useMemo(() => {
         const baza = popisFilter === "popisane" ? popisSvePopisane : popisFilter === "nepopisane" ? popisSveNepopisane : popisSviNaStanju;
@@ -3615,9 +3618,6 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
                 .select().single();
             if (error) throw error;
             setPopisKampanja(data || { session_id: sid, started_at: startedAt, aktivna: true });
-            setPopisSessionId(sid);
-            setPopisSessionStart(startedAt);
-            setPopisScanned({});
             msg?.("✅ Popis pokrenut — svi mogu da skeniraju. Napredak je zajednički.", "ok");
         } catch (e) {
             msg?.("Popis nije pokrenut: " + (e?.message || e) + " (proveri da postoji tabela „popis_kampanja\")", "err");
@@ -4088,6 +4088,7 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
         }
         const mobileActions = [
             mobileActionBtn("popis", "📷", "Skeniraj / popiši", "QR popis rolne"),
+            mobileActionBtn("pregled_popisa", "📊", "Pregled popisa", "Popisane / nepopisane"),
             mobileActionBtn("povrat", "↩️", "Povrat u magacin", "Prečnik + hilzna"),
             mobileActionBtn("posalji_stamp", "🖨️", "Poslato u štampariju", "Skeniraj rolnu"),
             mobileActionBtn("vrati_stamp", "🔄", "Vraćeno iz štamparije", "Skeniraj + prečnik"),
@@ -4150,6 +4151,7 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
                 </div>
 
                 {activeTab === "popis" && <PopisTab {...{ card, input, btn, lbl, popisQr, setPopisQr, findPopisRoll, popisRoll, popisForm, setPopisForm, confirmInventoryCount, estimateKgForMeters, onOpenScanner: () => openMobileScanner("popis"), onOpenLocationScanner: () => openLocationScanner("popis"), locationParts, popisScope, setPopisScope, popisScopeOptions, popisScopeLabel, popisSessionId, resetPopisSession, popisExpectedRolls, popisCountedRows, popisCountedRolls, popisMissingRolls, popisExtraRows, popisGotovo, popisProcenat, zavrsiPopis, izveziPopisExcel, popisBusy, isAdmin, popisKampanja, pokreniPopis, zatvoriPopis, popisFilter, setPopisFilter, popisPretraga, setPopisPretraga, popisSviNaStanju, popisSvePopisane, popisSveNepopisane, popisGlobalProcenat, popisFilterLista, izveziPopisGlobalExcel }} />}
+                {activeTab === "pregled_popisa" && <PopisPregledTab {...{ card, input, btn, isAdmin, popisKampanja, popisBusy, pokreniPopis, zatvoriPopis, popisSvePopisane, popisSviNaStanju, popisSveNepopisane, popisGlobalProcenat, izveziPopisGlobalExcel, popisFilter, setPopisFilter, popisPretraga, setPopisPretraga, popisFilterLista }} />}
                 {activeTab === "istorija_popisa" && <div style={{ display: "grid", gap: 14 }}><PopisIstorijaCard card={card} btn={btn} /></div>}
                 {activeTab === "povrat" && <PovratTab {...{ card, input, btn, lbl, povratQr, setPovratQr, findPovratRoll, povratRoll, povratForm, setPovratForm, estimateMetersFromDiameter, estimateKgForMeters, confirmReturnToWarehouse, onOpenScanner: () => openMobileScanner("povrat"), onOpenLocationScanner: () => openLocationScanner("povrat"), locationParts, povratNalozi, povratNalogRef, setPovratNalogRef }} />}
                 {activeTab === "narudzbine" && <NarudzbineTab operater={operater?.ime || operater} msg={msg} materialMaster={materialMaster} />}
@@ -4526,7 +4528,8 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
                 <button onClick={() => setActiveTab("narudzbine")} style={tabBtn("narudzbine")}>📦 Narudžbine</button>
                 <button onClick={() => setActiveTab("istorija")} style={tabBtn("istorija")}>🕘 Istorija</button>
                 <button onClick={() => setActiveTab("istorija_povrata")} style={tabBtn("istorija_povrata")}>↩️ Istorija povrata</button>
-                <button onClick={() => setActiveTab("popis")} style={tabBtn("popis")}>📲 Popis</button>
+                <button onClick={() => setActiveTab("popis")} style={tabBtn("popis")}>📲 Popis (skeniranje)</button>
+                <button onClick={() => setActiveTab("pregled_popisa")} style={tabBtn("pregled_popisa")}>📊 Pregled popisa</button>
                 <button onClick={() => setActiveTab("istorija_popisa")} style={tabBtn("istorija_popisa")}>📋 Istorija popisa</button>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12, marginBottom: 16 }}>
@@ -4824,6 +4827,7 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
 
             {activeTab === "istorija_povrata" && <div style={card}><div style={{ fontWeight: 900, marginBottom: 10 }}>↩️ Istorija povrata u magacin</div><input value={povratSearch} onChange={(e) => setPovratSearch(e.target.value)} placeholder="Filter po broju rolne (ROLNA-2026…)" style={{ ...input, maxWidth: 360, marginBottom: 12 }} />{povratHistory.length === 0 ? <div style={{ color: "#64748b" }}>Nema povrata{povratSearch ? " za tu pretragu" : ""}.</div> : <>{pagedPovrat.map((h, i) => <div key={i} style={{ borderTop: "1px solid #e2e8f0", padding: "9px 0", fontSize: 13 }}><b>{h.vreme}</b> · <span style={{ color: "#0369a1", fontWeight: 900 }}>👷 {h.operater || "—"}</span> · <b>{h.qr}</b> · {h.event} · {h.opis}</div>)}<Pager page={povratPageC} pages={povratPages} onGo={setPovratPage} info={povratHistory.length + " povrata · prikaz " + (povratHistory.length ? (povratPageC - 1) * PER_PAGE + 1 : 0) + "–" + Math.min(povratPageC * PER_PAGE, povratHistory.length)} /></>}</div>}
             {activeTab === "popis" && <PopisTab {...{ card, input, btn, lbl, popisQr, setPopisQr, findPopisRoll, popisRoll, popisForm, setPopisForm, confirmInventoryCount, estimateKgForMeters, onOpenScanner: () => openMobileScanner("popis"), onOpenLocationScanner: () => openLocationScanner("popis"), locationParts, popisScope, setPopisScope, popisScopeOptions, popisScopeLabel, popisSessionId, resetPopisSession, popisExpectedRolls, popisCountedRows, popisCountedRolls, popisMissingRolls, popisExtraRows, popisGotovo, popisProcenat, zavrsiPopis, izveziPopisExcel, popisBusy, isAdmin, popisKampanja, pokreniPopis, zatvoriPopis, popisFilter, setPopisFilter, popisPretraga, setPopisPretraga, popisSviNaStanju, popisSvePopisane, popisSveNepopisane, popisGlobalProcenat, popisFilterLista, izveziPopisGlobalExcel }} />}
+                {activeTab === "pregled_popisa" && <PopisPregledTab {...{ card, input, btn, isAdmin, popisKampanja, popisBusy, pokreniPopis, zatvoriPopis, popisSvePopisane, popisSviNaStanju, popisSveNepopisane, popisGlobalProcenat, izveziPopisGlobalExcel, popisFilter, setPopisFilter, popisPretraga, setPopisPretraga, popisFilterLista }} />}
             {activeTab === "istorija_popisa" && <div style={{ display: "grid", gap: 14 }}><PopisIstorijaCard card={card} btn={btn} /></div>}
         </div>
     );
@@ -5005,36 +5009,34 @@ function MobileCameraScanner({ mode, onClose, onScan }) {
 }
 
 
-function PopisTab({ card, input, btn, lbl, popisQr, setPopisQr, findPopisRoll, popisRoll, popisForm, setPopisForm, confirmInventoryCount, estimateKgForMeters, onOpenScanner, onOpenLocationScanner, locationParts, popisScope, setPopisScope, popisScopeOptions = [], popisScopeLabel = (x) => x, popisSessionId, resetPopisSession, popisExpectedRolls = [], popisCountedRows = [], popisCountedRolls = [], popisMissingRolls = [], popisExtraRows = [], popisGotovo = false, popisProcenat = 0, zavrsiPopis, izveziPopisExcel, popisBusy = false, isAdmin = false, popisKampanja = null, pokreniPopis, zatvoriPopis, popisFilter = "nepopisane", setPopisFilter, popisPretraga = "", setPopisPretraga, popisSviNaStanju = [], popisSvePopisane = [], popisSveNepopisane = [], popisGlobalProcenat = 0, popisFilterLista = [], izveziPopisGlobalExcel }) {
-    // DVA KORAKA: prvo izbor magacina/opsega, pa TEK ONDA skeniranje.
-    // PopisTab se iznova montira kad se otvori kartica popisa, pa uvek počinje od izbora.
-    const [popisStarted, setPopisStarted] = useState(false);
+// ── BANNER AKCIJE POPISA (deljeno za sve). kontrole=true → dugmad Pokreni/Zatvori (kartica „Pregled popisa"). ──
+function PopisBanner({ card, btn, isAdmin = false, popisKampanja = null, popisBusy = false, pokreniPopis, zatvoriPopis, popisSvePopisane = [], popisSviNaStanju = [], popisSveNepopisane = [], popisGlobalProcenat = 0, kontrole = true }) {
     const kampanjaDatum = popisKampanja && popisKampanja.started_at ? new Date(popisKampanja.started_at).toLocaleString("sr-RS") : "";
-
-    // ── BANNER AKCIJE POPISA (deljeno za sve) ──
-    const bannerAkcije = (
+    return (
         <div style={{ ...card, background: popisKampanja ? "#f0fdf4" : "#fff7ed", border: "2px solid " + (popisKampanja ? "#16a34a" : "#fed7aa") }}>
             {popisKampanja ? <>
                 <div style={{ fontWeight: 950, fontSize: 16, color: "#15803d" }}>🟢 Popis u toku {popisKampanja.started_by ? "— pokrenuo " + popisKampanja.started_by : ""}</div>
                 <div style={{ fontSize: 12.5, color: "#166534", marginTop: 4 }}>Od {kampanjaDatum || "—"} · svi koji skeniraju broje u istu akciju · napredak je zajednički.</div>
                 <div style={{ display: "flex", gap: 10, marginTop: 10, flexWrap: "wrap", alignItems: "center" }}>
                     <div style={{ fontSize: 13, fontWeight: 900, color: "#14532d" }}>Ceo magacin: popisano {popisSvePopisane.length} / {popisSviNaStanju.length} ({popisGlobalProcenat}%) · fali {popisSveNepopisane.length}</div>
-                    {isAdmin && zatvoriPopis && <button onClick={zatvoriPopis} disabled={popisBusy} style={{ ...btn, background: popisBusy ? "#cbd5e1" : "#dc2626", color: "#fff", fontWeight: 950, marginLeft: "auto" }}>{popisBusy ? "…" : "■ Zatvori popis"}</button>}
+                    {kontrole && isAdmin && zatvoriPopis && <button onClick={zatvoriPopis} disabled={popisBusy} style={{ ...btn, background: popisBusy ? "#cbd5e1" : "#dc2626", color: "#fff", fontWeight: 950, marginLeft: "auto" }}>{popisBusy ? "…" : "■ Zatvori popis"}</button>}
                 </div>
             </> : <>
                 <div style={{ fontWeight: 950, fontSize: 16, color: "#b45309" }}>⏸ Popis trenutno nije u toku</div>
-                {isAdmin
+                {kontrole && isAdmin
                     ? <>
                         <div style={{ fontSize: 12.5, color: "#92400e", marginTop: 4 }}>Pokreni zajedničku akciju — svih 5 ljudi onda skenira u istu akciju, traje danima, svi vide isti napredak.</div>
                         {pokreniPopis && <button onClick={pokreniPopis} disabled={popisBusy} style={{ ...btn, width: "100%", marginTop: 10, padding: 14, fontSize: 16, background: popisBusy ? "#cbd5e1" : "#16a34a", color: "#fff", fontWeight: 950 }}>{popisBusy ? "…" : "▶ Pokreni popis (ceo magacin)"}</button>}
                     </>
-                    : <div style={{ fontSize: 12.5, color: "#92400e", marginTop: 4 }}>Čekaj da admin pokrene popis, pa počni da skeniraš.</div>}
+                    : <div style={{ fontSize: 12.5, color: "#92400e", marginTop: 4 }}>{kontrole ? "Čekaj da admin pokrene popis, pa počni da skeniraš." : "Popis pokreće admin u kartici Pregled popisa."}</div>}
             </>}
         </div>
     );
+}
 
-    // ── GLOBALNI FILTER: Popisane / Nepopisane / Sve (ceo magacin, jedan pogled) ──
-    const globalniFilter = (
+// ── GLOBALNI FILTER: Popisane / Nepopisane / Sve (ceo magacin, jedan pogled) ──
+function PopisGlobalPregled({ card, input, btn, izveziPopisGlobalExcel, popisFilter = "nepopisane", setPopisFilter, popisPretraga = "", setPopisPretraga, popisSveNepopisane = [], popisSvePopisane = [], popisSviNaStanju = [], popisFilterLista = [] }) {
+    return (
         <div style={card}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
                 <div style={{ fontWeight: 950, fontSize: 16 }}>🔎 Sve rolne — popisane / nepopisane</div>
@@ -5045,7 +5047,7 @@ function PopisTab({ card, input, btn, lbl, popisQr, setPopisQr, findPopisRoll, p
                     <button key={v} onClick={() => setPopisFilter && setPopisFilter(v)} style={{ ...btn, background: popisFilter === v ? c : "#f1f5f9", color: popisFilter === v ? "#fff" : "#334155", fontWeight: 900 }}>{l}</button>)}
             </div>
             <input style={{ ...input, marginBottom: 10 }} value={popisPretraga} onChange={(e) => setPopisPretraga && setPopisPretraga(e.target.value)} placeholder="Pretraga: QR / materijal / lokacija…" />
-            <div style={{ maxHeight: 420, overflowY: "auto", border: "1px solid #e2e8f0", borderRadius: 10 }}>
+            <div style={{ maxHeight: 460, overflowY: "auto", border: "1px solid #e2e8f0", borderRadius: 10 }}>
                 {popisFilterLista.length === 0 ? <div style={{ padding: 16, color: "#64748b" }}>Nema rolni za ovaj filter.</div> :
                     popisFilterLista.map((r) => {
                         const pop = popisSvePopisane.includes(r);
@@ -5061,23 +5063,39 @@ function PopisTab({ card, input, btn, lbl, popisQr, setPopisQr, findPopisRoll, p
             {popisFilterLista.length >= 300 && <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 6 }}>Prikazano prvih 300 — suzi pretragom.</div>}
         </div>
     );
+}
 
-    // ── KORAK 1: pregled akcije + globalni filter + ulaz u skeniranje ──
+// ── KARTICA „PREGLED POPISA" (novo): zajednička akcija (Pokreni/Zatvori) + globalni filter + Excel ──
+function PopisPregledTab(props) {
+    return <div style={{ display: "grid", gap: 14 }}>
+        <PopisBanner {...props} kontrole={true} />
+        <PopisGlobalPregled {...props} />
+    </div>;
+}
+
+function PopisTab({ card, input, btn, lbl, popisQr, setPopisQr, findPopisRoll, popisRoll, popisForm, setPopisForm, confirmInventoryCount, estimateKgForMeters, onOpenScanner, onOpenLocationScanner, locationParts, popisScope, setPopisScope, popisScopeOptions = [], popisScopeLabel = (x) => x, popisSessionId, resetPopisSession, popisExpectedRolls = [], popisCountedRows = [], popisCountedRolls = [], popisMissingRolls = [], popisExtraRows = [], popisGotovo = false, popisProcenat = 0, zavrsiPopis, izveziPopisExcel, popisBusy = false, isAdmin = false, popisKampanja = null, pokreniPopis, zatvoriPopis, popisFilter = "nepopisane", setPopisFilter, popisPretraga = "", setPopisPretraga, popisSviNaStanju = [], popisSvePopisane = [], popisSveNepopisane = [], popisGlobalProcenat = 0, popisFilterLista = [], izveziPopisGlobalExcel }) {
+    // STARI POPIS — radi samostalno (ne zavisi od zajedničke akcije, ne mora admin da ga pušta).
+    const [popisStarted, setPopisStarted] = useState(false);
+
+    // ── KORAK 1: izbor magacina / opsega (bez skeniranja) ──
     if (!popisStarted) {
         return <div style={{ display: "grid", gap: 14 }}>
-            {bannerAkcije}
-            {globalniFilter}
             <div style={card}>
-                <div style={{ fontWeight: 950, fontSize: 18, marginBottom: 6 }}>📲 Skeniranje rolni</div>
-                <div style={{ color: "#64748b", fontSize: 13, marginBottom: 14 }}>Svako uzme jedan magacin i skenira šta god nađe — bez obzira na upisanu lokaciju. Lokacija se ispravlja na potvrdi. Napredak je zajednički za sve.</div>
-                <button onClick={() => setPopisStarted(true)} disabled={!popisKampanja} style={{ ...btn, width: "100%", padding: 16, fontSize: 16, background: popisKampanja ? "#2563eb" : "#cbd5e1", color: "#fff", fontWeight: 950 }}>{popisKampanja ? "▶ Počni skeniranje" : "Popis nije pokrenut"}</button>
+                <div style={{ fontWeight: 950, fontSize: 20, marginBottom: 6 }}>📲 QR popis rolni</div>
+                <div style={{ color: "#64748b", fontSize: 13, marginBottom: 16 }}>Prvo izaberi <b>magacin / opseg</b> koji popisuješ. Skeniranje se otvara tek pošto klikneš „Započni popis".</div>
+                <label style={{ display: "block", marginBottom: 12 }}><span style={lbl}>Magacin / opseg popisa</span>
+                    <select style={{ ...input, fontSize: 16, fontWeight: 800 }} value={popisScope} onChange={(e) => { setPopisScope(e.target.value); setPopisForm((f) => ({ ...f, lokacija: "" })); }}>
+                        {popisScopeOptions.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+                    </select>
+                </label>
+                <label style={{ display: "block", marginBottom: 16 }}><span style={lbl}>Popis sesija</span><input style={input} value={popisSessionId} readOnly /></label>
+                <button onClick={() => setPopisStarted(true)} style={{ ...btn, width: "100%", padding: 16, fontSize: 16, background: "#16a34a", color: "#fff", fontWeight: 950 }}>▶ Započni popis — {popisScopeLabel(popisScope)}</button>
             </div>
         </div>;
     }
 
     // ── KORAK 2: skeniranje i izveštaj (posle izbora magacina) ──
     return <div style={{ display: "grid", gap: 14 }}>
-        {bannerAkcije}
         <div style={card}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
                 <div style={{ fontWeight: 950, fontSize: 20 }}>📲 QR popis — {popisScopeLabel(popisScope)}</div>
@@ -5145,7 +5163,6 @@ function PopisTab({ card, input, btn, lbl, popisQr, setPopisQr, findPopisRoll, p
                 </div>
             </div>
         </div>
-        {globalniFilter}
     </div>;
 }
 
