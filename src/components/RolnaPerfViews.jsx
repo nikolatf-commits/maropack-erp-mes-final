@@ -646,7 +646,7 @@ export function RolnaDizajnEditor({ value = {}, onChange, hidePreview = false, f
                     🖨️ DIZAJN NA ŠTAMPI (automatski){_flip.imaStampa ? (_effDeg % 360 === 0 ? " — isto kao finalna" : " — okrenuto 180°") : ""}{_sMir < 0 ? " · ogledalo" : ""}{_flip.imaStampa ? " · " + _flip.flips + (_flip.flips === 1 ? " okret" : " okreta") + " posle štampe" : ""}
                 </div>
             )}
-            {!hidePreview && <RolnaDizajn dizajnUrl={v.url} w={v.w} h={v.h} rotacija={_sDeg} zrcalo={_sMir} sirinaPct={v.sirinaPct ?? 100} visinaPct={v.visinaPct ?? 100} maxWidth={520} />}
+            {!hidePreview && <RolnaDizajn dizajnUrl={v.url} w={v.w} h={v.h} rotacija={_sDeg} zrcalo={_sMir} sirinaPct={v.sirinaPct ?? 100} visinaPct={v.visinaPct ?? 100} maxWidth={676} />}
             {!hidePreview && v.url && _flip.imaStampa && (
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8, alignItems: "center" }}>
                     <span style={{ fontSize: 11, fontWeight: 800, color: "#64748b" }}>Ručna korekcija štampe:</span>
@@ -766,7 +766,7 @@ export function PerforacijaEditor({ value = {}, onChange, dizajn, nema = false, 
                 perfRaspored={v.raspored}
                 perfOdLeveIvice={v.odLeveIvice} perfOdDesneIvice={v.odDesneIvice} perfGustina={v.gustina} perfVelicinaRupe={v.velicinaRupe}
                 perfZone={jeZona ? zoneArr : []}
-                maxWidth={520} />
+                maxWidth={676} />
             {!(dizajn && dizajn.url) && <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 4 }}>Dizajn se učitava u sekciji Štampa.</div>}
         </div>
     );
@@ -868,7 +868,7 @@ export function PerforacijaEditor({ value = {}, onChange, dizajn, nema = false, 
             <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
                 <div style={{ flex: "1 1 280px", minWidth: 260 }}>
                     <div style={{ fontSize: 11, fontWeight: 900, color: "#8b5cf6", marginBottom: 4 }}>{jeZona ? "MIKRO PERFORACIJA (zona)" : "PERFORACIJA (kotirano)" + (imaPoz ? " — " + perfLinije.length + " linija" : " — unesi bar jednu liniju")}</div>
-                    <PerforacijaCrtez tip={v.tip} odVrha={v.odVrha} odDna={v.odDna} sirina={v.sirina} visina={v.visina} razmakRupa={v.razmakRupa} linije={perfLinije} odLeveIvice={v.odLeveIvice} odDesneIvice={v.odDesneIvice} gustina={v.gustina} velicinaRupe={v.velicinaRupe} raspored={v.raspored} zone={jeZona ? zoneArr : []} maxWidth={520} />
+                    <PerforacijaCrtez tip={v.tip} odVrha={v.odVrha} odDna={v.odDna} sirina={v.sirina} visina={v.visina} razmakRupa={v.razmakRupa} linije={perfLinije} odLeveIvice={v.odLeveIvice} odDesneIvice={v.odDesneIvice} gustina={v.gustina} velicinaRupe={v.velicinaRupe} raspored={v.raspored} zone={jeZona ? zoneArr : []} maxWidth={676} />
                 </div>
                 {dizajnBlok}
                 {stampaBlok}
