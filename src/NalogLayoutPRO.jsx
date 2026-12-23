@@ -1283,16 +1283,32 @@ function passCard(title, spoj, rowsHtml, c) { return '<div style="border:1px sol
 function ord(i) { return ['Prvo', 'Drugo', 'Treće', 'Četvrto', 'Peto'][i] || ((i + 1) + '.'); }
 function pKas(D) {
     const c = COLk; const L = D.LAY;
-    // ŠIRINA na kaширanju = širina IZABRANOG materijala (rezervisane rolne po sloju),
-    // NE idealna. r.sloj je 1-baziran. Prioritet po sloju: izabrana rolna → templejt sloja
-    // → najšira izabrana rolna → D.sirinaMat (idealna).
+    // ŠIRINA na kaширanju = širina IZABRANE (rezervisane) rolne za TAJ sloj, NE idealna.
+    // Uparivanje rolne sa slojem: (1) po r.sloj (1-baziran), (2) ako sloj nije označen —
+    // po IDENTITETU materijala (debljina µm + oznaka), jer svaki sloj ima svoju rolnu.
+    // Red prioriteta: izabrana rolna sloja → širina iz templejta sloja → D.sirinaMat.
     const _rolne = Array.isArray(D.rolne) ? D.rolne : [];
-    const _selSloj = function (i0) { var sir = _rolne.filter(function (r) { var s = (r.sloj && r.sloj > 0) ? (r.sloj - 1) : null; return s === i0 && num(r.sir) > 0; }).map(function (r) { return num(r.sir); }); return sir.length ? Math.max.apply(null, sir) : 0; };
+    const _selSloj = function (i0) {
+        // 1) po eksplicitnom sloju
+        var bySloj = _rolne.filter(function (r) { var s = (r.sloj && r.sloj > 0) ? (r.sloj - 1) : null; return s === i0 && num(r.sir) > 0; }).map(function (r) { return num(r.sir); });
+        if (bySloj.length) return Math.max.apply(null, bySloj);
+        // 2) po materijalu (debljina + oznaka) — kad rolne nemaju označen sloj
+        var lu = num(L[i0] && L[i0].u), loz = String((L[i0] && L[i0].oz) || "").trim().toLowerCase();
+        var byMat = _rolne.filter(function (r) {
+            if (!(num(r.sir) > 0)) return false;
+            var ru = num(r.u), roz = String(r.oz || "").trim().toLowerCase();
+            var okU = lu > 0 && ru > 0 && ru === lu;
+            var okOz = loz && roz && roz === loz;
+            return okU || okOz;
+        }).map(function (r) { return num(r.sir); });
+        if (byMat.length) return Math.max.apply(null, byMat);
+        return 0;
+    };
     const _selMax = (function () { var s = _rolne.map(function (r) { return num(r.sir); }).filter(function (x) { return x > 0; }); return s.length ? Math.max.apply(null, s) : 0; })();
-    const _sir = function (i0) { return _selSloj(i0) || num(L[i0] && L[i0].sirina) || _selMax || num(D.sirinaMat) || 0; };
+    const _sir = function (i0) { return _selSloj(i0) || num(L[i0] && L[i0].sirina) || num(D.idealnaSir) || num(D.sirinaMat) || 0; };
     const _lam = _selMax || num(D.sirinaMat) || 0;
     const _ls = function (i0) { return Object.assign({}, L[i0], { sirina: _sir(i0) }); };
-    let cards = ''; for (let i = 1; i < L.length; i++) { const prevNames = L.slice(0, i).map(function (x) { return x.n; }).join('/'); let rows; if (i === 1) rows = passRow('Sloj 1', _ls(0), _sir(0)) + passRow('Sloj 2', _ls(1), _sir(1)); else rows = passLam('Međuproizvod', 'Laminat ' + prevNames, L.slice(0, i).reduce(function (s, x) { return s + x.u; }, 0), _lam) + passRow('Sloj ' + (i + 1), _ls(i), _sir(i)); cards += passCard(ord(i - 1) + 'kaširanje', L.slice(0, i + 1).map(komp).join('  +  '), rows, c); } if (!cards) cards = '<div class="ulaz">Jednoslojni materijal — nema kaširanja.</div>';
+    let cards = ''; for (let i = 1; i < L.length; i++) { const prevNames = L.slice(0, i).map(function (x) { return x.n; }).join('/'); let rows; if (i === 1) rows = passRow('Sloj 1', _ls(0), _sir(0)) + passRow('Sloj 2', _ls(1), _sir(1)); else rows = passLam('Međuproizvod', 'Laminat ' + prevNames, L.slice(0, i).reduce(function (s, x) { return s + x.u; }, 0), _lam) + passRow('Sloj ' + (i + 1), _ls(i), _sir(i)); cards += passCard(ord(i - 1) + ' kaširanje', L.slice(0, i + 1).map(komp).join('  +  '), rows, c); } if (!cards) cards = '<div class="ulaz">Jednoslojni materijal — nema kaširanja.</div>';
     return pageWrap(D, hd(D, '🔗', T("nalog.nalog_kasiranje"), c, 'kaširanje') + '<div class="body">' + identBlock(D.kupac, D.tipLabel, D.proizvod) + statRow(D) +
         '<div class="ulaz"><b>Ulaz:</b> ' + esc(L.map(komp).join(' + ')) + ' — laminat se kašira u ' + Math.max(0, L.length - 1) + ' prolaza.</div>' +
         '<div class="sec">' + secH(1, c, 'Tok kaširanja po prolazima', (Math.max(0, L.length - 1)) + ' kaširanja') + cards + '</div>' +
