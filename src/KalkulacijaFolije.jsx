@@ -1115,7 +1115,7 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
                             </div>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 8, borderTop: "1px solid #e5e7eb" }}>
                                 <div style={{ fontSize: 10, color: "#94a3b8" }}>Iznos naloga ({nalog})</div>
-                                <div style={{ fontSize: 14, fontWeight: 700, color: "#475569" }}>{rezultati.osnovnaNalog.toLocaleString('sr-RS', { minimumFractionDigits: 2 })} €</div>
+                                <div style={{ fontSize: 14, fontWeight: 700, color: "#475569" }}>{Number(rezultati?.osnovnaNalog || 0).toLocaleString('sr-RS', { minimumFractionDigits: 2 })} €</div>
                             </div>
                         </div>
 
@@ -1127,7 +1127,7 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
                             </div>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 8, borderTop: "1px solid #e5e7eb" }}>
                                 <div style={{ fontSize: 10, color: "#94a3b8" }}>Iznos naloga ({nalog})</div>
-                                <div style={{ fontSize: 14, fontWeight: 700, color: "#475569" }}>{rezultati.skartNalog.toLocaleString('sr-RS', { minimumFractionDigits: 2 })} €</div>
+                                <div style={{ fontSize: 14, fontWeight: 700, color: "#475569" }}>{Number(rezultati?.skartNalog || 0).toLocaleString('sr-RS', { minimumFractionDigits: 2 })} €</div>
                             </div>
                         </div>
 
@@ -1152,7 +1152,7 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
                                 </div>
                                 <div style={{ textAlign: "right" }}>
                                     <div style={{ fontSize: 9, color: "#065f46", marginBottom: 2 }}>Iznos ({nalog})</div>
-                                    <div style={{ fontSize: 16, fontWeight: 800, color: "#047857" }}>{rezultati.cenaSaDodatkomNalog.toLocaleString('sr-RS', { minimumFractionDigits: 2 })} €</div>
+                                    <div style={{ fontSize: 16, fontWeight: 800, color: "#047857" }}>{Number(rezultati?.cenaSaDodatkomNalog || 0).toLocaleString('sr-RS', { minimumFractionDigits: 2 })} €</div>
                                 </div>
                             </div>
                         </div>
@@ -1178,7 +1178,7 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
 
                             <div style={{ background: "rgba(255,255,255,0.6)", padding: 12, borderRadius: 8, textAlign: "center" }}>
                                 <div style={{ fontSize: 10, color: "#92400e", marginBottom: 4 }}>UKUPAN NALOG</div>
-                                <div style={{ fontSize: 32, fontWeight: 800, color: "#92400e" }}>{rezultati.konacnaNalog.toLocaleString('sr-RS', { minimumFractionDigits: 2 })} €</div>
+                                <div style={{ fontSize: 32, fontWeight: 800, color: "#92400e" }}>{Number(rezultati?.konacnaNalog || 0).toLocaleString('sr-RS', { minimumFractionDigits: 2 })} €</div>
                                 <div style={{ fontSize: 9, color: "#92400e", marginTop: 2 }}>{nalog} x 1000m</div>
                             </div>
                         </div>
@@ -1207,7 +1207,7 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
 
                             <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 0 0 0", marginTop: 8, borderTop: "2px solid #14b8a6" }}>
                                 <span style={{ fontSize: 12, fontWeight: 700, color: "#0d9488" }}>UKUPNO kg mat</span>
-                                <strong style={{ fontSize: 14, fontWeight: 800, color: "#0d9488" }}>{rezultati.ukupnoKgNalog.toLocaleString('sr-RS', { minimumFractionDigits: 2 })}</strong>
+                                <strong style={{ fontSize: 14, fontWeight: 800, color: "#0d9488" }}>{Number(rezultati?.ukupnoKgNalog || 0).toLocaleString('sr-RS', { minimumFractionDigits: 2 })}</strong>
                             </div>
 
                             <div style={{ background: "#dbeafe", padding: 10, borderRadius: 6, marginTop: 12 }}>
@@ -1260,7 +1260,7 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
                                 return (
                                     <div key={idx} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 0", borderBottom: "1px solid #cffafe" }}>
                                         <span style={{ fontSize: 12, color: "#0e7490", fontWeight: 600 }}>{naziv}</span>
-                                        <span style={{ fontSize: 12, fontWeight: 800, color: "#155e75" }}>{kg.toLocaleString('sr-RS', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg</span>
+                                        <span style={{ fontSize: 12, fontWeight: 800, color: "#155e75" }}>{Number(kg || 0).toLocaleString('sr-RS', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg</span>
                                     </div>
                                 );
                             })}
@@ -1272,11 +1272,11 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
                                     <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid #cffafe" }}>
                                         <div style={{ display: "flex", justifyContent: "space-between", padding: "3px 0", fontSize: 12 }}>
                                             <span style={{ color: "#0e7490" }}>Lepak</span>
-                                            <strong style={{ color: "#155e75" }}>{lepakKgN.toLocaleString('sr-RS', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg</strong>
+                                            <strong style={{ color: "#155e75" }}>{Number(lepakKgN || 0).toLocaleString('sr-RS', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg</strong>
                                         </div>
                                         <div style={{ display: "flex", justifyContent: "space-between", padding: "3px 0", fontSize: 12 }}>
                                             <span style={{ color: "#0e7490" }}>Lak</span>
-                                            <strong style={{ color: "#155e75" }}>{lakKgN.toLocaleString('sr-RS', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg</strong>
+                                            <strong style={{ color: "#155e75" }}>{Number(lakKgN || 0).toLocaleString('sr-RS', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg</strong>
                                         </div>
                                     </div>
                                 );
