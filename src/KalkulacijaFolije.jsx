@@ -1039,14 +1039,14 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
 
                             <div>
                                 <label style={{ fontSize: 10, color: "#64748b", display: "block", marginBottom: 3 }}>Štampa kg <span style={{ background: "#fef3c7", padding: "1px 4px", borderRadius: 3, fontSize: 9 }}>AUTO</span></label>
-                                <input type="number" value={rezultati?.stampaKg.toFixed(2) || 0} readOnly style={{ width: "100%", padding: "4px 6px", background: "#fef3c7", color: "#92400e", fontWeight: 700, border: "1px solid #fbbf24", borderRadius: 4, fontSize: 11, marginBottom: 3 }} />
+                                <input type="number" value={Number(rezultati?.stampaKg || 0).toFixed(2) || 0} readOnly style={{ width: "100%", padding: "4px 6px", background: "#fef3c7", color: "#92400e", fontWeight: 700, border: "1px solid #fbbf24", borderRadius: 4, fontSize: 11, marginBottom: 3 }} />
                                 <label style={{ fontSize: 10, color: "#64748b", display: "block", marginBottom: 3 }}>Cena (€/kg)</label>
                                 <input type="number" step="0.01" value={stampaCena} onChange={e => setStampaCena(parseFloat(e.target.value) || 0)} style={{ width: "100%", padding: "4px 6px", border: "1px solid #d1d5db", borderRadius: 4, fontSize: 11 }} />
                             </div>
 
                             <div>
                                 <label style={{ fontSize: 10, color: "#64748b", display: "block", marginBottom: 3 }}>Lakiranje kg <span style={{ background: "#fef3c7", padding: "1px 4px", borderRadius: 3, fontSize: 9 }}>AUTO</span></label>
-                                <input type="number" value={rezultati?.lakiranjeKg.toFixed(2) || 0} readOnly style={{ width: "100%", padding: "4px 6px", background: "#fef3c7", color: "#92400e", fontWeight: 700, border: "1px solid #fbbf24", borderRadius: 4, fontSize: 11, marginBottom: 3 }} />
+                                <input type="number" value={Number(rezultati?.lakiranjeKg || 0).toFixed(2) || 0} readOnly style={{ width: "100%", padding: "4px 6px", background: "#fef3c7", color: "#92400e", fontWeight: 700, border: "1px solid #fbbf24", borderRadius: 4, fontSize: 11, marginBottom: 3 }} />
                                 <label style={{ fontSize: 10, color: "#64748b", display: "block", marginBottom: 3 }}>Cena (€/kg)</label>
                                 <input type="number" step="0.01" value={lakiranjeCena} onChange={e => setLakiranjeCena(parseFloat(e.target.value) || 0)} style={{ width: "100%", padding: "4px 6px", border: "1px solid #d1d5db", borderRadius: 4, fontSize: 11 }} />
                             </div>
@@ -1091,7 +1091,7 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
                             )}
                             <div style={{ maxWidth: 220 }}>
                                 <label style={{ fontSize: 11, fontWeight: 700, color: "#64748b", display: "block", marginBottom: 4 }}>Izračunata marža (%)</label>
-                                <input type="number" value={rezultati?.izracunataMarza.toFixed(2) || 0} readOnly style={{ width: "100%", padding: "6px 8px", background: "#fef3c7", border: "2px solid #fbbf24", borderRadius: 4, fontSize: 12, fontWeight: 700, color: "#92400e" }} />
+                                <input type="number" value={Number(rezultati?.izracunataMarza || 0).toFixed(2) || 0} readOnly style={{ width: "100%", padding: "6px 8px", background: "#fef3c7", border: "2px solid #fbbf24", borderRadius: 4, fontSize: 12, fontWeight: 700, color: "#92400e" }} />
                             </div>
                         </div>
                     )}
@@ -1111,7 +1111,7 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
                         <div style={{ background: "white", padding: 16, borderRadius: 10, marginBottom: 12, boxShadow: "0 2px 8px rgba(0,0,0,0.1)" }}>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                                 <div style={{ fontSize: 11, fontWeight: 600, color: "#64748b" }}>Osnovna cena</div>
-                                <div style={{ fontSize: 20, fontWeight: 800, color: "#0f172a" }}>{rezultati.osnovnaCena.toFixed(2)} €</div>
+                                <div style={{ fontSize: 20, fontWeight: 800, color: "#0f172a" }}>{Number(rezultati?.osnovnaCena || 0).toFixed(2)} €</div>
                             </div>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 8, borderTop: "1px solid #e5e7eb" }}>
                                 <div style={{ fontSize: 10, color: "#94a3b8" }}>Iznos naloga ({nalog})</div>
@@ -1123,7 +1123,7 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
                         <div style={{ background: "white", padding: 16, borderRadius: 10, marginBottom: 12, boxShadow: "0 2px 8px rgba(0,0,0,0.1)" }}>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                                 <div style={{ fontSize: 11, fontWeight: 600, color: "#64748b" }}>Sa škartom ({skart}%)</div>
-                                <div style={{ fontSize: 20, fontWeight: 800, color: "#0f172a" }}>{rezultati.cenaSaSkartom.toFixed(2)} €</div>
+                                <div style={{ fontSize: 20, fontWeight: 800, color: "#0f172a" }}>{Number(rezultati?.cenaSaSkartom || 0).toFixed(2)} €</div>
                             </div>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 8, borderTop: "1px solid #e5e7eb" }}>
                                 <div style={{ fontSize: 10, color: "#94a3b8" }}>Iznos naloga ({nalog})</div>
@@ -1135,7 +1135,7 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
                         <div style={{ background: "linear-gradient(135deg, #fed7aa 0%, #fdba74 100%)", padding: 16, borderRadius: 10, marginBottom: 12, boxShadow: "0 2px 8px rgba(249,115,22,0.3)", border: "2px solid #f97316" }}>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                                 <div style={{ fontSize: 11, fontWeight: 700, color: "#9a3412" }}>+ Škart nestandardnih</div>
-                                <div style={{ fontSize: 18, fontWeight: 800, color: "#9a3412" }}>{rezultati.skartNestandardnih.toFixed(2)} €</div>
+                                <div style={{ fontSize: 18, fontWeight: 800, color: "#9a3412" }}>{Number(rezultati?.skartNestandardnih || 0).toFixed(2)} €</div>
                             </div>
                         </div>
 
@@ -1143,12 +1143,12 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
                         <div style={{ background: "linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)", padding: 20, borderRadius: 12, marginBottom: 12, boxShadow: "0 4px 12px rgba(16,185,129,0.3)", border: "3px solid #10b981" }}>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
                                 <div style={{ fontSize: 12, fontWeight: 700, color: "#065f46" }}>Cena na 1000m</div>
-                                <div style={{ fontSize: 28, fontWeight: 800, color: "#065f46" }}>{rezultati.cenaSaDodatkom.toFixed(2)} €</div>
+                                <div style={{ fontSize: 28, fontWeight: 800, color: "#065f46" }}>{Number(rezultati?.cenaSaDodatkom || 0).toFixed(2)} €</div>
                             </div>
                             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, paddingTop: 12, borderTop: "2px solid rgba(255,255,255,0.5)" }}>
                                 <div>
                                     <div style={{ fontSize: 9, color: "#065f46", marginBottom: 2 }}>€/kg</div>
-                                    <div style={{ fontSize: 16, fontWeight: 800, color: "#047857" }}>{rezultati.cenaPoKg.toFixed(2)}</div>
+                                    <div style={{ fontSize: 16, fontWeight: 800, color: "#047857" }}>{Number(rezultati?.cenaPoKg || 0).toFixed(2)}</div>
                                 </div>
                                 <div style={{ textAlign: "right" }}>
                                     <div style={{ fontSize: 9, color: "#065f46", marginBottom: 2 }}>Iznos ({nalog})</div>
@@ -1166,12 +1166,12 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
                             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 }}>
                                 <div style={{ textAlign: "center", background: "rgba(255,255,255,0.55)", padding: "12px 8px", borderRadius: 10 }}>
                                     <div style={{ fontSize: 10, fontWeight: 800, color: "#92400e", letterSpacing: .5, textTransform: "uppercase" }}>Cena / 1000m</div>
-                                    <div style={{ fontSize: 30, fontWeight: 900, color: "#92400e", lineHeight: 1.1 }}>{rezultati.konacnaCena.toFixed(2)}</div>
+                                    <div style={{ fontSize: 30, fontWeight: 900, color: "#92400e", lineHeight: 1.1 }}>{Number(rezultati?.konacnaCena || 0).toFixed(2)}</div>
                                     <div style={{ fontSize: 11, color: "#92400e" }}>€ / 1000m</div>
                                 </div>
                                 <div style={{ textAlign: "center", background: "rgba(255,255,255,0.55)", padding: "12px 8px", borderRadius: 10 }}>
                                     <div style={{ fontSize: 10, fontWeight: 800, color: "#92400e", letterSpacing: .5, textTransform: "uppercase" }}>Cena / kg</div>
-                                    <div style={{ fontSize: 30, fontWeight: 900, color: "#92400e", lineHeight: 1.1 }}>{rezultati.cenaPoKgSaMarza.toFixed(2)}</div>
+                                    <div style={{ fontSize: 30, fontWeight: 900, color: "#92400e", lineHeight: 1.1 }}>{Number(rezultati?.cenaPoKgSaMarza || 0).toFixed(2)}</div>
                                     <div style={{ fontSize: 11, color: "#92400e" }}>€ / kg</div>
                                 </div>
                             </div>
@@ -1190,7 +1190,7 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
                             {materijali.map((mat, idx) => (
                                 <div key={idx} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid #f1f5f9", opacity: efektivnaTezina(mat) > 0 ? 1 : 0.5 }}>
                                     <span style={{ fontSize: 11, color: "#64748b" }}>Materijal {String.fromCharCode(65 + idx)}</span>
-                                    <strong style={{ fontSize: 12, color: "#0f172a" }}>{rezultati.materijalKg[idx] > 0 ? (rezultati.materijalKg[idx] * nalog).toFixed(2) : "#N/A"}</strong>
+                                    <strong style={{ fontSize: 12, color: "#0f172a" }}>{(rezultati?.materijalKg || [])[idx] > 0 ? ((rezultati?.materijalKg || [])[idx] * nalog).toFixed(2) : "#N/A"}</strong>
                                 </div>
                             ))}
 
@@ -1229,7 +1229,7 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
                             <div style={{ fontSize: 10, fontWeight: 700, color: "#9a3412", marginBottom: 10, textTransform: "uppercase" }}>🔶 Škart nestandardnih (detalj)</div>
 
                             {materijali.map((mat, idx) => {
-                                const skart = rezultati.skartNestandardnihDetaljno[idx];
+                                const skart = (rezultati?.skartNestandardnihDetaljno || [])[idx];
                                 if (!skart) return null;
                                 return (
                                     <div key={idx} style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: 10 }}>
@@ -1241,11 +1241,11 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
 
                             <div style={{ display: "flex", justifyContent: "space-between", paddingTop: 6, marginTop: 6, borderTop: "1px solid #fed7aa", fontSize: 11, fontWeight: 700 }}>
                                 <span style={{ color: "#9a3412" }}>Ukupno/1000m</span>
-                                <strong style={{ color: "#9a3412" }}>{rezultati.skartNestandardnih.toFixed(3)} €</strong>
+                                <strong style={{ color: "#9a3412" }}>{Number(rezultati?.skartNestandardnih || 0).toFixed(3)} €</strong>
                             </div>
                             <div style={{ display: "flex", justifyContent: "space-between", paddingTop: 4, fontSize: 9 }}>
                                 <span style={{ color: "#9a3412" }}>Na nalog ({nalog})</span>
-                                <strong style={{ color: "#9a3412" }}>{rezultati.skartNestandardnihNalog.toFixed(2)} €</strong>
+                                <strong style={{ color: "#9a3412" }}>{Number(rezultati?.skartNestandardnihNalog || 0).toFixed(2)} €</strong>
                             </div>
                         </div>
 
@@ -1254,7 +1254,7 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
                             <div style={{ fontSize: 10, fontWeight: 800, color: "#155e75", marginBottom: 10, textTransform: "uppercase" }}>🛒 Potrebno za nalog ({nalog} × 1000m)</div>
 
                             {materijali.map((mat, idx) => {
-                                const kg = (rezultati.materijalKg[idx] || 0) * nalog;
+                                const kg = ((rezultati?.materijalKg || [])[idx] || 0) * nalog;
                                 if (!kg) return null;
                                 const naziv = (mat.tip || mat.vrsta || mat.materijal || "Materijal") + (mat.debljina ? ` ${mat.debljina}µ` : "");
                                 return (
