@@ -26,7 +26,7 @@ const _PM_TESKE = ['parametri', 'res', 'rezultati', 'order_data', 'product_templ
 const _planMetaUradjeno = new Set();   // id-evi za koje smo već upisali plan_meta (anti-petlja)
 function _citajLightCols() { try { return localStorage.getItem('mp_plan_lightcols') || null; } catch (e) { return null; } }
 function _upisiLightCols(c) { try { if (c) localStorage.setItem('mp_plan_lightcols', c); else localStorage.removeItem('mp_plan_lightcols'); } catch (e) { } }
-function _imaPM(n) { const p = safeJson(n && n.plan_meta, null); return !!(p && p.__v === 2 && p.metriMasine != null); }
+function _imaPM(n) { const p = safeJson(n && n.plan_meta, null); return !!(p && p.__v === 3 && p.metriMasine != null); }
 
 // v52: boje operacija na jednom mestu (koristi ih i OrderCard i red čekanja na mašini)
 const OP_BOJA = { stampa: '#2563eb', lakiranje: '#7c3aed', kasiranje: '#0891b2', rezanje: '#dc2626', rezanje_tabaka: '#0d9488', pravljenje_creva: '#4338ca', formatiranje: '#ea580c', kese: '#16a34a', spulne: '#9333ea' };

@@ -65,7 +65,7 @@ export function extraktNalog(n) {
     // Bezbedno: ako plan_meta ne postoji ili je nevalidan, pada na punu računicu kao do sada.
     {
         const _pm = safeJson(n.plan_meta, null);
-        if (_pm && typeof _pm === "object" && _pm.__v === 2 && _pm.metriMasine != null) {
+        if (_pm && typeof _pm === "object" && _pm.__v === 3 && _pm.metriMasine != null) {
             return _pm;
         }
     }
@@ -250,6 +250,20 @@ export function extraktNalog(n) {
 export function metriMasineNaloga(n) { return extraktNalog(n).metriMasine; }
 // Napravi "plan_meta" rezime za čuvanje u bazi (keš za brz plan proizvodnje).
 // Računa iz punog templejta (ignoriše postojeći keš) i doda verziju __v.
+// FORMATIRANJE: koliko se MATIČNE ROLNE skida (zbir skida_m iz plana formatiranja) — to mašina provlači.
+export function formatMaticna(n) {
+    try {
+        const par = safeJson(n && n.parametri, {}) || {};
+        const parOp = safeJson(n && n.parametri_operacije, {}) || {};
+        const plan = Array.isArray(par.formatiranje) ? par.formatiranje
+            : (Array.isArray(parOp.formatiranje) ? parOp.formatiranje
+                : (Array.isArray(n && n.formatiranje) ? n.formatiranje : []));
+        let s = 0;
+        plan.forEach((f) => { s += num2(f && f.skida_m); });
+        return s;
+    } catch (e) { return 0; }
+}
+
 export function izracunajPlanMeta(n) {
     if (!n) return null;
     try {
@@ -259,7 +273,7 @@ export function izracunajPlanMeta(n) {
         if (!ex || ex.metriMasine == null) return null;
         // Dodatna polja koja plan prikazuje a inače se čitaju iz TEŠKOG templejta —
         // da lagano učitavanje (bez parametri/order_data/res) ne izgubi perforaciju/nedelju.
-        let perforacija = false, nedeljaIsporuke = "", lakSlojeva = -1;
+        let perforacija = false, nedeljaIsporuke = "", lakSlojeva = -1, formatSkida = 0;
         try { perforacija = imaPerforaciju(kopija); } catch (e) { }
         try { lakSlojeva = brojLakSlojeva(templejtReda(kopija)); } catch (e) { }
         try {
@@ -269,7 +283,9 @@ export function izracunajPlanMeta(n) {
             const td = (t && t.data) ? t.data : t;
             nedeljaIsporuke = kopija.nedelja_isporuke || kopija.nedeljaIsporuke || (td && (td.nedeljaIsporuke || td.nedelja_isporuke)) || "";
         } catch (e) { }
-        return Object.assign({}, ex, { perforacija, nedeljaIsporuke, lakSlojeva, __v: 2 });
+        // FORMATIRANJE: matična koju mašina SKIDA (zbir skida_m iz plana formatiranja) — ne ukupni izlaz.
+        try { formatSkida = formatMaticna(kopija); } catch (e) { }
+        return Object.assign({}, ex, { perforacija, nedeljaIsporuke, lakSlojeva, formatSkida, __v: 3 });
     } catch (e) { return null; }
 }
 
@@ -317,6 +333,12 @@ export function metriZaMasinu(n, opTip) {
         if (ex.brojSlojeva > 0 && ex.brojSlojeva <= 1) return 0;
         // Broj prolaza = slojevi − 1 (2 sloja → 1 prolaz, 3 → 2, 4 → 3).
         return bazni * Math.max(1, ex.brojKasiranja);
+    }
+    if (kljuc === "formatiranje") {
+        // Mašina provlači MATIČNU rolnu koja se SKIDA (ne ukupne izrezane metre, ne matičnu finalnog proizvoda).
+        const skida = Number((ex && ex.formatSkida) || 0) || formatMaticna(n);
+        if (skida > 0) return skida;
+        return bazni;
     }
     return bazni;
 }
@@ -435,7 +457,7 @@ export function mapaOperacija(sviNalozi) {
         if (k === "ostalo") return;
         (m[master] = m[master] || {})[k] = String(n.status || "ceka");
         const mm = (meta[master] = meta[master] || { lak: -1, rl: 0, rk: 0 });
-        if (mm.lak < 0) { const _pm = safeJson(n.plan_meta, null); mm.lak = (_pm && _pm.__v === 2 && _pm.lakSlojeva != null) ? _pm.lakSlojeva : brojLakSlojeva(templejtReda(n)); }
+        if (mm.lak < 0) { const _pm = safeJson(n.plan_meta, null); mm.lak = (_pm && _pm.__v === 3 && _pm.lakSlojeva != null) ? _pm.lakSlojeva : brojLakSlojeva(templejtReda(n)); }
         if (k === "lakiranje") mm.rl = Number(n.redosled) || 0;
         if (k === "kasiranje") mm.rk = Number(n.redosled) || 0;
     });

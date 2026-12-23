@@ -52,6 +52,9 @@ function skiniSufiks(b) { return String(b || "").trim().replace(OP_SUFIKS, ""); 
 export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: naloziProp = [], osnovniNalog = {}, onBack, onClose, onObrisan, onDopuniMaterijal }) {
     const [nalozi, setNalozi] = useState([]);
     const [loading, setLoading] = useState(false);
+    // Da li je nalog STVARNO učitan (puni podaci stigli). Dok nije — prikazujemo
+    // „Učitavam" umesto praznog tela (inače se vidi samo kupac pa podaci „nestanu").
+    const [ucitano, setUcitano] = useState(false);
     const [statusBusy, setStatusBusy] = useState(false);
     const [finish, setFinish] = useState(null); // { radnik, uradjeno, skart } dijalog za ručni završetak
     // ── EVIDENCIJA TRAJANJA (QR tok) ──
@@ -234,9 +237,13 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
         };
     }, [brojNaloga]);
 
+    // Kad se promeni broj naloga (otvaranje druge kartice) — resetuj „učitano",
+    // da se ne vidi prazno telo prethodnog/praznog naloga dok stignu puni podaci.
+    useEffect(() => { setUcitano(false); }, [brojNaloga]);
+
     useEffect(() => {
         async function load() {
-            if (!brojNaloga) return;
+            if (!brojNaloga) { setUcitano(true); return; }
             const safeBroj = skiniSufiks(String(brojNaloga).replace(/[,()]/g, "").trim());
 
             // Ako su nalozi za ovaj broj VEĆ prosleđeni kroz props (db) — koristi ih ODMAH.
@@ -252,6 +259,7 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
             });
             if (imajuPun) {
                 setNalozi(vecImam.map(enrichNalogForPrint));
+                setUcitano(true);
                 return;   // imamo pun templejt — bez dovlačenja, bez "Učitavam"
             }
 
@@ -315,6 +323,7 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
                 console.error("Greška pri učitavanju naloga:", e);
             }
             setLoading(false);
+            setUcitano(true);
         }
         load();
     }, [brojNaloga, refreshTick]);
@@ -998,11 +1007,13 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
             )}
 
             <div ref={printRef}>
-                {loading
-                    ? <div style={{ padding: 40, textAlign: "center", color: "#64748b", fontWeight: 700 }}>Učitavam nalog…</div>
-                    : stampajSve
-                        ? dostupni.map(t => <NalogLayoutPRO key={"print::" + t.tip} nalog={gradiAktivni(t.tip)} activeTab={t.tip} />)
-                        : <NalogLayoutPRO key={skiniSufiks(brojNaloga) + "::" + tab} nalog={aktivni} activeTab={tab} />}
+                {(loading || !ucitano) && (nalozi || []).length === 0
+                    ? <div style={{ padding: 40, textAlign: "center", color: "#64748b", fontWeight: 700 }}>⏳ Učitavam nalog…</div>
+                    : ucitano && (nalozi || []).length === 0
+                        ? <div style={{ padding: 40, textAlign: "center", color: "#94a3b8", fontWeight: 700 }}>Nema podataka za ovaj nalog.</div>
+                        : stampajSve
+                            ? dostupni.map(t => <NalogLayoutPRO key={"print::" + t.tip} nalog={gradiAktivni(t.tip)} activeTab={t.tip} />)
+                            : <NalogLayoutPRO key={skiniSufiks(brojNaloga) + "::" + tab} nalog={aktivni} activeTab={tab} />}
             </div>
         </div>
     );
