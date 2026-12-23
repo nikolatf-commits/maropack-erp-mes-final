@@ -2957,7 +2957,9 @@ function AppContent() {
     return (
         <ProtectedRoute>
             <React.Suspense fallback={<div style={{ minHeight: "60vh", display: "flex", alignItems: "center", justifyContent: "center", color: "#64748b", fontWeight: 700, fontSize: 15 }}>⏳ Učitavanje ekrana…</div>}>
-                <MainAppContent />
+                <AppErrorBoundary>
+                    <MainAppContent />
+                </AppErrorBoundary>
             </React.Suspense>
         </ProtectedRoute>
     );

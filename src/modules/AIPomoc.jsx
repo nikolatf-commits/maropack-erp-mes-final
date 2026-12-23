@@ -218,22 +218,112 @@ function useJedinaInstanca() {
     return _registar.lista.length === 0 || _registar.lista[0] === id.current;
 }
 
+// ── DELJENO + TRAJNO PAMĆENJE RAZGOVORA ─────────────────────────────────────
+// Sve instance „AI pomoći" (globalna + lokalne po ekranima) dele JEDNO pamćenje,
+// pa razgovor i ono što je ukucano preživljavaju prelazak između kartica, a uz
+// localStorage i osvežavanje stranice. („otvoren" se NE pamti kroz osvežavanje —
+// posle refresh-a panel je zatvoren, ali je razgovor tu čim ga ponovo otvoriš.)
+let _zadnjeIzgovoreno = "";
+const _CHAT_KEY = "maropack_aipomoc_chat";
+const _chatStore = {
+    state: { poruke: [], istorija: [], unos: "", otvoren: false, plan: [], ponisti: [], siri: false, citajNaglas: false },
+    subs: new Set(),
+    _ucitaj() {
+        try {
+            const raw = (typeof localStorage !== "undefined") && localStorage.getItem(_CHAT_KEY);
+            if (raw) { const s = JSON.parse(raw); if (s && typeof s === "object") this.state = { ...this.state, ...s, otvoren: false }; }
+        } catch (e) { }
+        try { const la = [...(this.state.poruke || [])].reverse().find((p) => p && p.od === "ai"); _zadnjeIzgovoreno = la ? String(la.tekst || "") : ""; } catch (e) { }
+    },
+    _sacuvaj() {
+        try {
+            if (typeof localStorage === "undefined") return;
+            const { poruke, istorija, unos, plan, ponisti, siri, citajNaglas } = this.state; // bez `otvoren`
+            localStorage.setItem(_CHAT_KEY, JSON.stringify({ poruke, istorija, unos, plan, ponisti, siri, citajNaglas }));
+        } catch (e) { }
+    },
+    set(patch) { this.state = { ...this.state, ...patch }; this._sacuvaj(); this.subs.forEach((f) => { try { f(); } catch (e) { } }); },
+};
+_chatStore._ucitaj();
+
 export default function AIPomoc({ ekran = "Aplikacija", kontekst = null, naslov = "Pitaj AI" }) {
     const prikazi = useJedinaInstanca();
-    const [otvoren, setOtvoren] = useState(false);
-    const [poruke, setPoruke] = useState([]);
-    const [unos, setUnos] = useState("");
+    // Deljeno + trajno (preko _chatStore) — isti razgovor na svim ekranima.
+    const [, _osveziChat] = useState(0);
+    useEffect(() => { const f = () => _osveziChat((x) => x + 1); _chatStore.subs.add(f); return () => { _chatStore.subs.delete(f); }; }, []);
+    const _s = _chatStore.state;
+    const mk = (key) => (v) => _chatStore.set({ [key]: typeof v === "function" ? v(_chatStore.state[key]) : v });
+    const otvoren = _s.otvoren, setOtvoren = mk("otvoren");
+    const poruke = _s.poruke, setPoruke = mk("poruke");
+    const unos = _s.unos, setUnos = mk("unos");
+    const ponisti = _s.ponisti, setPonisti = mk("ponisti");
+    const siri = _s.siri, setSiri = mk("siri");
+    const plan = _s.plan, setPlan = mk("plan");
+    const istorija = _s.istorija, setIstorija = mk("istorija");
+    const citajNaglas = _s.citajNaglas, setCitajNaglas = mk("citajNaglas");
+    // Prolazno (vezano za trenutni zahtev / instancu) — ostaje lokalno
     const [busy, setBusy] = useState(false);
     const [korak, setKorak] = useState("");
     const [prilozi, setPrilozi] = useState([]);
-    const [ponisti, setPonisti] = useState([]);
-    const [siri, setSiri] = useState(false);
-    const [plan, setPlan] = useState([]);
-    const [istorija, setIstorija] = useState([]);
     const [greska, setGreska] = useState("");
+    const [slusa, setSlusa] = useState(false);
+    const recRef = useRef(null);
     const dno = useRef(null);
 
     useEffect(() => { if (otvoren) dno.current?.scrollIntoView({ behavior: "smooth" }); }, [poruke, plan, busy, otvoren]);
+
+    // 🔊 Čitanje odgovora naglas (besplatan ugrađeni glas). Čita samo poslednji AI odgovor, jednom.
+    // Radi samo u prikazanoj instanci (`prikazi`) da se ne izgovori dvaput.
+    useEffect(() => {
+        if (!prikazi || !citajNaglas || typeof window === "undefined" || !window.speechSynthesis) return;
+        const last = poruke[poruke.length - 1];
+        if (!last || last.od !== "ai" || !last.tekst) return;
+        const tekst = String(last.tekst);
+        if (_zadnjeIzgovoreno === tekst) return;
+        _zadnjeIzgovoreno = tekst;
+        try {
+            const u = new SpeechSynthesisUtterance(tekst);
+            u.lang = "sr-RS"; u.rate = 1; u.pitch = 1;
+            const vs = window.speechSynthesis.getVoices() || [];
+            const v = vs.find((x) => /(^|[-_])(sr|hr|bs|sl)([-_]|$)/i.test(x.lang)) || vs.find((x) => /serb|croat|srpsk|hrvats/i.test(x.name));
+            if (v) u.voice = v;
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(u);
+        } catch (e) { /* govor nije dostupan */ }
+    }, [poruke, citajNaglas, prikazi]);
+
+    // Ugasi govor kad se isključi čitanje ili zatvori panel.
+    useEffect(() => {
+        if ((!citajNaglas || !otvoren) && typeof window !== "undefined" && window.speechSynthesis) {
+            try { window.speechSynthesis.cancel(); } catch (e) { }
+        }
+    }, [citajNaglas, otvoren]);
+
+    // 🎤 Govor → tekst (besplatno, Web Speech API). Puni polje za unos; ti pregledaš i pošalješ.
+    function toggleMic() {
+        const SR = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
+        if (!SR) { setGreska("Govor nije podržan u ovom browseru — koristi Chrome."); return; }
+        if (slusa) { try { recRef.current && recRef.current.stop(); } catch (e) { } setSlusa(false); return; }
+        try {
+            const rec = new SR();
+            rec.lang = "sr-RS"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+            let bazno = (_chatStore.state.unos || "");
+            if (bazno && !/\s$/.test(bazno)) bazno += " ";
+            let fin = "";
+            rec.onresult = (e) => {
+                let interim = "";
+                for (let i = e.resultIndex; i < e.results.length; i++) {
+                    const t = e.results[i][0].transcript;
+                    if (e.results[i].isFinal) fin += t + " "; else interim += t;
+                }
+                setUnos((bazno + fin + interim).replace(/\s+/g, " ").replace(/^\s+/, ""));
+            };
+            rec.onerror = () => setSlusa(false);
+            rec.onend = () => setSlusa(false);
+            recRef.current = rec;
+            rec.start(); setSlusa(true); setGreska("");
+        } catch (e) { setSlusa(false); setGreska("Ne mogu da pokrenem mikrofon."); }
+    }
 
     function citajFajl(file) {
         return new Promise((res, rej) => {
@@ -356,6 +446,8 @@ export default function AIPomoc({ ekran = "Aplikacija", kontekst = null, naslov 
                     <div style={{ fontSize: 11.5, color: "#dbeafe" }}>{ekran}{sazetakKonteksta() ? " · vidim: " + sazetakKonteksta() : ""}</div>
                 </div>
                 <div style={{ display: "flex", gap: 7 }}>
+                    <button onClick={() => setCitajNaglas(!citajNaglas)} title={citajNaglas ? "Isključi čitanje naglas" : "Čitaj odgovore naglas"}
+                        style={{ ...btn, background: citajNaglas ? "#16a34a" : "rgba(255,255,255,.15)", color: "#fff", padding: "7px 11px" }}>🔊</button>
                     <button onClick={() => setSiri(!siri)} title={siri ? "Suzi" : "Proširi"}
                         style={{ ...btn, background: "rgba(255,255,255,.15)", color: "#fff", padding: "7px 11px" }}>{siri ? "‹ ›" : "› ‹"}</button>
                     <button onClick={() => setOtvoren(false)} style={{ ...btn, background: "rgba(255,255,255,.15)", color: "#fff", padding: "7px 12px" }}>Zatvori</button>
@@ -466,6 +558,8 @@ export default function AIPomoc({ ekran = "Aplikacija", kontekst = null, naslov 
                     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                         <button onClick={() => posalji()} disabled={busy || !unos.trim()}
                             style={{ ...btn, background: PLAVA, color: "#fff", opacity: busy || !unos.trim() ? .5 : 1 }}>Pošalji</button>
+                        <button onClick={toggleMic} title={slusa ? "Zaustavi diktiranje" : "Govori (diktiraj pitanje)"}
+                            style={{ ...btn, background: slusa ? "#ef4444" : "#f1f5f9", color: slusa ? "#fff" : "#334155", border: "1px solid " + LINE, textAlign: "center", fontSize: 12, padding: "7px 9px" }}>{slusa ? "⏹ Slušam…" : "🎤 Govori"}</button>
                         <label style={{ ...btn, background: "#f1f5f9", color: "#334155", border: "1px solid " + LINE, textAlign: "center", fontSize: 11.5, padding: "7px 9px" }}>
                             Dodaj PDF
                             <input type="file" multiple accept=".pdf,.csv,.txt,image/*" style={{ display: "none" }}
