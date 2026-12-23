@@ -44,6 +44,7 @@ function dimV(x, y1, y2, txt) {
 }
 
 const num = (v, d) => { const n = Number(String(v ?? '').toString().replace(',', '.')); return isNaN(n) ? (d ?? 0) : n; };
+function _perfRupe(t){ var s=String(t==null?"":t); return s==="rupe"||s==="laserska"; }
 let _PID = 0; // jedinstven id za SVG pattern (mikro perforacija)
 
 // Prikaz finalne rolne sa dizajnom (slika/URL). PDF zahteva pdf.js (kasnije).
@@ -85,7 +86,7 @@ export function RolnaDizajn({ dizajnUrl, rotacija = 0, zrcalo = 1, w, h, sirinaP
         const syp = Hmm > 0 ? (WEBY1 - WEBY0) / Hmm : 0;
         const yTop = Hmm > 0 ? WEBY0 + num(perfOdVrha) * syp : WEBY0;
         const yBot = Hmm > 0 ? WEBY1 - num(perfOdDna) * syp : WEBY1;
-        const rupe = String(perfTip) === 'rupe';
+        const rupe = _perfRupe(perfTip);
         // Raspored rupa: smaknute_kolone = svaka druga linija pomerena naniže za pola razmaka;
         // cik_cak = svaki drugi red pomeren ustranu za pola razmaka između linija.
         const smakKol = perfRaspored === 'smaknute_kolone' && rupe;
@@ -170,7 +171,7 @@ function perfInCell(P, cx0, cy0, cW, cH, Wmm, Lmm) {
         });
         return o;
     }
-    const rupe = String(P.tip) === "rupe";
+    const rupe = _perfRupe(P.tip);
     const rupaR = num(P.velicinaRupe) > 0 ? Math.max(1, Math.min((num(P.velicinaRupe) / 2) * sx, 4)) : 1.5;
     const lin = Array.isArray(P.linije) ? P.linije : [];
     let o = "";
@@ -375,7 +376,7 @@ function _pcPerfCol(P, cx0, cW, cy0, cH, flatMm, foldX) {
     const yT = cy0 + Math.min(cH * 0.4, num(P.odVrha) * (cH / Math.max(num(P.visina) || flatMm, 1)));
     const yB = cy0 + cH - Math.min(cH * 0.4, num(P.odDna) * (cH / Math.max(num(P.visina) || flatMm, 1)));
     const yTop = isFinite(yT) ? yT : cy0 + 8, yBot = isFinite(yB) ? yB : cy0 + cH - 8;
-    const rupe = String(P.tip) === "rupe";
+    const rupe = _perfRupe(P.tip);
     const rupaR = num(P.velicinaRupe) > 0 ? Math.max(1, Math.min((num(P.velicinaRupe) / 2) * sx, 4)) : 1.5;
     const lin = Array.isArray(P.linije) ? P.linije : [];
     let o = "";
@@ -484,8 +485,8 @@ export function PerforacijaCrtez({ tip = "linija", odVrha = 50, odDna = 50, siri
 
     // Raspored rupa: „smaknute_kolone" = svaka druga linija pomerena naniže za pola razmaka;
     // „cik_cak" = svaki drugi red pomeren ustranu za pola razmaka između linija.
-    const smakKol = raspored === 'smaknute_kolone' && tip === 'rupe';
-    const cikCak = raspored === 'cik_cak' && tip === 'rupe';
+    const smakKol = raspored === 'smaknute_kolone' && _perfRupe(tip);
+    const cikCak = raspored === 'cik_cak' && _perfRupe(tip);
     // Prečnik rupe (mm) → poluprečnik u px (vodoravna razmera), ograničen da ostane vidljiv i da se ne spoji.
     const _vrMm = num(velicinaRupe, 0);
     const rupaR = _vrMm > 0 ? Math.max(1.3, Math.min((_vrMm / 2) * sx, 7)) : 2;
@@ -498,13 +499,13 @@ export function PerforacijaCrtez({ tip = "linija", odVrha = 50, odDna = 50, siri
     items.forEach((it, idx) => {
         const gap = it.razmak || gGlob;
         const yoff = yoffOf(idx, gap);
-        if (tip === 'rupe') { let k = 0; for (let y = yTop + yoff; y <= yBot + 0.5; y += gap * sy) { const cx = it.x + ((cikCak && (k % 2 === 1)) ? hx : 0); o += `<circle cx="${cx}" cy="${y}" r="${rupaR}" fill="${it.c}"/>`; k++; } }
+        if (_perfRupe(tip)) { let k = 0; for (let y = yTop + yoff; y <= yBot + 0.5; y += gap * sy) { const cx = it.x + ((cikCak && (k % 2 === 1)) ? hx : 0); o += `<circle cx="${cx}" cy="${y}" r="${rupaR}" fill="${it.c}"/>`; k++; } }
         else { o += `<line x1="${it.x}" y1="${yTop}" x2="${it.x}" y2="${yBot}" stroke="${it.c}" stroke-width="2.5" stroke-dasharray="8 5"/>`; }
         o += `<circle cx="${it.x}" cy="${it.gore ? (yTop + yoff) : yBot}" r="3.2" fill="${it.c}"/>`;
     });
 
     // 2b) RAZMAK IZMEĐU RUPA — kotiran: mala vertikalna kota između prve dve rupe svake linije.
-    if (tip === 'rupe') {
+    if (_perfRupe(tip)) {
         const xs = items.map((it) => it.x).sort((a, b) => a - b);
         const nearRight = (x) => xs.some((o2) => o2 > x + 0.5 && o2 - x < 44);
         items.forEach((it, idx) => {
@@ -730,7 +731,7 @@ export function PerforacijaEditor({ value = {}, onChange, dizajn, nema = false, 
     const F = (label, key, type) => (
         <div><label style={_lab}>{label}</label>
             {type === "select"
-                ? <select style={_inp} value={v.tip} onChange={(e) => set("tip", e.target.value)}><option value="linija">Mikroperforacija (linija)</option><option value="rupe">Pojedinačne rupe</option><option value="mikro_zona">Mikro perforacija (zona)</option></select>
+                ? <select style={_inp} value={v.tip} onChange={(e) => set("tip", e.target.value)}><option value="linija">Mikroperforacija (linija)</option><option value="rupe">Pojedinačne rupe</option><option value="mikro_zona">Mikro perforacija (zona)</option><option value="laserska">Laserska perforacija</option></select>
                 : <input style={_inp} type="number" value={v[key]} onChange={(e) => set(key, e.target.value)} />}
         </div>
     );
@@ -806,8 +807,8 @@ export function PerforacijaEditor({ value = {}, onChange, dizajn, nema = false, 
                     {F("Širina trake (mm)", "sirina")}
                     {F("Visina prikaza (mm)", "visina")}
                     {F("Razmak rupa — podrazumevano (mm)", "razmakRupa")}
-                    {v.tip === "rupe" && F("Veličina rupe Ø (mm)", "velicinaRupe")}
-                    {v.tip === "rupe" && <div><label style={_lab}>Raspored rupa</label>
+                    {_perfRupe(v.tip) && F("Veličina rupe Ø (mm)", "velicinaRupe")}
+                    {_perfRupe(v.tip) && <div><label style={_lab}>Raspored rupa</label>
                         <select style={_inp} value={v.raspored || "poravnato"} onChange={(e) => set("raspored", e.target.value)}>
                             <option value="poravnato">Poravnato</option>
                             <option value="smaknute_kolone">Smaknute kolone</option>

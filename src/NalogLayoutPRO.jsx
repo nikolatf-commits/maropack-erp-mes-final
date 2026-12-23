@@ -45,6 +45,7 @@ function vrstaColor(v) {
     if (x.includes("PAPIR") || x.includes("PAPER")) return "#d4a574";
     return "#64748b";
 }
+function _perfRupe(t){ var s=String(t==null?"":t); return s==="rupe"||s==="laserska"; }
 function bojaHex(b) {
     if (!b) return "#e2e8f0";
     if (b.tip === "Bela") return "#ffffff";
@@ -536,7 +537,7 @@ function perfMarks(D) {
         });
         return o;
     }
-    const rupe = String(P.tip) === 'rupe', gGlob = num(P.razmak) || 5;
+    const rupe = _perfRupe(P.tip), gGlob = num(P.razmak) || 5;
     const lin = Array.isArray(P.linije) ? P.linije : [];
     let o = "";
     if (lin.length) {
@@ -654,7 +655,7 @@ function perf(D, mw, mh) {
         });
         return sW(rp(mw > 320) + z, mw, mh, '0 0 600 760');
     }
-    const gGlob = num(P.razmak) || 5, rupe = String(P.tip) === 'rupe';
+    const gGlob = num(P.razmak) || 5, rupe = _perfRupe(P.tip);
     const BOJE = ["#8b5cf6", "#2563eb", "#dc2626", "#059669", "#d97706", "#7c3aed"];
     const lin = Array.isArray(P.linije) ? P.linije : [];
     let o = "", brL = 0, brD = 0;
@@ -768,7 +769,7 @@ function perfUTraci(x, sPx, w, pcfg, topY, h, koteBaseY) {
         if (sPx >= 34) oz += '<text x="' + (x + sPx / 2) + '" y="' + (topY + h - 4) + '" text-anchor="middle" font-size="7" font-weight="800" fill="' + col + '">zona</text>';
         return { svg: oz, lanes: 1 };
     }
-    var makro = String(pcfg.tip) === 'rupe';
+    var makro = _perfRupe(pcfg.tip);
     var r = makro ? 2 : 1.3, gap = makro ? 9 : 5;
     var yTop = topY + 6, yBot = topY + h - 6;
     var lj = (pcfg && Array.isArray(pcfg.linije)) ? pcfg.linije.filter(function (L) { return L && String(L.poz) !== "" && !isNaN(parseFloat(L.poz)); }) : [];
@@ -1470,16 +1471,17 @@ function pRezTabaka(D, T) {
 function pPerfBig(D) {
     const P = D.perf, zona = String(P.tip) === 'mikro_zona';
     var rspLbl = ({ poravnato: 'Poravnato', smaknute_kolone: 'Smaknute kolone', cik_cak: 'Cik-cak' })[String(P.raspored || 'poravnato')] || 'Poravnato';
-    var jeRupe = String(P.tip) === 'rupe';
+    var jeRupe = _perfRupe(P.tip);
+    var tipLbl = ({ linija: 'Mikroperforacija (linija)', rupe: 'Pojedinačne rupe', mikro_zona: 'Mikro perforacija (zona)', laserska: 'Laserska perforacija' })[String(P.tip)] || esc(P.tip);
     var gustLbl = (function (g) { g = String(g || 'standardna').toLowerCase(); if (g === 'najgusca' || g === 'gusca') return 'Najgušća'; if (g === 'najredja' || g === 'redja') return 'Najređa'; return 'Standardna'; })(P.gustina);
     var rupaCell = (num(P.velicinaRupe) > 0) ? ('<div class="m"><b>Veličina rupe</b>Ø ' + num(P.velicinaRupe) + ' mm</div>') : '';
     var _zoneMeta = zona ? normZonePerf(P, P.Wm || 0, num(P.oV), num(P.oD)) : [];
     const sub = zona
         ? ('Mikro perforacija (zona) · ' + gustLbl.toLowerCase() + (num(P.velicinaRupe) > 0 ? ' · Ø ' + num(P.velicinaRupe) + ' mm' : '') + (_zoneMeta.length > 1 ? ' · ' + _zoneMeta.length + ' zone' : '') + ' · sve mere u mm')
-        : (esc(P.tip) + ' · ' + ((P.linije && P.linije.length) ? (P.linije.length + ' linija') : (P.N + ' kolona')) + (jeRupe ? ' · raspored: ' + rspLbl.toLowerCase() + (num(P.velicinaRupe) > 0 ? ' · Ø ' + num(P.velicinaRupe) + ' mm' : '') : '') + ' · sve mere u mm');
+        : (tipLbl + ' · ' + ((P.linije && P.linije.length) ? (P.linije.length + ' linija') : (P.N + ' kolona')) + (jeRupe ? ' · raspored: ' + rspLbl.toLowerCase() + (num(P.velicinaRupe) > 0 ? ' · Ø ' + num(P.velicinaRupe) + ' mm' : '') : '') + ' · sve mere u mm');
     const meta = zona
         ? ('<div class="m"><b>Tip</b>Mikro zona</div><div class="m"><b>Gustina</b>' + gustLbl + '</div>' + rupaCell + '<div class="m"><b>Broj zona</b>' + _zoneMeta.length + '</div>' + _zoneMeta.map(function (z, i) { return '<div class="m"><b>Z' + (i + 1) + '</b>od leve ' + Math.round(z.odLeve) + ' · šir. ' + Math.round(z.sirina) + ' mm' + ((z.odVrha || z.odDna) ? ' (↑' + Math.round(z.odVrha) + '/↓' + Math.round(z.odDna) + ')' : '') + '</div>'; }).join(''))
-        : ('<div class="m"><b>Tip</b>' + esc(P.tip) + '</div><div class="m"><b>Kolona</b>' + P.N + '</div><div class="m"><b>Od vrha</b>' + P.oV + ' mm</div><div class="m"><b>Od dna</b>' + P.oD + ' mm</div>' + (jeRupe ? '<div class="m"><b>Raspored</b>' + esc(rspLbl) + '</div>' + rupaCell : '<div class="m"><b>Od ivica</b>' + P.oL + ' mm</div>'));
+        : ('<div class="m"><b>Tip</b>' + tipLbl + '</div><div class="m"><b>Kolona</b>' + P.N + '</div><div class="m"><b>Od vrha</b>' + P.oV + ' mm</div><div class="m"><b>Od dna</b>' + P.oD + ' mm</div>' + (jeRupe ? '<div class="m"><b>Raspored</b>' + esc(rspLbl) + '</div>' + rupaCell : '<div class="m"><b>Od ivica</b>' + P.oL + ' mm</div>'));
     return pageWrap(D, '<div class="body" style="padding:24px 28px"><div class="cap2">Prilog · uz nalog ' + esc(D.broj) + '</div><div class="bigttl">PERFORACIJA — KOTIRANO</div><div class="bigsub">' + sub + '</div><div class="framed">' + perf(D, 720, 1000) + '</div><div class="meta-strip">' + meta + '</div></div>', 'Strana · perforacija (prilog)');
 }
 
@@ -2189,7 +2191,7 @@ function formatiBar(sirinaMat, trake, perfById) {
             o += _pr.svg;
             // Natpis „mikro · N linija" (samo za linije/rupe, kad traka ima dovoljno širine).
             if (String(pcfg.tip) !== 'mikro_zona') {
-                var _makro = String(pcfg.tip) === 'rupe';
+                var _makro = _perfRupe(pcfg.tip);
                 var _nlin = (Array.isArray(pcfg.linije) && pcfg.linije.filter(function (L) { return L && String(L.poz) !== "" && !isNaN(parseFloat(L.poz)); }).length) || 1;
                 if (sPx >= 46) o += '<text x="' + (x + sPx / 2) + '" y="' + (topY + h - 4) + '" text-anchor="middle" font-size="7.5" font-weight="800" fill="' + col + '">' + (_makro ? 'makro' : 'mikro') + ' · ' + _nlin + (_nlin === 1 ? ' linija' : ' linije') + '</text>';
                 else o += '<text x="' + (x + sPx / 2) + '" y="' + (topY + h - 4) + '" text-anchor="middle" font-size="7" font-weight="800" fill="' + col + '">' + (_makro ? 'M' : 'µ') + '</text>';
@@ -2231,7 +2233,7 @@ function pFormatiProdukt(D, nalog, planF, vrsta) {
     var perfKey = function (w) { var k = 'W' + Math.round(Number(w) || 0); return perfW[k] ? k : null; };
     var ukRolniProd = prodList.reduce(function (a, p) { return a + (Number(p.rolni) || 0); }, 0);
     var prodRows = prodList.map(function (p, i) {
-        var perfTxt = p.perf ? (String(p.perf.tip) === 'rupe' ? 'makro (rupe)' : 'mikro (linija)') : '—';
+        var perfTxt = p.perf ? (_perfRupe(p.perf.tip) ? 'makro (rupe)' : 'mikro (linija)') : '—';
         return '<tr><td>' + (i + 1) + '</td><td style="font-weight:800">' + esc(p.naziv || '—') + (p.sifra ? '<div style="font-size:11px;color:#94a3b8;font-weight:700">šifra ' + esc(p.sifra) + '</div>' : '') + '</td><td class="n">' + p.sir + ' mm</td><td class="n">' + fmtN(p.duz) + ' m</td><td class="n">' + (p.hilzna ? esc(String(p.hilzna)) + ' mm' : '—') + '</td><td>' + esc(p.poruceno) + '</td><td class="n" style="font-weight:900">' + (p.rolni || '—') + '</td><td>' + perfTxt + '</td></tr>';
     }).join('');
     var prodTabela = '<table>' + th(['#', 'Proizvod', { t: 'Širina', n: 1 }, { t: 'Dužina rolne', n: 1 }, { t: 'Hilzna', n: 1 }, 'Poručeno', { t: 'Broj rolni', n: 1 }, 'Perf.'], c) + '<tbody>' + prodRows + '<tr class="tot"><td colspan="6" style="text-align:right">UKUPNO rolni (proizvod)</td><td class="n">' + ukRolniProd + '</td><td></td></tr></tbody></table>';
@@ -2299,7 +2301,7 @@ function pFormatiProdukt(D, nalog, planF, vrsta) {
 
     var perfHtml = prodList.filter(function (p) { return !!p.perf; }).map(function (p) {
         var svg = perf({ perf: perfFromConfig(p.perf, p.sir) }, 560, 760);
-        return '<div class="sec"><div style="font-weight:900;color:#9a3412;margin-bottom:6px">Perforacija — ' + esc(p.naziv || (p.sir + ' mm')) + ' (' + (String(p.perf.tip) === 'rupe' ? 'makro · rupe' : 'mikro · linija') + ')</div><div class="framed" style="padding:10px">' + svg + '</div></div>';
+        return '<div class="sec"><div style="font-weight:900;color:#9a3412;margin-bottom:6px">Perforacija — ' + esc(p.naziv || (p.sir + ' mm')) + ' (' + (_perfRupe(p.perf.tip) ? 'makro · rupe' : 'mikro · linija') + ')</div><div class="framed" style="padding:10px">' + svg + '</div></div>';
     }).join('');
     var faliHtml = fali.length ? '<div class="ulaz" style="border-left-color:#dc2626;background:#fef2f2;color:#b91c1c">⚠ Fali: ' + fali.map(function (f) { return f.rolni_kom + '× ' + f.sirina_mm + ' mm × ' + fmtN(f.duzina_m) + ' m — ' + esc(f.razlog); }).join('<br>⚠ ') + '</div>' : '';
 
