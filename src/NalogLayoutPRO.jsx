@@ -2517,6 +2517,7 @@ export default function NalogLayoutPRO({ nalog = {}, activeTab }) {
     let vrsta = String(activeTab || nalog.tip_naloga || nalog.vrsta_naloga || "").toLowerCase();
     if (vrsta.includes("mater")) vrsta = "materijal";
     else if (vrsta.includes("štamp") || vrsta.includes("stamp")) vrsta = "stampa";
+    else if (vrsta.includes("lak")) vrsta = "lakiranje";
     else if (vrsta.includes("kes")) vrsta = "kesa";
     else if (vrsta.includes("format")) vrsta = "formatiranje";
     else if (vrsta.includes("spul") || vrsta.includes("špul")) vrsta = "spulna";
