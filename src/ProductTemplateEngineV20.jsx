@@ -2215,6 +2215,9 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
     useEffect(() => {
         if (form.type !== "folija") return;
         const ideal = form.idealnaSirinaMaterijala;
+        // Za REZANJE (broj traka / širine): ako je uneta formatna širina, rezanje kreće od nje
+        // (jer formatiranje prvo iseče matičnu na formatnu). Predlog valjka kaширanja ostaje na matičnoj (ideal).
+        const rezIdeal = form.formatnaSirina || form.idealnaSirinaMaterijala;
         const dimSirina = form.dimenzijaSirina;
         const poruceno = form.porucenaKolicina;
         if (!ideal && !dimSirina && !poruceno) return;
@@ -2225,7 +2228,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
             // kao fallback (uživo), pa se sve menja ODMAH kad promeniš idealnu, bez zaglavljene "1".
             // Slojevi: širina se NE upisuje; prikaz pokazuje idealnu samo za redove sa materijalom (uživo).
             // auto broj traka = efektivna širina materijala / širina trake
-            const sirMat = nnum(r.sirinaMaterijala) || nnum(ideal);
+            const sirMat = nnum(r.sirinaMaterijala) || nnum(rezIdeal);
             const trakaW = nnum(r.sirinaTrake) || nnum(dimSirina);
             if (sirMat && trakaW) {
                 const autoBroj = Math.max(1, Math.floor(sirMat / trakaW));
@@ -2242,7 +2245,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
             if (valjak) r.predlogValjkaKasiranja = String(valjak);
             return next;
         });
-    }, [form.type, form.idealnaSirinaMaterijala, form.dimenzijaSirina, form.porucenaKolicina, form.folija?.rezanje?.sirinaMaterijala, form.folija?.rezanje?.brojTraka, form.folija?.rezanje?.sirinaTrake]);
+    }, [form.type, form.idealnaSirinaMaterijala, form.formatnaSirina, form.dimenzijaSirina, form.porucenaKolicina, form.folija?.rezanje?.sirinaMaterijala, form.folija?.rezanje?.brojTraka, form.folija?.rezanje?.sirinaTrake]);
 
     // Auto: broj kaširanja za ŠPULNU (slojevi − 1) — isto kao kod folije.
     useEffect(() => {
@@ -4576,7 +4579,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                         </div>
                     </div>
                     <div style={{ marginTop: 4 }}>
-                        <RollPreview folija={form.folija} idealna={form.idealnaSirinaMaterijala} />
+                        <RollPreview folija={form.folija} idealna={form.formatnaSirina || form.idealnaSirinaMaterijala} />
                     </div>
                     <div style={{ marginTop: 10 }}>
                         <TextArea label="📝 Napomena (rezanje) — ide na nalog za rezanje" value={form.folija.rezanje.napomena || ""} onChange={v => update("folija.rezanje.napomena", v)} placeholder="napomena za rezanje/perforaciju..." />

@@ -2099,13 +2099,40 @@ function pFormat(D, nalog) {
         stat('Broj traka', tr, tr >= 2 ? 'trake' : 'suženje', c) +
         stat('Bočni ostatak', ost || '0', 'mm', ost ? '#dc2626' : '#16a34a') + '</div>';
 
-    // vizuelni prikaz reza
-    let lanes = '';
-    for (let k = 0; k < tr; k++) lanes += '<div style="flex:' + (id || 1) + ';background:#ede9fe;border-right:1.5px solid #7c3aed;display:flex;align-items:center;justify-content:center;flex-direction:column;font-weight:900;color:#6d28d9;font-size:12px">' + (k + 1) + '<span style="font-size:9px;color:#334155">' + (id || '—') + ' mm</span></div>';
-    if (ost > 0) lanes += '<div style="flex:' + ost + ';background:#fee2e2;color:#b91c1c;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:10px">ostatak ' + ost + ' mm</div>';
-    const bar = plan.length
-        ? '<div style="display:flex;height:54px;border:1.5px solid #5b21b6;border-radius:6px;overflow:hidden">' + lanes + '</div><div style="text-align:center;font-size:10px;color:#6d28d9;font-weight:800;margin-top:6px">ulazna širina ' + (w || '—') + ' mm</div>'
-        : '<div style="color:#94a3b8;font-weight:800;text-align:center;padding:14px">Nalog nema upisan plan formatiranja.</div>';
+    // vizuelni prikaz reza + izbor rasporeda ivičnog otpada (po pola / levo / desno) — kao kod rezanja.
+    const _fmode = (p0.rasporedOtpada === 'leva' || p0.rasporedOtpada === 'desna') ? p0.rasporedOtpada : 'obe';
+    const _laneHtml = function () {
+        var s = '';
+        for (var k = 0; k < tr; k++) s += '<div style="flex:' + (id || 1) + ';background:#ede9fe;border-right:1.5px solid #7c3aed;display:flex;align-items:center;justify-content:center;flex-direction:column;font-weight:900;color:#6d28d9;font-size:12px">' + (k + 1) + '<span style="font-size:9px;color:#334155">' + (id || '—') + ' mm</span></div>';
+        return s;
+    };
+    const _otpadDiv = function (wmm) { return wmm > 0 ? '<div style="flex:' + wmm + ';background:#fee2e2;color:#b91c1c;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:10px">otpad ' + Math.round(wmm) + ' mm</div>' : ''; };
+    const _figFor = function (mode) {
+        var oL = mode === 'leva' ? ost : (mode === 'desna' ? 0 : ost / 2);
+        var oD = mode === 'desna' ? ost : (mode === 'leva' ? 0 : ost / 2);
+        return '<div style="display:flex;height:54px;border:1.5px solid #5b21b6;border-radius:6px;overflow:hidden">' + _otpadDiv(oL) + _laneHtml() + _otpadDiv(oD) + '</div>';
+    };
+    const _ftbtn = function (m, lab) {
+        var on = m === _fmode;
+        var hnd = "var g=this.closest('.fmt-wrap');g.querySelectorAll('.fmt-fig').forEach(function(e){e.style.display='none'});var t=g.querySelector('.fmt-'+this.getAttribute('data-m'));if(t)t.style.display='';g.querySelectorAll('.fmt-tbtn').forEach(function(b){b.classList.remove('on')});this.classList.add('on')";
+        return '<button type="button" class="fmt-tbtn' + (on ? ' on' : '') + '" data-m="' + m + '" onclick="' + hnd + '">' + lab + '</button>';
+    };
+    const _ulazCap = '<div style="text-align:center;font-size:10px;color:#6d28d9;font-weight:800;margin-top:6px">ulazna širina ' + (w || '—') + ' mm</div>';
+    const bar = !plan.length
+        ? '<div style="color:#94a3b8;font-weight:800;text-align:center;padding:14px">Nalog nema upisan plan formatiranja.</div>'
+        : (ost > 0
+            ? '<div class="fmt-wrap" data-nalog-id="' + esc(nalog.id || '') + '">' +
+              '<style>.fmt-tbtn{font:700 11px Inter,Arial,sans-serif;padding:5px 11px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#475569;cursor:pointer;margin:0}.fmt-tbtn.on{background:#7c3aed;border-color:#7c3aed;color:#fff}@media print{.no-print{display:none!important}}</style>' +
+              '<div class="no-print" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><span style="font-size:11px;font-weight:800;color:#64748b;margin-right:2px">Ivični otpad:</span>' +
+              _ftbtn('obe', 'Podeljen (' + Math.round(ost / 2) + '+' + Math.round(ost / 2) + ')') +
+              _ftbtn('leva', 'Jedna traka — levo (' + Math.round(ost) + ')') +
+              _ftbtn('desna', 'Jedna traka — desno (' + Math.round(ost) + ')') +
+              '</div>' +
+              '<div class="fmt-fig fmt-obe" style="' + (_fmode === 'obe' ? '' : 'display:none') + '">' + _figFor('obe') + '</div>' +
+              '<div class="fmt-fig fmt-leva" style="' + (_fmode === 'leva' ? '' : 'display:none') + '">' + _figFor('leva') + '</div>' +
+              '<div class="fmt-fig fmt-desna" style="' + (_fmode === 'desna' ? '' : 'display:none') + '">' + _figFor('desna') + '</div>' +
+              _ulazCap + '</div>'
+            : '<div style="display:flex;height:54px;border:1.5px solid #5b21b6;border-radius:6px;overflow:hidden">' + _laneHtml() + '</div>' + _ulazCap);
 
     const redovi = plan.map(function (f, i) {
         return '<tr><td>' + (f.sloj || (i + 1)) + '</td>' +
@@ -2611,6 +2638,27 @@ export default function NalogLayoutPRO({ nalog = {}, activeTab }) {
         const el = printRef.current;
         if (!el) return;
         const onClick = (ev) => {
+            // FORMATIRANJE — izbor rasporeda ivičnog otpada (po pola / levo / desno), trajno pamti.
+            const fbtn = ev.target && ev.target.closest && ev.target.closest(".fmt-tbtn");
+            if (fbtn && el.contains(fbtn)) {
+                const fmode = fbtn.getAttribute("data-m");
+                if (!fmode) return;
+                const fwrap = fbtn.closest(".fmt-wrap");
+                const fid = (fwrap && fwrap.getAttribute("data-nalog-id")) || nalog.id;
+                try { var _fp = nalog.parametri && nalog.parametri.formatiranje; if (Array.isArray(_fp)) _fp.forEach(function (f) { if (f) f.rasporedOtpada = fmode; }); } catch (e) { }
+                if (fid) {
+                    try {
+                        supabase.from("operativni_nalozi").select("parametri").eq("id", fid).maybeSingle().then(function (res) {
+                            var p = res && res.data && res.data.parametri;
+                            if (typeof p === "string") { try { p = JSON.parse(p); } catch (e) { p = {}; } }
+                            p = p || {};
+                            if (Array.isArray(p.formatiranje)) p.formatiranje.forEach(function (f) { if (f) f.rasporedOtpada = fmode; });
+                            supabase.from("operativni_nalozi").update({ parametri: p }).eq("id", fid).then(function () { }, function () { });
+                        }, function () { });
+                    } catch (e) { }
+                }
+                return;
+            }
             const btn = ev.target && ev.target.closest && ev.target.closest(".rez-tbtn");
             if (!btn || !el.contains(btn)) return;
             const mode = btn.getAttribute("data-m");
