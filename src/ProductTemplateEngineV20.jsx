@@ -377,6 +377,7 @@ const defaultForm = {
     dimenzijaSirina: "",
     dimenzijaDuzina: "",
     idealnaSirinaMaterijala: "",
+    formatnaSirina: "",          // širina na koju se matična seče u FORMATIRANJU (prazno = bez formatiranja; cilj pada na idealnu)
     folija: {
         datumProizvodnje: "",
         rokIsporuke: "",
@@ -2162,7 +2163,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
     function setType(t) {
         // Zajednička gornja polja se čuvaju ODVOJENO po tipu (folija/kesa/spulna),
         // pa se ne prelivaju iz jednog templejta u drugi.
-        const SHARED = ["sifra", "pisBroj", "brojPorudzbine", "datumIsporuke", "nedeljaIsporuke", "kupac", "naziv", "svrha", "idealnaSirinaMaterijala", "porucenaKolicina", "prodajnaCena", "prodajnaJedinica", "dimenzijaSirina", "dimenzijaDuzina", "napomena"];
+        const SHARED = ["sifra", "pisBroj", "brojPorudzbine", "datumIsporuke", "nedeljaIsporuke", "kupac", "naziv", "svrha", "idealnaSirinaMaterijala", "formatnaSirina", "porucenaKolicina", "prodajnaCena", "prodajnaJedinica", "dimenzijaSirina", "dimenzijaDuzina", "napomena"];
         setForm(prev => {
             if (t === prev.type) return prev;
             const next = clone(prev);
@@ -2538,7 +2539,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
         const { nalogId, broj, targetIdx } = dopunaInfo;
         const layers = (form.type === "folija" ? form.folija?.layers : form.type === "kesa" ? form.kesa?.layers : form.type === "tabak" ? form.tabak?.layers : form.type === "polucrevo" ? form.polucrevo?.layers : form.spulna?.layers) || [];
         const { kolPlus } = orderMetraze(form);
-        const idealnaSir0 = Number(form.idealnaSirinaMaterijala) || 0;
+        const idealnaSir0 = (Number(form.formatnaSirina) || 0) || (Number(form.idealnaSirinaMaterijala) || 0);
         const multZa = (r) => formatMultiplier(r.sirina, idealnaSir0);
         const eff = (izb) => (izb || []).reduce((s, r) => s + slobodnoM(r) * multZa(r), 0);
         const izbZa = (i) => Array.isArray(nalogIzbor[i]) ? nalogIzbor[i] : (nalogIzbor[i] ? [nalogIzbor[i]] : []);
@@ -3016,10 +3017,14 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
         const { kol, kolPlus } = orderMetraze(form);
 
         const idealnaSir0 = Number(form.idealnaSirinaMaterijala) || 0;
+        // CILJ FORMATIRANJA = „Formatna širina" (na koliko se matična seče); ako je prazno,
+        // pada na idealnu (staro ponašanje). Idealna ostaje netaknuta (koristi se za analize).
+        const formatnaSir0 = Number(form.formatnaSirina) || 0;
+        const ciljFmt0 = formatnaSir0 || idealnaSir0;
         // Formatiranje je OPCIJA po sloju (čekboks u modalu; nalogFormat[i].on !== false = uključeno).
         // Uključeno → šira rolna daje N traka (množilac N). Isključeno → suzi se na rezanju (množilac 1).
         const formatOnZa = (i) => !(nalogFormat[i] && nalogFormat[i].on === false);
-        const multZa = (r, i) => formatMultiplier(r.sirina, idealnaSir0);   // prinos (broj traka) — ne zavisi od čekboksa
+        const multZa = (r, i) => formatMultiplier(r.sirina, ciljFmt0);   // prinos (broj traka) — cilj = formatna (ili idealna)
         // Efektivno pokriće sloja = Σ (slobodni m × množilac sloja).
         const efPokrice = (izabrane, i) => (izabrane || []).reduce((s, r) => s + slobodnoM(r) * multZa(r, i), 0);
 
@@ -3118,8 +3123,8 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                     preostalo = Math.max(0, preostalo - aloc * mult);
                     // Zaseban nalog za formatiranje se pravi SAMO ako je čekboks uključen za taj sloj.
                     // Isključeno → ista rezervacija/prinos, ali bez zasebnog naloga (suzi se na rezanju).
-                    if (trebaFormatiranje(r.sirina, idealnaSir0) && aloc > 0 && formatOnZa(i)) {
-                        const fp = formatPlan(r.sirina, idealnaSir0);
+                    if (trebaFormatiranje(r.sirina, ciljFmt0) && aloc > 0 && formatOnZa(i)) {
+                        const fp = formatPlan(r.sirina, ciljFmt0);
                         formatInfo.push({
                             sloj: i + 1,
                             br_rolne: r.br_rolne || null,
@@ -3127,7 +3132,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                             oznaka: l.oznaka_materijala || l.oznaka || "",
                             debljina: l.debljina || l.deb || "",
                             ulazna_sirina: Number(r.sirina) || null,
-                            ciljna_sirina: idealnaSir0,
+                            ciljna_sirina: ciljFmt0,
                             broj_traka: mult,
                             ostatak_mm: fp.ostatak,
                             ostatak_na_stanje: !!(nalogFormat[i] && nalogFormat[i].ostatakNaStanje),
@@ -4135,6 +4140,8 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 2fr", gap: 12, marginBottom: 12 }}>
                 <Input label={t("tmpl.idealna_sirina")} value={form.idealnaSirinaMaterijala}
                     onChange={v => update("idealnaSirinaMaterijala", v)} placeholder="npr. 750" />
+                <Input label="Formatna širina (mm)" value={form.formatnaSirina}
+                    onChange={v => update("formatnaSirina", v)} placeholder="npr. 500 — na koliko se seče matična (prazno = bez formatiranja)" />
                 <TextArea label="Napomena" value={form.napomena || ""} onChange={v => update("napomena", v)} placeholder="interna napomena..." />
             </div>
             {/* Korona tretman — folija (provlači se na SVE naloge) */}
