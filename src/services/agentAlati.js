@@ -1927,7 +1927,8 @@ export const ALATI = {
             naziv: { type: "string", description: "Naziv proizvoda" },
             kupac: { type: "string", description: "Kupac" },
             oznaka: { type: "string", description: "Opciono: broj/oznaka upita (npr. UP-2026-014) — da se kalkulacija kasnije nađe po toj oznaci" },
-            ulaz: { type: "object", description: "Isti ulazni podaci kao za alat kalkulacija_* (širina, materijali, marža…)" },
+            napomena: { type: "string", description: "Napomena koju je korisnik dao za ovu kalkulaciju (pitaj ga u koji deo ide; ovde ide opšta napomena kalkulacije)." },
+            ulaz: { type: "object", description: "Isti ulazni podaci kao za alat kalkulacija_* (širina, materijali, marža, količina/nalog, lepak/lak, kaширanje, štampa, dorade…). PRENESI SVE podatke iz razgovora, ne samo deo." },
         },
         opisPlana: (a) => `Sačuvaj kalkulaciju (${a.tip || "?"}) „${a.naziv || "bez naziva"}"${a.kupac ? " — kupac " + a.kupac : ""}`,
         async izvrsi(a) {
@@ -1935,6 +1936,12 @@ export const ALATI = {
             const naziv = T(a.naziv), kupac = T(a.kupac);
             if (!naziv || !kupac) return { ok: false, poruka: "Fale naziv i kupac — bez njih se kalkulacija ne čuva." };
             const u = a.ulaz || {};
+            // MATERIJALI — otporno na naziv ključa (razni izvori: materijali/slojevi/struktura…).
+            const _mat = (Array.isArray(u.materijali) && u.materijali.length) ? u.materijali
+                : (Array.isArray(u.slojevi) && u.slojevi.length) ? u.slojevi
+                    : (Array.isArray(u.struktura) && u.struktura.length) ? u.struktura
+                        : (Array.isArray(u.materijali_struktura) && u.materijali_struktura.length) ? u.materijali_struktura
+                            : (Array.isArray(u.materijali) ? u.materijali : []);
 
             // Preračunaj ovde, da u bazu ide tačan rezultat (ne prepričan).
             let rez, tabela, red;
@@ -1943,7 +1950,7 @@ export const ALATI = {
                 red = {
                     naziv, kupac, kolicina: N(u.kolicina) || 1000, skart: N(u.skart), marza: N(u.marza),
                     sirina: N(u.sirina), duzina: N(u.duzina), klapna: N(u.klapna), falta: N(u.falta),
-                    materijali: u.materijali || [], rezultati: rez,
+                    materijali: _mat, rezultati: rez,
                 };
             } else if (tip === "tabak" || tip === "tabaci") {
                 rez = kalkulacijaTabaka(u); tabela = "kalkulacije_kese"; // tabak se čuva u kalkulacije_kese sa tip='tabak'
@@ -1951,7 +1958,7 @@ export const ALATI = {
                     tip: "tabak",
                     naziv, kupac, kolicina: N(u.kolicina) || 1000, skart: N(u.skart), marza: N(u.marza),
                     sirina: N(u.sirina), duzina: N(u.duzina), sirina_materijala: N(u.sirinaMaterijala),
-                    materijali: u.materijali || [], rezultati: rez,
+                    materijali: _mat, rezultati: rez,
                 };
             } else if (tip === "polucrevo") {
                 // Polucrevo se čuva u kalkulacije_kese sa tip='polucrevo'; PRAVA kalkulacija polucreva (u.sirina = širina polucreva).
@@ -1963,7 +1970,7 @@ export const ALATI = {
                     skart: N(u.skart), marza: N(u.marza),
                     sirina: N(u.sirina),                                      // širina polucreva (gotova)
                     sirina_materijala: N(u.sirina) > 0 ? (2 * N(u.sirina) + (N(u.falta) || 0)) : null,  // ravna folija (2×širina+falta)
-                    materijali: u.materijali || [], materijali_struktura: u.materijali || [],
+                    materijali: _mat, materijali_struktura: _mat,
                     rezultati: rez,
                 };
             } else if (tip === "spulna" || tip === "špulna") {
@@ -1978,14 +1985,21 @@ export const ALATI = {
                 red = {
                     naziv, kupac, sirina: N(u.sirina), metraza: N(u.metraza) || 1000,
                     nalog: N(u.nalog) || 1, skart: N(u.skart), marza: N(u.marza),
-                    materijali: u.materijali || [], materijali_struktura: u.materijali || [],
+                    materijali: _mat, materijali_struktura: _mat,
                     lepak: u.lepak || [], lak: u.lak || {},
                     kasiranje: u.kasiranje || {}, stampa_cena: N(u.stampaCena), lakiranje_cena: N(u.lakiranjeCena),
                     transport: N(u.transport), pakovanje: N(u.pakovanje), dorada: N(u.dorada),
                     rezultati: rez, izvor: "AI agent",
                 };
             }
-            if (T(a.oznaka)) red.oznaka_upita = T(a.oznaka);
+            // BROJ/OZNAKA UPITA — otporno: ako AI ne prosledi `oznaka` kao gornji parametar,
+            // povuci je iz samog ulaza (razni nazivi koje vrati kalkulacija_iz_mejla / unos korisnika).
+            const _oz = T(a.oznaka) || T(u.oznaka) || T(u.oznaka_upita) || T(u.broj_upita)
+                || T(u.brojUpita) || T(u.upit) || T(u.ponuda_broj) || T(u.broj_ponude);
+            if (_oz) red.oznaka_upita = _oz;
+            // NAPOMENA — upiši je u kalkulaciju ako ju je korisnik dao (razni nazivi).
+            const _nap = T(a.napomena) || T(u.napomena) || T(u.napomene) || T(u.komentar);
+            if (_nap) red.napomena = _nap;
 
             // ── Uskladi `rezultati` sa onim što Lista kalkulacija čita (camelCase + ukupan nalog) ──
             // Core vraća snake_case (konacna_cena, za_ceo_nalog.vrednost…), a lista traži
