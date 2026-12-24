@@ -707,6 +707,8 @@ export default function ProductMasterPRO({ db, setDb, setPage, msg }) {
             // Ranije se upisivao i "editKalkulacija" (bez top-level dimenzija) → kalkulacija je išla edit-putanjom
             // i ostavljala dužinu 0 / faltu 50. Zato ga sada BRIŠEMO i upisujemo samo pending template.
             localStorage.removeItem("editKalkulacija");
+            // PRENOS KROZ MEMORIJU (primarno) — radi i kad je localStorage PUN; localStorage ostaje kao rezerva.
+            try { if (typeof window !== "undefined") window.__MAROPACK_PENDING_CALC__ = nextKal; } catch (e) { }
             // Siguran upis — ukloni velike base64 slike ako prekorači localStorage kvotu (kalkulacija ih ne treba).
             (function (key, obj) {
                 const strip = (v) => typeof v === "string" ? (v.length > 1500 && /^data:/i.test(v) ? "" : v) : Array.isArray(v) ? v.map(strip) : (v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, strip(x)])) : v);

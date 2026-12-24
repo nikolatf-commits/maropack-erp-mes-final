@@ -25,9 +25,12 @@ function _lsSafe(key, obj){
 // ===================== V26 TEMPLATE PREFILL HELPERS =====================
 function readPendingTemplateCalculation(expectedTip) {
     try {
-        const raw = localStorage.getItem('maropack_pending_template_calculation');
-        if (!raw) return null;
-        const kal = JSON.parse(raw);
+        let kal = (typeof window !== "undefined" && window.__MAROPACK_PENDING_CALC__) || null;
+            if (!kal) {
+                const raw = localStorage.getItem("maropack_pending_template_calculation");
+                if (!raw) return null;
+                kal = JSON.parse(raw);
+            }
         if ((kal.tip || kal.template?.type) !== expectedTip) return null;
         // VAŽNO: ne brišemo ovde zbog React StrictMode u dev režimu.
         // StrictMode pokrene useEffect dva puta; ako obrišemo localStorage na prvom mount-u,
@@ -82,7 +85,7 @@ export default function KalkulacijaSpulne({ setPage } = {}) {
           }
           if (kal && kal.data && typeof kal.data === 'object') kal = { ...kal.data, ...kal };
         try {
-            localStorage.removeItem('maropack_pending_template_calculation'); // ne dozvoli hijack
+            localStorage.removeItem('maropack_pending_template_calculation'); try{ if(typeof window!=="undefined") window.__MAROPACK_PENDING_CALC__ = null; }catch(e){} // ne dozvoli hijack
             if (realId) setEditId(realId);
             if (kal.naziv) setNaziv(kal.naziv);
             if (kal.kupac) setKupac(kal.kupac);
@@ -189,7 +192,7 @@ export default function KalkulacijaSpulne({ setPage } = {}) {
         const tpl = readPendingTemplateCalculation('spulna');
         if (!tpl) return;
         try {
-            const rawMeta = JSON.parse(localStorage.getItem('maropack_pending_template_calculation') || '{}');
+            const rawMeta = (typeof window !== "undefined" && window.__MAROPACK_PENDING_CALC__) || JSON.parse(localStorage.getItem('maropack_pending_template_calculation') || '{}');
             setSourceLink({ product_master_id: rawMeta.product_master_id || tpl.product_master_id || null, template_id: rawMeta.template_id || rawMeta.source_template_id || null, product_template_id: rawMeta.product_template_id || rawMeta.source_template_id || null, template_version: rawMeta.template_version || tpl.template_version || 'V25', template_locked: !!rawMeta.template_locked || !!tpl.template_locked, operacije: rawMeta.operacije || [] });
         } catch {}
         const sp = tpl.spulna || {};

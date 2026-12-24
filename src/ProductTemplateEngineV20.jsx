@@ -3675,13 +3675,20 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                 // čekirane tehničke opcije). Tako se ne gubi ono što kalkulacija ne zna (pozicije,
                 // štampa, dizajn, perforacija…) i „Sačuvaj izmene" ide na PRAVI proizvod.
                 let baza = null, bazaId = null;
-                // (Za sada samo KESA — kalkulacija kese šalje tačno ona polja koja templejt kese čita.)
-                const izKalkKese = !!payload.fromCalc && tip === "kesa";
-                if (izKalkKese) {
+                // SVI TIPOVI: kad kalkulacija potiče od postojećeg proizvoda, povuci njegov SAČUVANI
+                // templejt kao OSNOVU i preko nje upiši podatke iz kalkulacije — tako se NE gube
+                // štampa/dizajn, perforacija, pozicije, mašina i ostalo što kalkulacija ne zna.
+                // (Ranije je radilo samo za kesu.) Funkcija nadjiProizvodZaPrenos je generička (po id/
+                // template_id/product_master_id), pa radi za foliju, tabak, polučrevo i špulnu isto.
+                const izKalk = !!payload.fromCalc;
+                if (izKalk) {
                     const red = await nadjiProizvodZaPrenos(t, payload);
                     if (red) {
-                        const std = red.standardi || {}, rec = std.record || {};
-                        const d = rec.data || (red.res && red.res.template) || null;
+                        // Pun templejt u bazi stoji u (redom): data → template → res.template → standardi.record.data
+                        const d = red.data || red.template
+                            || (red.res && (red.res.template || red.res.templejt))
+                            || (red.standardi && red.standardi.record && red.standardi.record.data)
+                            || null;
                         if (d && typeof d === "object") { baza = clone(d); bazaId = red.id; }
                     }
                 }
@@ -3706,7 +3713,9 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                         ...t,
                         [tip]: deepMergeForma(form?.[tip] || {}, t[tip] || {}),
                         // iz kalkulacije stiže product_master_id (tekst) — to NIJE id reda u bazi
-                        db_id: izKalkKese ? ((Number.isInteger(nId) && nId > 0) ? nId : null) : (payload.product_id || t.db_id || null),
+                        // Iz kalkulacije stiže product_master_id (TEKST) — to NIJE id reda u bazi, pa ne sme u db_id
+                        // (inače „Sačuvaj izmene" gađa pogrešno). Bez pronađene osnove: samo pravi INTEGER id, inače null (snima se kao nov).
+                        db_id: izKalk ? ((Number.isInteger(nId) && nId > 0) ? nId : null) : (payload.product_id || t.db_id || null),
                         template_locked: true
                     };
                 }
@@ -3900,6 +3909,8 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
         let existing = [];
         try { existing = JSON.parse(localStorage.getItem("maropack_template_kalkulacije") || "[]"); } catch (e) { existing = []; }
         lsSetSafe("maropack_template_kalkulacije", [kalSlim, ...existing].slice(0, 20)); // drži samo poslednjih 20
+        // PRENOS KROZ MEMORIJU (primarno) — radi i kad je localStorage PUN; localStorage ostaje kao rezerva.
+        try { if (typeof window !== "undefined") window.__MAROPACK_PENDING_CALC__ = kalSlim; } catch (e) { }
         lsSetSafe("maropack_pending_template_calculation", kalSlim);
         if (setDb) setDb(prev => ({ ...prev, kalkulacije: [kal, ...(prev?.kalkulacije || [])] }));
         // u bazu: tabela kalkulacije (slojevi iz templejta -> materijali_struktura, ceo form -> data)
@@ -3922,7 +3933,11 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
             }]).select();
             if (error) throw error;
             const novId = data && data[0] && data[0].id;
-            if (novId) lsSetSafe("maropack_pending_template_calculation", { ...kalSlim, kalkulacija_id: novId, db_id: novId });
+            if (novId) {
+                const kalId = { ...kalSlim, kalkulacija_id: novId, db_id: novId };
+                try { if (typeof window !== "undefined") window.__MAROPACK_PENDING_CALC__ = kalId; } catch (e) { }
+                lsSetSafe("maropack_pending_template_calculation", kalId);
+            }
             msg && msg("Kalkulacija sačuvana u bazu i otvorena u kalkulatoru");
         } catch (e) {
             msg && msg("Kalkulacija nije sačuvana u bazu: " + (e?.message || e), "err");

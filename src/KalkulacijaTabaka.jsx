@@ -205,9 +205,12 @@ export default function KalkulacijaTabaka({ setPage }) {
     useEffect(() => {
         try {
             if (localStorage.getItem('maropack_edit_kalk_tabak') || localStorage.getItem('editKalkulacija')) return;
-            const raw = localStorage.getItem('maropack_pending_template_calculation');
-            if (!raw) return;
-            const kal = JSON.parse(raw);
+            let kal = (typeof window !== "undefined" && window.__MAROPACK_PENDING_CALC__) || null;
+            if (!kal) {
+                const raw = localStorage.getItem("maropack_pending_template_calculation");
+                if (!raw) return;
+                kal = JSON.parse(raw);
+            }
             if ((kal.tip || kal.template?.type) !== 'tabak') return;
             const tpl = kal.template || kal.data || kal.kalkulator_prefill || {};
             const tb = tpl.tabak || {};

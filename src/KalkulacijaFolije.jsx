@@ -237,9 +237,13 @@ function normalizeExcelLepakRow(row, index) {
 
 function readPendingTemplateCalculation(expectedTip) {
     try {
-        const raw = localStorage.getItem("maropack_pending_template_calculation");
-        if (!raw) return null;
-        const kal = JSON.parse(raw);
+        // MEMORIJA prvo (radi i kad je localStorage pun), pa localStorage kao rezerva.
+        let kal = (typeof window !== "undefined" && window.__MAROPACK_PENDING_CALC__) || null;
+        if (!kal) {
+            const raw = localStorage.getItem("maropack_pending_template_calculation");
+            if (!raw) return null;
+            kal = JSON.parse(raw);
+        }
         if ((kal.tip || kal.template?.type) !== expectedTip) return null;
         // VAŽNO: ne brišemo ovde zbog React StrictMode u dev režimu.
         // StrictMode pokrene useEffect dva puta; ako obrišemo localStorage na prvom mount-u,
@@ -318,7 +322,7 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
         const tpl = readPendingTemplateCalculation("folija");
         if (!tpl) return;
         try {
-            const rawMeta = JSON.parse(localStorage.getItem("maropack_pending_template_calculation") || "{}");
+            const rawMeta = (typeof window !== "undefined" && window.__MAROPACK_PENDING_CALC__) || JSON.parse(localStorage.getItem("maropack_pending_template_calculation") || "{}");
             setSourceLink({
                 product_master_id: rawMeta.product_master_id || tpl.product_master_id || null,
                 template_id: rawMeta.template_id || rawMeta.source_template_id || null,
@@ -442,7 +446,7 @@ export default function KalkulacijaFolijeSmart({ setPage } = {}) {
 
                 // Otvaranje sačuvane kalkulacije je merodavno: očisti eventualni stari template
                 // prefill da ne hijack-uje ovaj ili sledeći izbor.
-                localStorage.removeItem("maropack_pending_template_calculation");
+                localStorage.removeItem("maropack_pending_template_calculation"); try{ if(typeof window!=="undefined") window.__MAROPACK_PENDING_CALC__ = null; }catch(e){}
 
                 // Popuni sve podatke - KONVERTUJ U BROJEVE! Širina se učitava BEZUSLOVNO
                 // (i kad je 0) da ne zadrži vrednost prethodno otvorene kalkulacije.
