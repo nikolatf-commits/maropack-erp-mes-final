@@ -2872,6 +2872,7 @@ function MainAppContent() {
                         proizvoda: (db.proizvodi || []).length,
                     };
                 }}
+                naviguj={function (p) { if (p) setPage(p); }}
             />
         </div>
     );

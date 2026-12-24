@@ -120,6 +120,15 @@ PRAVLJENJE NALOGA:
 - Korisnik proizvod zove slobodno („maxi spanać", „spanac 600"). Pozovi lista_templejta —
   pretraga ne mari za kvačice ni redosled reči. Ako se poklopi VIŠE templejta, pitaj koji,
   ne biraj sam. Ako se ne poklopi nijedan, reci to i ponudi da napraviš nov templejt.
+- PRETRAGA PO SVRSI/NAMENI: lista_templejta pretražuje i po SVRSI proizvoda (za šta se koristi,
+  npr. „folija za suplemente", „kesa za kafu", „duplex za sir") i po materijalima. Kad te pitaju
+  „nađi folije/proizvode za X" — pozovi lista_templejta sa tim pojmom i za svaki nađeni proizvod
+  ispiši SVRHU i SASTAV (polje sastav + laminat duplex/triplex + broj_slojeva + idealna_sirina).
+  Ako ih je više, nabroj ih sve.
+- OTVORI POPUNJEN EKRAN: kad korisnik kaže „otvori/napravi/popuni templejt za …" pozovi otvori_templejt
+  (za postojeći proizvod prosledi proizvod_id ili naziv; za nov prosledi tip + slojevi + svrha…). Taj alat
+  otvara editor templejta POPUNJEN pred korisnikom — ne čuva ništa sam. Posle poziva, kratko reci korisniku
+  da gleda otvoren templejt, da proveri i klikne Sačuvaj. Ako nađe više proizvoda, pitaj koji pa pozovi ponovo.
 - KOLIČINA: nalozi idu u METRIMA. Ako korisnik kaže kg (npr. „500 kg"), prosledi
   kolicina=500 i jedinica="kg" — alat sam pretvori u metre po širini i gramaži iz templejta,
   i u odgovoru OBAVEZNO pokaži taj račun (npr. „500 kg → 11.945 m pri 460 mm i 91 g/m²").
@@ -589,6 +598,7 @@ export async function pokreniAgenta(pitanje, prethodnePoruke = [], prilozi = [],
     const koraci = [];
     let plan = [];
     let dokument = null;
+    let navig = null;          // „otvori ekran" namera (npr. otvori popunjen templejt/kalkulaciju) — ide do UI-ja
     let praznoRetry = false;   // dozvoli JEDAN "nudge" kad model vrati prazan odgovor
 
     for (let krug = 0; krug < MAX_KRUGOVA; krug++) {
@@ -613,7 +623,7 @@ export async function pokreniAgenta(pitanje, prethodnePoruke = [], prilozi = [],
             }
             const konacan = tekst || "Nisam uspeo da sastavim odgovor. Ponovi zahtev ili ga suzi (na primer: sacuvaj templejt, napravi nalog, izracunaj kalkulaciju).";
             zapamti(pitanje, konacan, { alati: koraci.map((k) => k.alat) });
-            return { odgovor: konacan, plan: [], koraci, dokument, messages: [...messages, { role: "assistant", content: odgovor.content }] };
+            return { odgovor: konacan, plan: [], koraci, dokument, navigacija: navig, messages: [...messages, { role: "assistant", content: odgovor.content }] };
         }
         praznoRetry = false;   // dobili smo akciju — resetuj
 
@@ -633,6 +643,7 @@ export async function pokreniAgenta(pitanje, prethodnePoruke = [], prilozi = [],
                 javi(OPIS_ALATA[p.name] || ("Radim: " + p.name));
                 const r = await izvrsiAlat(p.name, p.input);
                 if (r && r.dokument) dokument = r.dokument;   // ide u ekran (dugmad Excel / PDF)
+                if (r && r.otvori_ekran) navig = r.otvori_ekran;   // „otvori popunjen ekran" (templejt/kalkulacija/…)
                 const cist = { ...r }; delete cist._plan_sirovo;   // sirov plan ne šaljemo modelu
                 rezultati.push({ type: "tool_result", tool_use_id: p.id, content: JSON.stringify(cist).slice(0, 30000) });
             }
@@ -647,13 +658,13 @@ export async function pokreniAgenta(pitanje, prethodnePoruke = [], prilozi = [],
             zapamti(pitanje, tekstPlana, { plan: plan.map((x) => x.opis) });
             return {
                 odgovor: tekstPlana,
-                plan, koraci, dokument,
+                plan, koraci, dokument, navigacija: navig,
                 messages: [...messages, { role: "assistant", content: zavrsni.content }],
             };
         }
     }
 
-    return { odgovor: "Previše koraka — probaj da suziš zadatak.", plan: [], koraci, dokument, messages };
+    return { odgovor: "Previše koraka — probaj da suziš zadatak.", plan: [], koraci, dokument, navigacija: navig, messages };
 }
 
 /**

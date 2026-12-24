@@ -227,6 +227,8 @@ export function templejtIz(prod) {
         naziv: prod.naziv || prod.name || t.naziv || t.prod || t.proizvod || "",
         tip,
         kupac: prod.kupac || t.kupac || "",
+        // Svrha proizvoda (za šta se koristi) — iz templejta; koristi se za AI pretragu „folija za X".
+        svrha: T(t.svrha || grana.svrha || prod.svrha || ""),
         idealna_sirina: N(t.idealnaSirinaMaterijala || grana.idealnaSirinaMaterijala || t.idealna_sirina || prod.sir),
         slojevi: layers.map((l) => ({
             vrsta: T(l.vrsta), pod_vrsta: T(l.pod_vrsta),
@@ -414,17 +416,88 @@ export const ALATI = {
 
     lista_templejta: {
         cita: true,
-        opis: "Spisak sačuvanih templejta (proizvoda) iz baze. Koristi da nađeš proizvod po nazivu.",
-        ulaz: { naziv: { type: "string", description: "Deo naziva za pretragu, npr. SPANAC" } },
+        opis: "Spisak sacuvanih templejta (proizvoda) iz baze. Pretraga ide po NAZIVU, KUPCU, SVRSI proizvoda (za sta se koristi - npr. 'folija za suplemente', 'kesa za kafu', 'duplex za sir') I po MATERIJALIMA u sastavu. Za svaki proizvod vraca SVRHU i SASTAV (slojevi: materijal + debljina, laminat duplex/triplex, broj slojeva, idealna sirina). Koristi kad te pitaju 'nadji folije/proizvode za X' ili kad treba ispisati sastav materijala.",
+        ulaz: { naziv: { type: "string", description: "Pojam za pretragu - deo naziva, kupca, SVRHE (npr. 'suplementi', 'za kafu', 'za sir') ili materijala (npr. 'PET', 'duplex'). Prazno = svi." } },
         async izvrsi({ naziv }) {
             const p = await sve("proizvodi");
-            const f = naziv ? p.filter((x) => sadrziSveReci((x.naziv || x.name || "") + " " + (x.kupac || ""), naziv)) : p;
+            const razradi = (x) => {
+                const t = templejtIz(x);
+                const sastav = t.slojevi.map((l) => [l.vrsta, l.oznaka, l.debljina ? l.debljina + "µm" : ""].filter(Boolean).join(" ")).join(" · ");
+                return { t, sastav };
+            };
+            const f = naziv
+                ? p.filter((x) => { const { t, sastav } = razradi(x); return sadrziSveReci([x.naziv || x.name || "", x.kupac || "", t.svrha || "", sastav].join(" "), naziv); })
+                : p;
             return {
                 nadjeno: f.length,
                 proizvodi: f.slice(0, 25).map((x) => {
-                    const t = templejtIz(x);
-                    return { id: x.id, naziv: t.naziv, tip: t.tip, idealna_sirina: t.idealna_sirina, broj_slojeva: t.slojevi.length };
+                    const { t, sastav } = razradi(x);
+                    const laminat = t.slojevi.length >= 4 ? "kvadriplex" : t.slojevi.length === 3 ? "triplex" : t.slojevi.length === 2 ? "duplex" : "monofilm";
+                    return { id: x.id, naziv: t.naziv, tip: t.tip, kupac: t.kupac, svrha: t.svrha, laminat, broj_slojeva: t.slojevi.length, sastav, idealna_sirina: t.idealna_sirina };
                 }),
+            };
+        },
+    },
+
+    otvori_templejt: {
+        cita: true,
+        opis: "OTVARA ekran editora templejta (proizvoda) POPUNJEN, da ga korisnik gleda i dovrsi/sacuva. NE cuva nista sam. Koristi kad korisnik kaze 'otvori/napravi/popuni templejt za ...'. Dva nacina: (1) POSTOJECI proizvod - prosledi proizvod_id ILI naziv (ime/kupac/svrha) pa otvara njegov sacuvani templejt popunjen; (2) NOV templejt - prosledi tip (folija/kesa/tabak/polucrevo/spulna) i opciono naziv, kupac, svrha, idealna_sirina i slojevi [{vrsta, debljina, oznaka}] pa otvara nov editor sa tim poljima. Ako naziv pronadje VISE proizvoda, vrati listu i pitaj korisnika koji. Posle otvaranja reci korisniku da proveri i klikne Sacuvaj.",
+        ulaz: {
+            proizvod_id: { type: "string", description: "ID postojeceg proizvoda (preskace pretragu)." },
+            naziv: { type: "string", description: "Deo naziva/kupca/svrhe za pronalazak POSTOJECEG proizvoda." },
+            tip: { type: "string", description: "Za NOV templejt: folija | kesa | tabak | polucrevo | spulna." },
+            kupac: { type: "string", description: "Za NOV templejt: kupac." },
+            svrha: { type: "string", description: "Za NOV templejt: svrha (za sta se koristi)." },
+            idealna_sirina: { type: "number", description: "Za NOV templejt: idealna sirina materijala (mm)." },
+            slojevi: { type: "array", items: { type: "object" }, description: "Za NOV templejt: [{vrsta, debljina, oznaka}]." },
+        },
+        async izvrsi(a = {}) {
+            const p = await sve("proizvodi");
+            let prod = null;
+            if (T(a.proizvod_id)) prod = p.find((x) => String(x.id) === String(a.proizvod_id)) || null;
+            if (!prod && T(a.naziv)) {
+                const f = p.filter((x) => {
+                    const t = templejtIz(x);
+                    const sastav = t.slojevi.map((l) => [l.vrsta, l.oznaka, l.debljina].filter(Boolean).join(" ")).join(" ");
+                    return sadrziSveReci([x.naziv || x.name || "", x.kupac || "", t.svrha || "", sastav].join(" "), a.naziv);
+                });
+                if (f.length === 1) prod = f[0];
+                else if (f.length > 1) return {
+                    vise_rezultata: f.slice(0, 10).map((x) => { const t = templejtIz(x); return { id: x.id, naziv: t.naziv, kupac: t.kupac, svrha: t.svrha }; }),
+                    poruka: "Nadjeno vise proizvoda — pitaj korisnika koji, pa pozovi ponovo sa proizvod_id.",
+                };
+            }
+            if (prod) {
+                const t = templejtIz(prod);
+                return {
+                    otvori_ekran: {
+                        page: "template_engine",
+                        pending_template: {
+                            product_id: prod.id, product_id_any: prod.id,
+                            template_id: prod.template_id || null, product_master_id: prod.product_master_id || null,
+                            lite: { type: t.tip, naziv: t.naziv, kupac: t.kupac, sifra: prod.sifra || "" },
+                        },
+                    },
+                    poruka: "Otvaram templejt: " + (t.naziv || "") + " — proveri i klikni Sacuvaj.",
+                    proizvod: { id: prod.id, naziv: t.naziv, svrha: t.svrha },
+                };
+            }
+            // NOV templejt (od nule)
+            const tip = String(a.tip || "folija").toLowerCase();
+            if (!["folija", "kesa", "tabak", "polucrevo", "spulna"].includes(tip)) return { greska: "Nepoznat tip. Dozvoljeno: folija, kesa, tabak, polucrevo, spulna." };
+            const slojevi = Array.isArray(a.slojevi) ? a.slojevi.map((l) => ({
+                vrsta: T(l.vrsta), pod_vrsta: T(l.pod_vrsta),
+                oznaka_materijala: T(l.oznaka || l.oznaka_materijala), oznaka: T(l.oznaka || l.oznaka_materijala),
+                debljina: (l.debljina != null ? String(l.debljina) : ""),
+            })).filter((l) => l.vrsta) : [];
+            const templateObj = {
+                type: tip, naziv: T(a.naziv), kupac: T(a.kupac), svrha: T(a.svrha),
+                idealnaSirinaMaterijala: (a.idealna_sirina != null ? String(a.idealna_sirina) : ""),
+                [tip]: { layers: slojevi },
+            };
+            return {
+                otvori_ekran: { page: "template_engine", pending_template: { template: templateObj } },
+                poruka: "Otvaram NOV templejt (" + tip + ") popunjen — proveri, dopuni i klikni Sacuvaj.",
             };
         },
     },
@@ -438,7 +511,7 @@ export const ALATI = {
             if (error) throw new Error(error.message);
             if (!data) return { greska: "Proizvod nije nađen." };
             const t = templejtIz(data);
-            return { id: data.id, naziv: t.naziv, tip: t.tip, idealna_sirina: t.idealna_sirina, slojevi: t.slojevi, stampa: t.stampa, kasiranje: t.kasiranje };
+            return { id: data.id, naziv: t.naziv, tip: t.tip, kupac: t.kupac, svrha: t.svrha, idealna_sirina: t.idealna_sirina, slojevi: t.slojevi, stampa: t.stampa, kasiranje: t.kasiranje };
         },
     },
 

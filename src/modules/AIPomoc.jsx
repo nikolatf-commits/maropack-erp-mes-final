@@ -246,7 +246,7 @@ const _chatStore = {
 };
 _chatStore._ucitaj();
 
-export default function AIPomoc({ ekran = "Aplikacija", kontekst = null, naslov = "Pitaj AI" }) {
+export default function AIPomoc({ ekran = "Aplikacija", kontekst = null, naslov = "Pitaj AI", naviguj = null }) {
     const prikazi = useJedinaInstanca();
     // Deljeno + trajno (preko _chatStore) — isti razgovor na svim ekranima.
     const [, _osveziChat] = useState(0);
@@ -389,6 +389,13 @@ export default function AIPomoc({ ekran = "Aplikacija", kontekst = null, naslov 
             setPoruke((p) => [...p, { od: "ai", tekst: r.odgovor, koraci: r.koraci }]);
             setIstorija(r.messages || []);
             if (r.plan?.length) setPlan(r.plan);
+            // „OTVORI EKRAN" namera iz AI-ja: ubaci podatke u memoriju (čitači ekrana ih prvo gledaju)
+            // i prebaci korisnika na taj ekran, da gleda popunjen templejt/kalkulaciju.
+            if (r.navigacija && r.navigacija.page) {
+                try { if (r.navigacija.pending_template) window.__MAROPACK_PENDING_TEMPLATE__ = r.navigacija.pending_template; } catch (e) { }
+                try { if (r.navigacija.pending_calc) window.__MAROPACK_PENDING_CALC__ = r.navigacija.pending_calc; } catch (e) { }
+                try { if (typeof naviguj === "function") naviguj(r.navigacija.page); } catch (e) { }
+            }
             // Logovanje korišćenja AI-ja (ko / kada / šta pita / na kom ekranu).
             try {
                 let ime = "";
