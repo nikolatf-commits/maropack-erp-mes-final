@@ -673,12 +673,7 @@ export default function ProductMasterPRO({ db, setDb, setPage, msg }) {
         };
         // PRENOS KROZ MEMORIJU (radi i kad je localStorage PUN — čest uzrok da se template „ne otvori").
         try { if (typeof window !== "undefined") window.__MAROPACK_PENDING_TEMPLATE__ = ref; } catch (e) { }
-        const ok = lsSetSafePM("maropack_pending_template_edit", ref);
-        // Krajnji fallback: ako čak i mala referenca ne prođe, očisti bloat i pokušaj ponovo.
-        if (!ok) {
-            try { localStorage.removeItem("maropack_template_kalkulacije"); } catch (e) { }
-            try { localStorage.setItem("maropack_pending_template_edit", JSON.stringify(ref)); } catch (e) { }
-        }
+        // BEZ localStorage-a: prenos ide kroz memoriju (window) — Template Engine je čita prvu.
         msg && msg("Template je pripremljen za otvaranje iz Baze proizvoda");
         zabeleziIstoriju(product, "Otvoren template", product.naziv);
         setPage && setPage("template_engine");

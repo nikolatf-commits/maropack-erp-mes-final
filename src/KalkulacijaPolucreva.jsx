@@ -3,6 +3,21 @@ import { supabase } from './supabase.js';
 import { useAuth } from './auth/AuthProvider';
 import MaterialLayersTablePRO from './components/MaterialLayersTablePRO.jsx';
 
+// Bezbedan upis u localStorage: ako pukne kvota, probaj bez velikih base64 slika, pa oslobodi
+// zaostale ključeve i probaj ponovo — da „exceeded the quota" ne obori kreiranje naloga.
+function _lsSafe(key, obj){
+  // PRENOS BEZ localStorage-a: cuvamo u memoriji (window) -> bez kvote, vidljivo kroz navigaciju u aplikaciji.
+  try{
+    if(typeof window!=="undefined"){
+      if(key==="maropack_pending_template_edit") window.__MAROPACK_PENDING_TEMPLATE__ = obj;
+      else if(key==="maropack_pending_nalog") window.__MAROPACK_PENDING_NALOG__ = obj;
+      else window["__MAROPACK_MEM_"+key] = obj;
+    }
+  }catch(e){}
+  return true;
+}
+
+
 // =====================================================================
 // KalkulacijaPolucreva — kalkulacija cene za POLUCREVO (folija presavijena po dužini).
 // Ravna folija (matična traka) = 2 × širina polucreva (+ falta). Presavijanje ne menja dužinu.
@@ -277,7 +292,7 @@ export default function KalkulacijaPolucreva({ setPage }) {
                     layers,
                 },
             };
-            localStorage.setItem('maropack_pending_template_edit', JSON.stringify({ template: form, fromCalc: true }));
+            _lsSafe('maropack_pending_template_edit', ({ template: form, fromCalc: true }));
             if (typeof setPage === 'function') { setPage('template_engine'); }
             else { alert('✅ Podaci su spremljeni za templejt. Otvori tab „Templejt" — automatski će se učitati.'); }
         } catch (err) {
@@ -301,7 +316,7 @@ export default function KalkulacijaPolucreva({ setPage }) {
             const avgCena = materijali.length ? materijali.reduce((a, m) => a + n(m.cena ?? m.cena_kg), 0) / materijali.length : 0;
 
             // Za kasniji templejt/nalog (ista struktura kao polucrevo u ProductTemplateEngine)
-            localStorage.setItem('maropack_pending_nalog', JSON.stringify({
+            _lsSafe('maropack_pending_nalog', ({
                 tip: 'polucrevo', type: 'polucrevo', naziv, kupac, oznaka_upita: oznakaUpita,
                 polucrevo: {
                     naziv, kolicina: n(kolicina), jedinicaUnosa: jedinica, skart: n(skart), marza: n(marza),

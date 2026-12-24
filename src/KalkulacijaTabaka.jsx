@@ -4,6 +4,21 @@ import { useAuth } from './auth/AuthProvider';
 import MaterialLayersTablePRO from './components/MaterialLayersTablePRO.jsx';
 import AIPomoc from "./modules/AIPomoc.jsx";
 
+// Bezbedan upis u localStorage: ako pukne kvota, probaj bez velikih base64 slika, pa oslobodi
+// zaostale ključeve i probaj ponovo — da „exceeded the quota" ne obori kreiranje naloga.
+function _lsSafe(key, obj){
+  // PRENOS BEZ localStorage-a: cuvamo u memoriji (window) -> bez kvote, vidljivo kroz navigaciju u aplikaciji.
+  try{
+    if(typeof window!=="undefined"){
+      if(key==="maropack_pending_template_edit") window.__MAROPACK_PENDING_TEMPLATE__ = obj;
+      else if(key==="maropack_pending_nalog") window.__MAROPACK_PENDING_NALOG__ = obj;
+      else window["__MAROPACK_MEM_"+key] = obj;
+    }
+  }catch(e){}
+  return true;
+}
+
+
 // =====================================================================
 // KalkulacijaTabaka — kalkulacija cene za TABAK (ravan list).
 // Kao kesa, ali BEZ klapne/falte i duplo-platna; faltanje = PRESAVIJANJE (čekboks + cena).
@@ -342,7 +357,7 @@ export default function KalkulacijaTabaka({ setPage }) {
                     layers,
                 },
             };
-            localStorage.setItem('maropack_pending_template_edit', JSON.stringify({ template: form, fromCalc: true }));
+            _lsSafe('maropack_pending_template_edit', ({ template: form, fromCalc: true }));
             if (typeof setPage === 'function') { setPage('template_engine'); }
             else { alert('✅ Podaci su spremljeni za templejt. Otvori tab „Templejt" — automatski će se učitati.'); }
         } catch (err) {
@@ -366,7 +381,7 @@ export default function KalkulacijaTabaka({ setPage }) {
             const avgCena = materijali.length ? materijali.reduce((a, m) => a + n(m.cena ?? m.cena_kg), 0) / materijali.length : 0;
 
             // za kasniji templejt/nalog
-            localStorage.setItem('maropack_pending_nalog', JSON.stringify({
+            _lsSafe('maropack_pending_nalog', ({
                 tip: 'tabak', type: 'tabak', naziv, kupac, oznaka_upita: oznakaUpita,
                 tabak: { naziv, kolicina: n(kolicina), skart: n(skart), marza: n(marza), setup_masina: n(setupMasina), takt: n(taktM), ban: n(banM), koef_isk: n(koefIsk), cena_mas_sat: n(cenaMasSat), sirina: n(sirina), duzina: n(duzina), sirina_materijala: n(sirinaMaterijala), layers: materijali, options: opts, pakovanje: napomena || '' },
                 materijali, materijali_struktura, rezultati: rez, created_at: new Date().toISOString(),

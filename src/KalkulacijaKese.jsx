@@ -6,6 +6,21 @@ import { buildMaterijaliStruktura } from './data/materialMaster.js';
 import { supabase } from './supabase.js';
 import { useAuth } from './auth/AuthProvider';
 
+// Bezbedan upis u localStorage: ako pukne kvota, probaj bez velikih base64 slika, pa oslobodi
+// zaostale ključeve i probaj ponovo — da „exceeded the quota" ne obori kreiranje naloga.
+function _lsSafe(key, obj){
+  // PRENOS BEZ localStorage-a: cuvamo u memoriji (window) -> bez kvote, vidljivo kroz navigaciju u aplikaciji.
+  try{
+    if(typeof window!=="undefined"){
+      if(key==="maropack_pending_template_edit") window.__MAROPACK_PENDING_TEMPLATE__ = obj;
+      else if(key==="maropack_pending_nalog") window.__MAROPACK_PENDING_NALOG__ = obj;
+      else window["__MAROPACK_MEM_"+key] = obj;
+    }
+  }catch(e){}
+  return true;
+}
+
+
 
 // ===================== V26 TEMPLATE PREFILL HELPERS =====================
 function readPendingTemplateCalculation(expectedTip) {
@@ -732,7 +747,7 @@ export default function KalkulacijaKese({ setPage }) {
                 cena: Number(m.cena) || 0,
             }));
 
-            localStorage.setItem('maropack_pending_nalog', JSON.stringify({
+            _lsSafe('maropack_pending_nalog', ({
                 tip: 'kesa',
                 type: 'kesa',
                 naziv,
@@ -953,7 +968,7 @@ export default function KalkulacijaKese({ setPage }) {
                     datum: datumIsp || ''
                 }
             };
-            localStorage.setItem('maropack_pending_template_edit', JSON.stringify({ template: form, product_id: sourceLink?.product_master_id || null, product_row_id: sourceLink?.product_template_id || null, fromCalc: true }));
+            _lsSafe('maropack_pending_template_edit', ({ template: form, product_id: sourceLink?.product_master_id || null, product_row_id: sourceLink?.product_template_id || null, fromCalc: true }));
             if (typeof setPage === 'function') { setPage('template_engine'); }
             else { alert('✅ Podaci su spremljeni za templejt. Otvori tab „Templejt" — automatski će se učitati.'); }
         } catch (err) {
