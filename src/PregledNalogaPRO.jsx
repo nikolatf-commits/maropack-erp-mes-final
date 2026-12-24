@@ -464,6 +464,26 @@ export default function PregledNalogaPRO({ brojNaloga, kalkulacijaId, nalozi: na
             }
         }
 
+        // Ako je OVA operacija rezanje/perforacija, a nalog ima formatiranje ISPRED —
+        // prosledi ciljnu širinu formatiranja (izlaz, npr. 500) da je rezanje uzme kao ulaz,
+        // umesto matične rolne. Ne dira naloge bez formatiranja.
+        if (zaTab === "perforacija_rezanje" || zaTab === "rezanje") {
+            try {
+                const fN = (nalozi || []).find((n) => nalogType(n) === "formatiranje");
+                if (fN) {
+                    let fp = fN.parametri; if (typeof fp === "string") { try { fp = JSON.parse(fp); } catch (e) { fp = {}; } }
+                    let plan = (fp && Array.isArray(fp.formatiranje)) ? fp.formatiranje
+                        : (Array.isArray(fN.formatiranje) ? fN.formatiranje : []);
+                    if (!plan.length && fN.parametri_operacije) {
+                        let po = fN.parametri_operacije; if (typeof po === "string") { try { po = JSON.parse(po); } catch (e) { po = null; } }
+                        if (po && Array.isArray(po.formatiranje)) plan = po.formatiranje;
+                    }
+                    const cilj = (plan && plan[0]) ? Number(plan[0].ciljna_sirina) : 0;
+                    if (cilj > 0) aktivni._formatCiljna = cilj;
+                }
+            } catch (e) { /* bez prekida */ }
+        }
+
         return aktivni;
     }
 

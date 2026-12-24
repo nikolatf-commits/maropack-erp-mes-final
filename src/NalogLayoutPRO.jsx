@@ -187,6 +187,21 @@ function buildD(nalog) {
         }
     }
 
+    // FORMATIRANJE → REZANJE: ako je ISPRED rezanja bilo formatiranje, ulazna širina je IZLAZ
+    // formatiranja (ciljna, npr. 500), a NE matična rolna (1000). RUČNO uneta širina
+    // (rz.sirinaMaterijala) i dalje ima prednost. PregledNalogaPRO prosleđuje nalog._formatCiljna.
+    const _formCiljna = num(nalog._formatCiljna) || 0;
+    if (_formCiljna > 0 && !num(rz.sirinaMaterijala)) {
+        sirinaMat = _formCiljna;
+        // Ako broj traka nije zadat, izračunaj ga iz širine ÷ širine trake (npr. 500 ÷ 150 = 3).
+        if (!lanes.length && num(rz.sirinaTrake) > 0) {
+            const _nt = Math.floor(sirinaMat / num(rz.sirinaTrake));
+            if (_nt >= 1) lanes = Array.from({ length: _nt }, function () { return num(rz.sirinaTrake); });
+        }
+        usedW = lanes.reduce(function (s, x) { return s + x; }, 0);
+        otpad = num(rz.otpad) || Math.max(0, sirinaMat - usedW);
+    }
+
     // ---- OBRACUN (ispravljeno) ----
     // `kolicina` = metri GOTOVE TRAKE. Rezanje NE skracuje duzinu - multiplicira je po traci.
     // Zato je maticna rolna N puta KRACA, i po njoj se racuna kilaza.
@@ -354,7 +369,7 @@ function buildD(nalog) {
                 ? ((num(t.dimenzijaSirina) || "?") + " × " + num(t.dimenzijaDuzina) + " mm")
                 : ((num(t.dimenzijaSirina) || "?") + " mm × " + (eDuzinaRolne ? (fmtN(eDuzinaRolne) + " m rolna") : "?"))),
         kom: (jedinica === "kom" && zadatoV) ? zadatoV : (od.kom || t.porucenaKolicinaKom || nalog.kom || (komUkupno || "—")),
-        kolicina, sirinaMat, kgF, LAY, TOTu, boje,
+        kolicina, sirinaMat, kgF, LAY, TOTu, boje, formatCiljna: _formCiljna,
         // Širina ŠTAMPE (mm) za potrošnju boje — koliko je motiv širok preko materijala.
         // Ako nije uneta → koristi se širina materijala (normalni nalozi pune celu širinu).
         // Kod montaže / pomerenog motiva upiše se stvarna širina štampe (manja od materijala).
@@ -1368,7 +1383,9 @@ function pLak(D) {
 function pRez(D) {
     const c = COLp; const lanes = D.rez.lanes.length ? D.rez.lanes : Array.from({ length: D.rez.brojTraka || 0 }, function () { return D.rez.sirinaTrake; });
     const _rSir = (Array.isArray(D.rolne) ? D.rolne : []).map(function (r) { return num(r.sir); }).filter(function (x) { return x > 0; });
-    const _koris = _rSir.length ? Math.max.apply(null, _rSir) : num(D.sirinaMat);
+    // Kad ispred rezanja postoji formatiranje, ulazna širina je IZLAZ formatiranja (D.sirinaMat),
+    // a ne matična rolna — pa ne uzimamo najširu rezervisanu rolnu kao ulaz.
+    const _koris = num(D.formatCiljna) > 0 ? num(D.sirinaMat) : (_rSir.length ? Math.max.apply(null, _rSir) : num(D.sirinaMat));
     const _ulazSir = _koris > num(D.sirinaMat) ? (_koris + ' mm (rolna) ' + (sirImaOtpad(_koris, num(D.sirinaMat) || num(D.idealnaSir)) ? '· idealno ' + (num(D.idealnaSir) || D.sirinaMat) + ' mm' : '')) : (D.sirinaMat + ' mm');
     // Ivični otpad: ima li ga (rolna šira od korisne širine traka) → prikaži prekidač obe/leva/desna
     const _used = (lanes.length ? lanes : [num(D.rez.sirinaTrake)]).reduce(function (s, x) { return s + num(x); }, 0);
