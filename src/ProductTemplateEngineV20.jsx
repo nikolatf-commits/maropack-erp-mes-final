@@ -1964,7 +1964,7 @@ function SpoolDrawing({ spulna, update }) {
 
 function SmartFolijaTemplateEngine({ form, update }) {
     const rez = form.folija?.rezanje || {};
-    const ideal = form.idealnaSirinaMaterijala || rez.sirinaMaterijala || "";
+    const ideal = form.formatnaSirina || form.idealnaSirinaMaterijala || rez.sirinaMaterijala || "";
     const smart = izracunajRezanjeTemplate(rez, ideal);
     const valjak = smart.predlogValjka;
     const valjakDiff = valjak ? nnum(ideal) - valjak : 0;
@@ -1989,7 +1989,7 @@ function SmartFolijaTemplateEngine({ form, update }) {
                     <div>
                         <label style={labelStyle()}>Širina materijala / rola</label>
                         <input style={{ ...fieldStyle(), background: "#eff6ff", color: "#2446b8" }}
-                            value={rez.sirinaMaterijala || form.idealnaSirinaMaterijala || ""}
+                            value={rez.sirinaMaterijala || form.formatnaSirina || form.idealnaSirinaMaterijala || ""}
                             onChange={e => update("folija.rezanje.sirinaMaterijala", e.target.value)} />
                     </div>
                     <div>
@@ -4428,8 +4428,8 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                         <div>
                             <label style={labelStyle()}>{t("tmpl.sirina_materijala")}</label>
                             <input style={{ ...fieldStyle(), background: "#eff6ff", color: "#2446b8", fontWeight: 900 }}
-                                value={form.folija.rezanje.sirinaMaterijala || form.idealnaSirinaMaterijala || ""}
-                                onChange={e => update("folija.rezanje.sirinaMaterijala", e.target.value)} placeholder={t("ph.auto_idealna")} />
+                                value={form.folija.rezanje.sirinaMaterijala || form.formatnaSirina || form.idealnaSirinaMaterijala || ""}
+                                onChange={e => update("folija.rezanje.sirinaMaterijala", e.target.value)} placeholder={form.formatnaSirina ? ("auto iz formatne (" + form.formatnaSirina + " mm)") : t("ph.auto_idealna")} />
                         </div>
                         <div>
                             <label style={labelStyle()}>{t("tmpl.sirina_trake")}</label>
