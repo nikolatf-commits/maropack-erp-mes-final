@@ -12,6 +12,19 @@ export default class AppErrorBoundary extends React.Component {
 
   componentDidCatch(error, info) {
     console.error('MAROPACK module error:', error, info);
+    // Greška učitavanja „chunk"-a (stara verzija posle novog deploya) → osveži jednom.
+    try {
+      const msg = String((error && (error.message || error)) || '');
+      const jeChunk = /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|ChunkLoadError/i.test(msg);
+      if (jeChunk && typeof window !== 'undefined') {
+        const sada = Date.now();
+        const zadnje = Number(sessionStorage.getItem('mp_chunk_reload') || 0);
+        if (sada - zadnje > 60000) {
+          sessionStorage.setItem('mp_chunk_reload', String(sada));
+          window.location.reload();
+        }
+      }
+    } catch (e) { /* ignore */ }
   }
 
   render() {
