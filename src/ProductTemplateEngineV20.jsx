@@ -3143,6 +3143,31 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                 });
             });
 
+            // PLANIRANO FORMATIRANJE (bez izabranih rolni): ako nije izabrana nijedna rolna,
+            // a uneta je „Formatna širina" manja od IDEALNE (planirane matične) — prikaži formatiranje
+            // UNAPRED (dok „ČEKA MATERIJAL"), po planiranoj matičnoj = idealna širina. Kad se kasnije
+            // izabere stvarna rolna, gornja petlja napravi plan po stvarnoj širini.
+            const _nekaRolnaIzabrana = layers.some((l, i) => !rucniUnos[i] && (Array.isArray(nalogIzbor[i]) ? nalogIzbor[i].length > 0 : !!nalogIzbor[i]));
+            if (!formatInfo.length && !_nekaRolnaIzabrana && formatnaSir0 > 0 && idealnaSir0 > formatnaSir0 && form.type !== "tabak") {
+                const _l0 = layers[0] || {};
+                const _bt = Math.max(1, Math.floor(idealnaSir0 / formatnaSir0));
+                formatInfo.push({
+                    sloj: 1,
+                    br_rolne: null,
+                    materijal: _l0.material || _l0.materijal || _l0.tip || "",
+                    oznaka: _l0.oznaka_materijala || _l0.oznaka || "",
+                    debljina: _l0.debljina || _l0.deb || "",
+                    ulazna_sirina: idealnaSir0,
+                    ciljna_sirina: formatnaSir0,
+                    broj_traka: _bt,
+                    ostatak_mm: Math.max(0, idealnaSir0 - _bt * formatnaSir0),
+                    ostatak_na_stanje: false,
+                    skida_m: 0,
+                    izlaz_m: 0,
+                    planirano: true,
+                });
+            }
+
             // Redosled operacija; formatiranje ide posle materijala (folija/kesa) odnosno
             // posle KAŠIRANJA (špulna: kaширa se širok materijal pa se tek onda formatira).
             let opTipovi = operacijeZa(form);
