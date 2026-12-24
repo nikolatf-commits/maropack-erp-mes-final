@@ -2148,7 +2148,12 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
             const next = clone(prev);
             const parts = path.split(".");
             let ref = next;
-            for (let i = 0; i < parts.length - 1; i++) ref = ref[parts[i]];
+            // Napravi međučlanove ako fale (npr. folija.lakiranje nije inicijalizovan),
+            // da upis ugnježdenog polja ne padne „Cannot set properties of undefined".
+            for (let i = 0; i < parts.length - 1; i++) {
+                if (ref[parts[i]] == null || typeof ref[parts[i]] !== "object") ref[parts[i]] = {};
+                ref = ref[parts[i]];
+            }
             ref[parts[parts.length - 1]] = value;
             return next;
         });
