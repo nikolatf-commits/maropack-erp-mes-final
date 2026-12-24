@@ -3505,12 +3505,14 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
                 else { msg?.(`Rolna nije pronađena: ${qr}`, "err"); }
                 return;
             } else {
-                setActiveTab("popis");
+                // "popis_pregled" = skeniranje POKRENUTO sa kartice „Pregled popisa" → OSTANI tu (ne skači na tab „Popis").
+                setActiveTab(scannerMode === "popis_pregled" ? "pregled_popisa" : "popis");
                 setPopisQr(qr);
                 if (found) {
                     setPopisRoll(found);
                     setPopisForm({ duzina: found.duzina, kg: found.kg, lokacija: found.lokacija || "" });
-                    await logHistory({ qr: found.qr || qr, event: "QR SKEN TELEFON / POPIS", opis: `Telefon sken za popis · lokacija ${found.lokacija || "—"} · stanje ${displayStatus(found.status)}`, stanje: found.status });
+                    // BRZINA: istorija skena „u pozadini" (ne čekamo upis).
+                    logHistory({ qr: found.qr || qr, event: "QR SKEN TELEFON / POPIS", opis: `Telefon sken za popis · lokacija ${found.lokacija || "—"} · stanje ${displayStatus(found.status)}`, stanje: found.status });
                     msg?.(`Skenirana rolna za popis: ${qr}`);
                 } else {
                     msg?.(`Rolna nije pronađena u magacinu: ${qr}`, "err");
@@ -3552,6 +3554,9 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
         const qr = String(popisRoll.qr || "");
 
         try {
+            // BRZINA: reload:false — ne povlači ponovo svih 2530 rolni + celu istoriju posle svake potvrde.
+            // persistRollState već lokalno ažurira baš tu rolnu (uklj. datum_poslednjeg_popisa), pa napredak
+            // popisa odmah skače, a ostali telefoni dobiju izmenu preko realtime pretplate na „magacin".
             const updated = await persistRollState(popisRoll, {
                 meters: m,
                 kg,
@@ -3560,7 +3565,7 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
                 napomena: `Popis ${popisSessionId} · ${popisScopeLabel(popisScope)}${popisForm.napomena ? " · " + popisForm.napomena : ""}`,
                 napomenaAkcija: "Popis",
                 popis: true,
-            });
+            }, { reload: false });
 
             const countedRow = {
                 qr,
@@ -3576,7 +3581,8 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
                 session_id: popisSessionId,
             };
 
-            await logHistory({
+            // BRZINA: upis istorije ide „u pozadini" (ne čekamo ga) da potvrda bude trenutna.
+            logHistory({
                 qr: updated.qr,
                 event: "POPIS QR",
                 opis: `Popis ${popisScopeLabel(popisScope)}: ${fmt(updated.duzina, 0)} m / ${fmt(updated.kg, 2)} kg · lokacija ${updated.lokacija || updatedLokacija}`,
@@ -4152,7 +4158,7 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
                 </div>
 
                 {activeTab === "popis" && <PopisTab {...{ card, input, btn, lbl, popisQr, setPopisQr, findPopisRoll, popisRoll, popisForm, setPopisForm, confirmInventoryCount, estimateKgForMeters, onOpenScanner: () => openMobileScanner("popis"), onOpenLocationScanner: () => openLocationScanner("popis"), locationParts, popisScope, setPopisScope, popisScopeOptions, popisScopeLabel, popisSessionId, resetPopisSession, popisExpectedRolls, popisCountedRows, popisCountedRolls, popisMissingRolls, popisExtraRows, popisGotovo, popisProcenat, zavrsiPopis, izveziPopisExcel, popisBusy, isAdmin, popisKampanja, pokreniPopis, zatvoriPopis, popisFilter, setPopisFilter, popisPretraga, setPopisPretraga, popisSviNaStanju, popisSvePopisane, popisSveNepopisane, popisGlobalProcenat, popisFilterLista, izveziPopisGlobalExcel }} />}
-                {activeTab === "pregled_popisa" && <PopisPregledTab {...{ card, input, btn, isAdmin, popisKampanja, popisBusy, pokreniPopis, zatvoriPopis, popisSvePopisane, popisSviNaStanju, popisSveNepopisane, popisGlobalProcenat, izveziPopisGlobalExcel, popisFilter, setPopisFilter, popisPretraga, setPopisPretraga, popisFilterLista }} />}
+                {activeTab === "pregled_popisa" && <PopisPregledTab {...{ card, input, btn, lbl, isAdmin, popisKampanja, popisBusy, pokreniPopis, zatvoriPopis, popisSvePopisane, popisSviNaStanju, popisSveNepopisane, popisGlobalProcenat, izveziPopisGlobalExcel, popisFilter, setPopisFilter, popisPretraga, setPopisPretraga, popisFilterLista, popisQr, setPopisQr, findPopisRoll, popisRoll, popisForm, setPopisForm, confirmInventoryCount, estimateKgForMeters, locationParts, onOpenScanner: () => openMobileScanner("popis_pregled"), onOpenLocationScanner: () => openLocationScanner("popis") }} />}
                 {activeTab === "istorija_popisa" && <div style={{ display: "grid", gap: 14 }}><PopisIstorijaCard card={card} btn={btn} /></div>}
                 {activeTab === "povrat" && <PovratTab {...{ card, input, btn, lbl, povratQr, setPovratQr, findPovratRoll, povratRoll, povratForm, setPovratForm, estimateMetersFromDiameter, estimateKgForMeters, confirmReturnToWarehouse, onOpenScanner: () => openMobileScanner("povrat"), onOpenLocationScanner: () => openLocationScanner("povrat"), locationParts, povratNalozi, povratNalogRef, setPovratNalogRef }} />}
                 {activeTab === "narudzbine" && <NarudzbineTab operater={operater?.ime || operater} msg={msg} materialMaster={materialMaster} />}
@@ -4828,7 +4834,7 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
 
             {activeTab === "istorija_povrata" && <div style={card}><div style={{ fontWeight: 900, marginBottom: 10 }}>↩️ Istorija povrata u magacin</div><input value={povratSearch} onChange={(e) => setPovratSearch(e.target.value)} placeholder="Filter po broju rolne (ROLNA-2026…)" style={{ ...input, maxWidth: 360, marginBottom: 12 }} />{povratHistory.length === 0 ? <div style={{ color: "#64748b" }}>Nema povrata{povratSearch ? " za tu pretragu" : ""}.</div> : <>{pagedPovrat.map((h, i) => <div key={i} style={{ borderTop: "1px solid #e2e8f0", padding: "9px 0", fontSize: 13 }}><b>{h.vreme}</b> · <span style={{ color: "#0369a1", fontWeight: 900 }}>👷 {h.operater || "—"}</span> · <b>{h.qr}</b> · {h.event} · {h.opis}</div>)}<Pager page={povratPageC} pages={povratPages} onGo={setPovratPage} info={povratHistory.length + " povrata · prikaz " + (povratHistory.length ? (povratPageC - 1) * PER_PAGE + 1 : 0) + "–" + Math.min(povratPageC * PER_PAGE, povratHistory.length)} /></>}</div>}
             {activeTab === "popis" && <PopisTab {...{ card, input, btn, lbl, popisQr, setPopisQr, findPopisRoll, popisRoll, popisForm, setPopisForm, confirmInventoryCount, estimateKgForMeters, onOpenScanner: () => openMobileScanner("popis"), onOpenLocationScanner: () => openLocationScanner("popis"), locationParts, popisScope, setPopisScope, popisScopeOptions, popisScopeLabel, popisSessionId, resetPopisSession, popisExpectedRolls, popisCountedRows, popisCountedRolls, popisMissingRolls, popisExtraRows, popisGotovo, popisProcenat, zavrsiPopis, izveziPopisExcel, popisBusy, isAdmin, popisKampanja, pokreniPopis, zatvoriPopis, popisFilter, setPopisFilter, popisPretraga, setPopisPretraga, popisSviNaStanju, popisSvePopisane, popisSveNepopisane, popisGlobalProcenat, popisFilterLista, izveziPopisGlobalExcel }} />}
-                {activeTab === "pregled_popisa" && <PopisPregledTab {...{ card, input, btn, isAdmin, popisKampanja, popisBusy, pokreniPopis, zatvoriPopis, popisSvePopisane, popisSviNaStanju, popisSveNepopisane, popisGlobalProcenat, izveziPopisGlobalExcel, popisFilter, setPopisFilter, popisPretraga, setPopisPretraga, popisFilterLista }} />}
+                {activeTab === "pregled_popisa" && <PopisPregledTab {...{ card, input, btn, lbl, isAdmin, popisKampanja, popisBusy, pokreniPopis, zatvoriPopis, popisSvePopisane, popisSviNaStanju, popisSveNepopisane, popisGlobalProcenat, izveziPopisGlobalExcel, popisFilter, setPopisFilter, popisPretraga, setPopisPretraga, popisFilterLista, popisQr, setPopisQr, findPopisRoll, popisRoll, popisForm, setPopisForm, confirmInventoryCount, estimateKgForMeters, locationParts, onOpenScanner: () => openMobileScanner("popis_pregled"), onOpenLocationScanner: () => openLocationScanner("popis") }} />}
             {activeTab === "istorija_popisa" && <div style={{ display: "grid", gap: 14 }}><PopisIstorijaCard card={card} btn={btn} /></div>}
         </div>
     );
@@ -5066,10 +5072,36 @@ function PopisGlobalPregled({ card, input, btn, izveziPopisGlobalExcel, popisFil
     );
 }
 
-// ── KARTICA „PREGLED POPISA" (novo): zajednička akcija (Pokreni/Zatvori) + globalni filter + Excel ──
+// ── KARTICA „PREGLED POPISA": zajednička akcija (Pokreni/Zatvori) + ČEKIRANJE rolne (sken/potvrda/lokacija)
+//    direktno ovde (bez prelaska na tab „Popis") + globalni filter + Excel ──
 function PopisPregledTab(props) {
+    const { card, input, btn, lbl, onOpenScanner, onOpenLocationScanner, popisQr, setPopisQr,
+        findPopisRoll, popisRoll, popisForm, setPopisForm, confirmInventoryCount, estimateKgForMeters, popisKampanja } = props;
+    const brzaM = Number(popisForm?.duzina) || Number(popisRoll?.duzina) || 0;
     return <div style={{ display: "grid", gap: 14 }}>
         <PopisBanner {...props} kontrole={true} />
+
+        {/* ČEKIRANJE ROLNE direktno sa Pregleda — skeniraj → brza potvrda (knjižena količina) → sledeća rolna */}
+        <div style={card}>
+            <div style={{ fontWeight: 950, fontSize: 16, marginBottom: 8 }}>📷 Čekiraj rolnu{popisKampanja ? " — popis u toku" : ""}</div>
+            {onOpenScanner && <button onClick={onOpenScanner} style={{ ...btn, background: "#0f172a", color: "#fff", width: "100%", marginBottom: 10, padding: 14, fontSize: 15 }}>📷 Otvori kameru i skeniraj QR</button>}
+            <label><span style={lbl}>QR / Broj rolne</span><input style={{ ...input, fontSize: 16, fontWeight: 800 }} value={popisQr || ""} onChange={(e) => setPopisQr(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") findPopisRoll(); }} placeholder="Skeniraj ili ukucaj ROLNA-..." /></label>
+            <button onClick={findPopisRoll} style={{ ...btn, background: "#2563eb", color: "#fff", width: "100%", marginTop: 8 }}>Pronađi rolnu</button>
+
+            {popisRoll && <div style={{ marginTop: 12, padding: 12, background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 12 }}>
+                <div style={{ fontWeight: 950, marginBottom: 6 }}>{popisRoll.qr}</div>
+                <div style={{ fontSize: 12.5, color: "#475569", marginBottom: 10 }}>{popisRoll.vrsta} · {popisRoll.komercijalnaOznaka || rollOznaka(popisRoll)} · {popisRoll.sirina} mm · knjiž. {fmt(popisRoll.duzina, 0)} m</div>
+                {/* BRZA POTVRDA: jedan tap, knjižena količina — najbrže čekiranje */}
+                <button onClick={confirmInventoryCount} style={{ ...btn, background: "#059669", color: "#fff", width: "100%", padding: 16, fontSize: 17, fontWeight: 950, marginBottom: 10 }}>✓ Prebroj — {fmt(brzaM, 0)} m</button>
+                {/* Opciono: izmena stvarne količine / lokacije pre potvrde */}
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                    <label><span style={lbl}>Stvarno m</span><input style={input} type="number" value={popisForm.duzina} onChange={(e) => { const m = e.target.value; setPopisForm({ ...popisForm, duzina: m, kg: Number(m) > 0 ? estimateKgForMeters(popisRoll, Number(m)) : "" }); }} /></label>
+                    <label><span style={lbl}>Lokacija</span><input style={input} value={popisForm.lokacija || ""} onChange={(e) => setPopisForm({ ...popisForm, lokacija: e.target.value })} placeholder="npr. B-01-C-04" /></label>
+                </div>
+                {onOpenLocationScanner && <button onClick={onOpenLocationScanner} style={{ ...btn, background: "#2563eb", color: "#fff", width: "100%", marginTop: 8 }}>📍 Promeni lokaciju (skeniraj)</button>}
+            </div>}
+        </div>
+
         <PopisGlobalPregled {...props} />
     </div>;
 }
