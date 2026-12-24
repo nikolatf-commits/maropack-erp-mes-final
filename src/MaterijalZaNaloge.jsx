@@ -176,8 +176,10 @@ export default function MaterijalZaNaloge({ operater, onBack, msg }) {
             const { data: ops, error: oErr } = await supabase.from("operativni_nalozi")
                 .select("id, broj_naloga, glavni_nalog_id, tip_naloga, status, redosled")
                 .eq("tip_naloga", "materijal")
-                .in("status", ["ceka", "ceka_magacin", "Ceka", "čeka", "spremanje", "radi", "Radi", "u_toku"])
-                .order("redosled", { ascending: true }).limit(60);
+                // "ceka_materijal" = nalog sa DELIMIČNIM materijalom (deo slojeva još čeka administraciju).
+                // Ranije nije bio u listi → ti nalozi se nisu videli kod magacionera.
+                .in("status", ["ceka", "ceka_magacin", "ceka_materijal", "čeka_materijal", "Ceka", "čeka", "spremanje", "radi", "Radi", "u_toku"])
+                .order("redosled", { ascending: true }).limit(200);
             if (oErr) throw oErr;
             const list = ops || [];
             const masterIds = [...new Set(list.map((o) => o.glavni_nalog_id).filter(Boolean))];
