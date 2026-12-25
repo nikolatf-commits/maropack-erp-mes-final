@@ -525,7 +525,10 @@ export default function PonudePRO({ ponude = [], onPrihvati = () => { }, onOtvor
                                 const oid = p.id || p.broj;
                                 const opt = optOf(oid);
                                 const accepted = ["prihvaceno", "Odobrena", "odobrena", "Prihvaćena", "prihvaćena"].includes(p?.status);
-                                const cekaOdgovor = !!p?.poslato_kupcu || String(p?.status || "").toLowerCase().includes("odgovor");
+                                const _sp = String(p?.status || "").toLowerCase();
+                                // Kupac je odgovorio (korekcija/odbio) → više NE čeka odgovor, i kad poslato_kupcu ostane postavljeno.
+                                const odgovoreno = _sp.includes("korekcij") || _sp.includes("pregovor") || _sp.includes("odbij");
+                                const cekaOdgovor = !accepted && !odgovoreno && (!!p?.poslato_kupcu || _sp.includes("odgovor"));
                                 return (
                                     <>
                                         <div style={{ display: "flex", gap: 8, padding: "0 16px 10px", flexWrap: "wrap" }}>
