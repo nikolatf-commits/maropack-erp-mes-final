@@ -50,6 +50,7 @@ function imeMaterijala(full) {
 export default function MaterijalPoNalogu({ msg }) {
     const [lista, setLista] = useState([]);
     const [q, setQ] = useState("");
+    const [godina, setGodina] = useState(String(new Date().getFullYear()));   // filter po godini — da lista ne bude ogromna
     const [izabranId, setIzabranId] = useState("");
     const [det, setDet] = useState(null);
     const [loading, setLoading] = useState(false);
@@ -67,12 +68,24 @@ export default function MaterijalPoNalogu({ msg }) {
         return () => { ziv = false; };
     }, []);
 
+    // Godina naloga — iz created_at, rezerva iz broja naloga (MP-2026-…).
+    const godOf = (n) => {
+        try { if (n.created_at) { const y = new Date(n.created_at).getFullYear(); if (y) return String(y); } } catch (e) { }
+        const m = String(n.broj_naloga || "").match(/(20\d{2})/); return m ? m[1] : "";
+    };
+    const godineOpts = useMemo(() => {
+        const set = new Set([String(new Date().getFullYear())]);
+        lista.forEach(n => { const g = godOf(n); if (g) set.add(g); });
+        return Array.from(set).sort((a, b) => b.localeCompare(a));
+    }, [lista]);
+
     const filtrirani = useMemo(() => {
         const s = q.trim().toLowerCase();
-        // Prikaži SVE naloge u listi (ranije ograničeno na 50 — pa se deo nije video). Pretraga suzi.
-        if (!s) return lista;
-        return lista.filter(n => [n.broj_naloga, n.kupac, n.proizvod, n.naziv].filter(Boolean).join(" ").toLowerCase().includes(s));
-    }, [lista, q]);
+        let arr = lista;
+        if (godina && godina !== "sve") arr = arr.filter(n => godOf(n) === godina);   // samo izabrana godina
+        if (s) arr = arr.filter(n => [n.broj_naloga, n.kupac, n.proizvod, n.naziv].filter(Boolean).join(" ").toLowerCase().includes(s));
+        return arr;
+    }, [lista, q, godina]);
 
     async function izaberi(id) {
         setIzabranId(id);
@@ -219,6 +232,11 @@ export default function MaterijalPoNalogu({ msg }) {
     return (
         <div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 14 }}>
+                <select value={godina} onChange={e => setGodina(e.target.value)} title="Godina"
+                    style={{ padding: "10px 12px", border: "1px solid #cbd5e1", borderRadius: 10, fontWeight: 800, background: "#f8fafc" }}>
+                    {godineOpts.map(g => <option key={g} value={g}>{g}</option>)}
+                    <option value="sve">Sve godine</option>
+                </select>
                 <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Pretraži nalog (broj, kupac, proizvod)…"
                     style={{ flex: 1, minWidth: 220, padding: "10px 12px", border: "1px solid #cbd5e1", borderRadius: 10, fontWeight: 700 }} />
                 <select value={izabranId} onChange={e => izaberi(e.target.value)}
