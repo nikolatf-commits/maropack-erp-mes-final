@@ -113,6 +113,7 @@ const RolneWarehouseEngine = React.lazy(() => import('./modules/RolneWarehouseEn
 const LiveProductionMES = React.lazy(() => import('./modules/LiveProductionMES.jsx'));
 const QualityControlPRO = React.lazy(() => import('./modules/QualityControlPRO.jsx'));
 const FinansijeKPI_PRO = React.lazy(() => import('./modules/FinansijeKPI_PRO.jsx'));
+const DnevniIzvestaj = React.lazy(() => import('./modules/DnevniIzvestaj.jsx'));
 const TehnickiListPRO = React.lazy(() => import('./modules/TehnickiListPRO.jsx'));
 const ProductAIWorkflow = React.lazy(() => import('./modules/ProductAIWorkflow.jsx'));
 const DocumentAIWorkflow = React.lazy(() => import('./modules/DocumentAIWorkflow.jsx'));
@@ -2805,6 +2806,7 @@ function MainAppContent() {
                     {page === "manager_dashboard" && mozeDashboard && <ManagerDashboard />}
                     {page === "finansije_kpi" && mozeDashboard && <FinansijeKPI_PRO db={db} msg={msg} />}
                     {page === "vrednost_naloga" && <div style={{ padding: 16 }}><VrednostNalogaKartica /></div>}
+                    {page === "dnevni_izvestaj" && <DnevniIzvestaj db={db} />}
 
                     {page === "objedinjen_nalog" && (
                         <div style={{ padding: 16 }}>

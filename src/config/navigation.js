@@ -26,6 +26,7 @@ function getNavGroupsRaw(isAdmin, userRole) {
             icon: '📊',
             items: [
                 { k: 'dashboard_pro', l: 'Dashboard PRO', i: '📈' },
+                { k: 'dnevni_izvestaj', l: 'Dnevni izveštaj', i: '📅' },
                 { k: 'manager_dashboard', l: 'Menadžerski dashboard', i: '🏭' },
                 { k: 'finansije_kpi', l: 'Finansije + KPI', i: '💰' },
                 { k: 'vrednost_naloga', l: 'Vrednost naloga', i: '💶' }
