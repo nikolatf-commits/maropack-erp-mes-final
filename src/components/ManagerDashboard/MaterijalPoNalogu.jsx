@@ -69,8 +69,9 @@ export default function MaterijalPoNalogu({ msg }) {
 
     const filtrirani = useMemo(() => {
         const s = q.trim().toLowerCase();
-        if (!s) return lista.slice(0, 50);
-        return lista.filter(n => [n.broj_naloga, n.kupac, n.proizvod, n.naziv].filter(Boolean).join(" ").toLowerCase().includes(s)).slice(0, 50);
+        // Prikaži SVE naloge u listi (ranije ograničeno na 50 — pa se deo nije video). Pretraga suzi.
+        if (!s) return lista;
+        return lista.filter(n => [n.broj_naloga, n.kupac, n.proizvod, n.naziv].filter(Boolean).join(" ").toLowerCase().includes(s));
     }, [lista, q]);
 
     async function izaberi(id) {
@@ -158,6 +159,7 @@ export default function MaterijalPoNalogu({ msg }) {
                     sirina: r.sirina || (mag && n2(mag.sirina)) || sirina,
                     mat: (mag ? [mag.vrsta, mag.oznaka_materijala || mag.oznaka].filter(Boolean).join(" ") : "") || imeMaterijala(full),
                     rez: r.aloc,
+                    rezKg: r.aloc * (r.kgPoM || 0),
                     m: utro_m,
                     kg: utro_kg,
                     status,
@@ -166,6 +168,7 @@ export default function MaterijalPoNalogu({ msg }) {
             const utroM = rolne.reduce((a, r) => a + r.m, 0);
             const utroKg = rolne.reduce((a, r) => a + r.kg, 0);
             const rezM = rolne.reduce((a, r) => a + r.rez, 0);
+            const rezKg = rolne.reduce((a, r) => a + (r.rezKg || 0), 0);
             const imaPotrosnje = utroM > 0 || utroKg > 0;
 
             // ŠKART iz QR-a (operativni_nalozi.skart + skart_jed)
@@ -200,7 +203,7 @@ export default function MaterijalPoNalogu({ msg }) {
             setDet({
                 broj, kupac: full.kupac || "", proizvod: full.proizvod || full.naziv || "", mat: imeMaterijala(full),
                 sirina, skartPct,
-                porM, porKg, potrM, potrKg, utroM, utroKg, rezM, imaPotrosnje, zavrsen,
+                porM, porKg, potrM, potrKg, utroM, utroKg, rezM, rezKg, imaPotrosnje, zavrsen,
                 otpadM, otpadKg, otpadPct, preostaloKg, preostaloM,
                 qrSkartM, qrSkartKg,
                 rolne, poSirini: Object.values(poSirini),
@@ -282,7 +285,7 @@ export default function MaterijalPoNalogu({ msg }) {
                                 <div style={{ overflowX: "auto" }}>
                                     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
                                         <thead><tr style={{ background: "#1d4ed80f", color: "#1d4ed8" }}>
-                                            {["Br. rolne", "Vrsta / oznaka", "Širina", "Rezervisano m", "Utrošeno m", "Utrošeno kg", "Status"].map((h, i) =>
+                                            {["Br. rolne", "Vrsta / oznaka", "Širina", "Rezervisano m", "Rezervisano kg", "Utrošeno m", "Utrošeno kg", "Status"].map((h, i) =>
                                                 <th key={i} style={{ textAlign: i < 2 ? "left" : "center", padding: "7px 8px", fontSize: 10, fontWeight: 800, textTransform: "uppercase", borderBottom: "1px solid #e6eaf0" }}>{h}</th>)}
                                         </tr></thead>
                                         <tbody>
@@ -292,6 +295,7 @@ export default function MaterijalPoNalogu({ msg }) {
                                                     <td style={{ padding: "7px 8px" }}>{r.mat}</td>
                                                     <td style={{ padding: "7px 8px", textAlign: "center" }}>{fmt(r.sirina)} mm</td>
                                                     <td style={{ padding: "7px 8px", textAlign: "center" }}>{r.rez ? fmt(r.rez) : "—"}</td>
+                                                    <td style={{ padding: "7px 8px", textAlign: "center" }}>{r.rezKg ? fmt(r.rezKg, 1) : "—"}</td>
                                                     <td style={{ padding: "7px 8px", textAlign: "center" }}>{r.m ? fmt(r.m) : "—"}</td>
                                                     <td style={{ padding: "7px 8px", textAlign: "center" }}>{r.kg ? fmt(r.kg, 1) : "—"}</td>
                                                     <td style={{ padding: "7px 8px", textAlign: "center", color: "#64748b" }}>{r.status}</td>
@@ -300,6 +304,7 @@ export default function MaterijalPoNalogu({ msg }) {
                                             <tr style={{ borderTop: "2px solid #c7d7f5", background: "#eef4ff", fontWeight: 900, color: "#1e3a8a" }}>
                                                 <td colSpan={3} style={{ padding: "7px 8px", textAlign: "right" }}>UKUPNO</td>
                                                 <td style={{ padding: "7px 8px", textAlign: "center" }}>{fmt(det.rezM)}</td>
+                                                <td style={{ padding: "7px 8px", textAlign: "center" }}>{fmt(det.rezKg, 1)}</td>
                                                 <td style={{ padding: "7px 8px", textAlign: "center" }}>{fmt(det.utroM)}</td>
                                                 <td style={{ padding: "7px 8px", textAlign: "center" }}>{fmt(det.utroKg, 1)}</td>
                                                 <td></td>
