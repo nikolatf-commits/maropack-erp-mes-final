@@ -1468,7 +1468,9 @@ function MainAppContent() {
     const fullLoadedRef = useRef(false);
     useEffect(function () {
         if (!user) return;
+        let lastCoreLoad = 0;   // kad je poslednji PUN refetch 9 tabela — za throttle pod opterećenjem (8 korisnika)
         async function loadData() {
+            lastCoreLoad = Date.now();
             let core = null, ok = true;
             try {
                 // Dok nije zatražena puna istorija → skraćeno (zadnjih ~18 meseci): brzo,
@@ -1512,10 +1514,24 @@ function MainAppContent() {
         // Realtime ume da posalje vise dogadjaja u nizu (npr. rezervacija vise rolni
         // za jedan nalog), pa se to ranije pretvaralo u vise punih preucitavanja
         // zaredom — otud sporo kreiranje naloga. Sada se sazimaju u jedno.
+        // PERF (8 korisnika): realtime okida mnogo događaja (svaki nalog/rezervacija = više promena).
+        // Sažimamo burst (debounce 1200ms) I ograničavamo pun refetch 9 tabela na NAJVIŠE jednom u 6s.
+        // Trailing poziv osigurava da poslednja promena ne promakne. Eksplicitni pozivi (posle kreiranja
+        // naloga) idu direktno preko loadDataRef — oni se NE throttle-uju, pa svoj nalog vidiš odmah.
         let debounceTimer = null;
+        const CORE_THROTTLE_MS = 6000;
         const loadDataDebounced = function () {
             if (debounceTimer) clearTimeout(debounceTimer);
-            debounceTimer = setTimeout(function () { debounceTimer = null; loadData(); }, 400);
+            debounceTimer = setTimeout(function () {
+                debounceTimer = null;
+                const proslo = Date.now() - lastCoreLoad;
+                if (proslo < CORE_THROTTLE_MS) {
+                    // prerano — zakaži jedan refetch na kraju prozora (da ne izgubimo poslednju promenu)
+                    debounceTimer = setTimeout(function () { debounceTimer = null; loadData(); }, CORE_THROTTLE_MS - proslo);
+                    return;
+                }
+                loadData();
+            }, 1200);
         };
 
         const ch = supabase.channel('maropack-changes')
