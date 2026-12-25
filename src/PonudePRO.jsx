@@ -98,6 +98,21 @@ export default function PonudePRO({ ponude = [], onPrihvati = () => { }, onOtvor
         if (await primeniPatch(p, patch)) flash("Zabeleženo: poslato kupcu — čeka odgovor.");
     }
 
+    // ODGOVOR KUPCA — zabeleži odgovor (korekcija cene / odbio / prihvatio) uz DATUM i ko, u napomenu
+    // (evidencija ostaje), i promeni status sa „Čeka odgovor kupca" na izabrani.
+    async function odgovorKupca(p, noviStatus, oznakaAkcije) {
+        const oid = p.id || p.broj;
+        const draft = String(napDraft[oid] !== undefined ? napDraft[oid] : "").trim();
+        const stara = String(p.napomena || p.nap || "").trim();
+        const linija = "[" + danas() + " · " + oznakaAkcije + (kreiraoIme ? " · " + kreiraoIme : "") + "]" + (draft ? " " + draft : "");
+        const napomena = stara ? (stara + "\n" + linija) : linija;
+        const patch = { status: noviStatus, napomena, odgovor_kupca: draft || oznakaAkcije, odgovor_datum: danas() };
+        if (await primeniPatch(p, patch)) {
+            setNapDraft((o) => { const n = { ...o }; delete n[oid]; return n; });
+            flash("Zabeležen odgovor kupca: " + oznakaAkcije + ".");
+        }
+    }
+
     // Sačuvaj napomenu/komentar.
     async function sacuvajNapomenu(p) {
         const oid = p.id || p.broj;
@@ -498,7 +513,7 @@ export default function PonudePRO({ ponude = [], onPrihvati = () => { }, onOtvor
                                     <div style={{ padding: "0 16px 10px" }}>
                                         <div style={{ fontSize: 10.5, fontWeight: 800, color: "#64748b", textTransform: "uppercase", marginBottom: 4 }}>📝 Napomena / komentar</div>
                                         <div style={{ display: "flex", gap: 8, alignItems: "flex-start", flexWrap: "wrap" }}>
-                                            <textarea value={val} onChange={(e) => setNapDraft((o) => ({ ...o, [oid]: e.target.value }))} placeholder="npr. čeka odgovor kupca, pregovaramo cenu, poslato mejlom…" rows={2} style={{ flex: 1, minWidth: 220, padding: "8px 10px", border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 13, fontFamily: "inherit", resize: "vertical", outline: "none" }} />
+                                            <textarea value={val} onChange={(e) => setNapDraft((o) => ({ ...o, [oid]: e.target.value }))} placeholder="Odgovor kupca / komentar — npr. traži korekciju cene na 1,85 €, odbio, prihvatio uz rok 15 dana… (upiši pa klikni dugme ispod)" rows={2} style={{ flex: 1, minWidth: 220, padding: "8px 10px", border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 13, fontFamily: "inherit", resize: "vertical", outline: "none" }} />
                                             <button onClick={() => sacuvajNapomenu(p)} disabled={!izmenjeno} style={{ ...btn(izmenjeno ? "#0d9488" : "#94a3b8"), cursor: izmenjeno ? "pointer" : "default" }}>💾 Sačuvaj</button>
                                         </div>
                                     </div>
@@ -535,6 +550,8 @@ export default function PonudePRO({ ponude = [], onPrihvati = () => { }, onOtvor
                                                 ? <div style={{ ...gbtn("linear-gradient(135deg,#f59e0b,#d97706)"), gridColumn: "span 2", cursor: "default" }} title="Ponuda je poslata — čeka se odgovor kupca">⏳ Čeka odgovor kupca</div>
                                                 : <button onClick={() => oznaciPoslato(p)} style={gbtn("linear-gradient(135deg,#0ea5e9,#0369a1)")} title="Zabeleži da je ponuda poslata kupcu">📤 Poslato kupcu</button>)}
                                             {!accepted && <button onClick={() => oznaciPrihvacenom(p)} style={gbtn("linear-gradient(135deg,#22c55e,#16a34a)")} title="Samo menja status — NE pravi radne naloge">✅ Prihvaćeno</button>}
+                                            {!accepted && <button onClick={() => odgovorKupca(p, "Korekcija cene", "Tražena korekcija cene")} style={gbtn("linear-gradient(135deg,#f59e0b,#d97706)")} title="Kupac traži korekciju cene — upiši odgovor u napomenu pa klikni">✏️ Korekcija cene</button>}
+                                            {!accepted && <button onClick={() => odgovorKupca(p, "Odbijena", "Kupac odbio")} style={gbtn("linear-gradient(135deg,#64748b,#475569)")} title="Kupac odbio ponudu — upiši razlog u napomenu pa klikni">❌ Odbijeno</button>}
                                             <button onClick={() => setBrisanje(p)} style={gbtn("linear-gradient(135deg,#f87171,#ef4444)")} title="Trajno obriši ponudu">🗑️ Obriši</button>
                                         </div>
                                     </>
@@ -661,6 +678,7 @@ function statBoja(status) {
     if (["prihvaceno", "prihvaćeno", "prihvacena", "prihvaćena", "odobrena"].includes(s)) return { bg: "#d1fae5", c: "#065f46", ikona: "✅" };
     if (s.includes("čeka") || s.includes("ceka") || s.includes("odgovor")) return { bg: "#dbeafe", c: "#1e40af", ikona: "⏳" };
     if (s.includes("poslato")) return { bg: "#dbeafe", c: "#1e40af", ikona: "📤" };
+    if (s.includes("korekcij") || s.includes("pregovor")) return { bg: "#ffedd5", c: "#9a3412", ikona: "✏️" };
     if (s.includes("odbij")) return { bg: "#fee2e2", c: "#991b1b", ikona: "✕" };
     return { bg: "#fef3c7", c: "#92400e", ikona: "•" };
 }

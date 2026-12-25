@@ -50,6 +50,7 @@ function imeMaterijala(full) {
 export default function MaterijalPoNalogu({ msg }) {
     const [lista, setLista] = useState([]);
     const [q, setQ] = useState("");
+    const [godina, setGodina] = useState(String(new Date().getFullYear()));   // filter po godini — da lista ne bude ogromna
     const [izabranId, setIzabranId] = useState("");
     const [det, setDet] = useState(null);
     const [loading, setLoading] = useState(false);
@@ -67,12 +68,24 @@ export default function MaterijalPoNalogu({ msg }) {
         return () => { ziv = false; };
     }, []);
 
+    // Godina naloga — iz created_at, rezerva iz broja naloga (MP-2026-…).
+    const godOf = (n) => {
+        try { if (n.created_at) { const y = new Date(n.created_at).getFullYear(); if (y) return String(y); } } catch (e) { }
+        const m = String(n.broj_naloga || "").match(/(20\d{2})/); return m ? m[1] : "";
+    };
+    const godineOpts = useMemo(() => {
+        const set = new Set([String(new Date().getFullYear())]);
+        lista.forEach(n => { const g = godOf(n); if (g) set.add(g); });
+        return Array.from(set).sort((a, b) => b.localeCompare(a));
+    }, [lista]);
+
     const filtrirani = useMemo(() => {
         const s = q.trim().toLowerCase();
-        // Prikaži SVE naloge u listi (ranije ograničeno na 50 — pa se deo nije video). Pretraga suzi.
-        if (!s) return lista;
-        return lista.filter(n => [n.broj_naloga, n.kupac, n.proizvod, n.naziv].filter(Boolean).join(" ").toLowerCase().includes(s));
-    }, [lista, q]);
+        let arr = lista;
+        if (godina && godina !== "sve") arr = arr.filter(n => godOf(n) === godina);   // samo izabrana godina
+        if (s) arr = arr.filter(n => [n.broj_naloga, n.kupac, n.proizvod, n.naziv].filter(Boolean).join(" ").toLowerCase().includes(s));
+        return arr;
+    }, [lista, q, godina]);
 
     async function izaberi(id) {
         setIzabranId(id);
@@ -89,7 +102,12 @@ export default function MaterijalPoNalogu({ msg }) {
             const porM = n2(ex.metriMasine);                                   // materijal m, bez škarta
             const layers = izvuciSlojeve(full);
             const gsum = layers.reduce((a, l) => a + gm2Sloja(l), 0);          // g/m² svih slojeva
-            const porKg = porM * (sirina / 1000) * gsum / 1000;               // kg materijala (ceo)
+            // MATIČNA (materijalna) širina — za kesu „sirina" proizvoda je 0, ali matična širina
+            // postoji u templejtu (sirinaMaterijala / idealnaSirinaMaterijala). Nju koristimo za kg,
+            // pa kg radi i za kese (kg = matična m × matična širina × g/m²), isto kao folija.
+            const _tplO = _tpl(full), _tipO = _tip(full), _granaO = _tplO[_tipO] || _tplO.folija || {};
+            const sirMat = sirina || n2(_granaO.sirinaMaterijala) || n2(_tplO.idealnaSirinaMaterijala) || n2(_granaO.idealnaSirinaMaterijala) || 0;
+            const porKg = porM * (sirMat / 1000) * gsum / 1000;               // kg materijala (ceo)
             const skartPct = izvuciSkartPct(full);
             const potrM = porM * (1 + skartPct / 100);
             const potrKg = porKg * (1 + skartPct / 100);
@@ -178,7 +196,7 @@ export default function MaterijalPoNalogu({ msg }) {
                 const v = n2(o.skart); if (!v) return;
                 if (String(o.skart_jed || "").toLowerCase() === "kg") qrSkartKg += v; else qrSkartM += v;
             });
-            const kgPoM = sirina > 0 && gsum > 0 ? (sirina / 1000) * gsum / 1000 : 0;
+            const kgPoM = sirMat > 0 && gsum > 0 ? (sirMat / 1000) * gsum / 1000 : 0;
             if (qrSkartM && !qrSkartKg && kgPoM) qrSkartKg = qrSkartM * kgPoM;
             if (qrSkartKg && !qrSkartM && kgPoM) qrSkartM = qrSkartKg / kgPoM;
 
@@ -202,7 +220,7 @@ export default function MaterijalPoNalogu({ msg }) {
 
             setDet({
                 broj, kupac: full.kupac || "", proizvod: full.proizvod || full.naziv || "", mat: imeMaterijala(full),
-                sirina, skartPct,
+                sirina, sirMat, skartPct,
                 porM, porKg, potrM, potrKg, utroM, utroKg, rezM, rezKg, imaPotrosnje, zavrsen,
                 otpadM, otpadKg, otpadPct, preostaloKg, preostaloM,
                 qrSkartM, qrSkartKg,
@@ -219,6 +237,11 @@ export default function MaterijalPoNalogu({ msg }) {
     return (
         <div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 14 }}>
+                <select value={godina} onChange={e => setGodina(e.target.value)} title="Godina"
+                    style={{ padding: "10px 12px", border: "1px solid #cbd5e1", borderRadius: 10, fontWeight: 800, background: "#f8fafc" }}>
+                    {godineOpts.map(g => <option key={g} value={g}>{g}</option>)}
+                    <option value="sve">Sve godine</option>
+                </select>
                 <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Pretraži nalog (broj, kupac, proizvod)…"
                     style={{ flex: 1, minWidth: 220, padding: "10px 12px", border: "1px solid #cbd5e1", borderRadius: 10, fontWeight: 700 }} />
                 <select value={izabranId} onChange={e => izaberi(e.target.value)}
@@ -235,6 +258,9 @@ export default function MaterijalPoNalogu({ msg }) {
             {!loading && det && (() => {
                 const prekoracenje = det.otpadPct > det.skartPct + 0.001;
                 const otpBoja = prekoracenje ? "#b91c1c" : "#15803d";
+                // Poređenje je pouzdano samo ako je poručeno izračunato (ima širinu i gramažu/kg).
+                // Npr. kesa često ima širinu 0 → poručeno kg = 0, pa „otpad" ispadne besmislen (+kg a −m).
+                const poredivo = det.porM > 0 && det.porKg > 0;
                 const T = ({ tl, v, u, sub, color }) => (
                     <div style={{ border: "1px solid #e6eaf0", borderRadius: 12, padding: "12px 14px", background: "#fbfdff" }}>
                         <div style={{ fontSize: 10.5, fontWeight: 800, textTransform: "uppercase", letterSpacing: ".3px", color: "#64748b" }}>{tl}</div>
@@ -245,25 +271,31 @@ export default function MaterijalPoNalogu({ msg }) {
                 return (
                     <div>
                         <div style={{ fontSize: 13, color: "#334155", fontWeight: 800, marginBottom: 10 }}>
-                            Nalog <b>{det.broj}</b>{det.proizvod ? " · " + det.proizvod : ""}{det.kupac ? " · " + det.kupac : ""} &nbsp;·&nbsp; {det.mat} &nbsp;·&nbsp; širina {fmt(det.sirina)} mm
+                            Nalog <b>{det.broj}</b>{det.proizvod ? " · " + det.proizvod : ""}{det.kupac ? " · " + det.kupac : ""} &nbsp;·&nbsp; {det.mat} &nbsp;·&nbsp; {det.sirina > 0 ? "širina " + fmt(det.sirina) + " mm" : (det.sirMat > 0 ? "matična širina " + fmt(det.sirMat) + " mm" : "širina —")}
                         </div>
 
                         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 12, marginBottom: 16 }}>
-                            <T tl="Poručeno (materijal, bez škarta)" v={fmt(det.porM)} u="m" sub={fmt(det.porKg, 1) + " kg"} color="#1d4ed8" />
-                            <T tl={"Potrebno (sa škartom " + fmt(det.skartPct) + "%)"} v={fmt(det.potrM)} u="m" sub={fmt(det.potrKg, 1) + " kg"} />
+                            <T tl="Poručeno (materijal, bez škarta)" v={fmt(det.porM)} u="m" sub={det.porKg > 0 ? fmt(det.porKg, 1) + " kg" : "kg nedostupan (nema širine/gramaže)"} color="#1d4ed8" />
+                            <T tl={"Potrebno (sa škartom " + fmt(det.skartPct) + "%)"} v={fmt(det.potrM)} u="m" sub={det.potrKg > 0 ? fmt(det.potrKg, 1) + " kg" : "kg nedostupan"} />
                             <T tl="Utrošeno (stvarno sa rolni)" v={det.imaPotrosnje ? fmt(det.utroM) : "0"} u="m"
                                 sub={det.imaPotrosnje ? (fmt(det.utroKg, 1) + " kg · " + det.rolne.length + " rolni") : (det.rolne.length ? (det.rolne.length + " rolni rezervisano · još bez potrošnje") : "nema vezanih rolni")} />
-                            {det.zavrsen
-                                ? <T tl="Otpad (utrošeno − poručeno)" v={(det.otpadKg >= 0 ? "+" : "") + fmt(det.otpadKg, 1)} u="kg"
-                                    sub={(det.otpadM >= 0 ? "+" : "") + fmt(det.otpadM) + " m · " + fmt(det.otpadPct, 1) + "%"} color={otpBoja} />
-                                : det.imaPotrosnje
-                                    ? <T tl="Preostalo do poručenog" v={fmt(det.preostaloKg, 1)} u="kg"
-                                        sub={fmt(det.preostaloM) + " m · nalog u toku"} color="#1d4ed8" />
-                                    : <T tl="Otpad (utrošeno − poručeno)" v="—" u=""
-                                        sub="nalog još nije u potrošnji" color="#94a3b8" />}
+                            {!poredivo
+                                ? <T tl="Otpad / razlika" v="—" u="" sub="nije uporedivo (nema širine/gramaže za ovaj tip)" color="#94a3b8" />
+                                : det.zavrsen
+                                    ? <T tl={(det.otpadKg >= 0 ? "Otpad (višak)" : "Manjak") + " vs poručeno"} v={(det.otpadKg >= 0 ? "+" : "") + fmt(det.otpadKg, 1)} u="kg"
+                                        sub={(det.otpadM >= 0 ? "+" : "") + fmt(det.otpadM) + " m · " + fmt(det.otpadPct, 1) + "%"} color={otpBoja} />
+                                    : det.imaPotrosnje
+                                        ? <T tl="Preostalo do poručenog" v={fmt(det.preostaloKg, 1)} u="kg"
+                                            sub={fmt(det.preostaloM) + " m · nalog u toku"} color="#1d4ed8" />
+                                        : <T tl="Otpad / razlika" v="—" u=""
+                                            sub="nalog još nije u potrošnji" color="#94a3b8" />}
                         </div>
 
-                        {det.zavrsen ? (
+                        {!poredivo ? (
+                            <div style={{ fontSize: 12.5, padding: "9px 12px", borderRadius: 8, marginBottom: 16, background: "#fff7ed", color: "#9a3412", borderLeft: "4px solid #f59e0b" }}>
+                                Za ovaj nalog nema pouzdane <b>poručene količine u kg</b> (širina {fmt(det.sirina)} mm / gramaža nisu dostupne — čest slučaj kod kesa). Zato ne prikazujemo „otpad" (bio bi besmislen). Prikazano je <b>stvarno utrošeno sa rolni: {fmt(det.utroKg, 1)} kg · {fmt(det.utroM)} m</b>{det.rolne.length ? " (" + det.rolne.length + " rolni)" : ""}.
+                            </div>
+                        ) : det.zavrsen ? (
                             <div style={{ fontSize: 12.5, padding: "9px 12px", borderRadius: 8, marginBottom: 16, background: prekoracenje ? "#fef2f2" : "#f0fdf4", color: prekoracenje ? "#991b1b" : "#14532d", borderLeft: "4px solid " + otpBoja }}>
                                 <b>Stvarni otpad {fmt(det.otpadPct, 1)}%</b> vs planirani škart {fmt(det.skartPct)}% — {prekoracenje ? "probijanje plana" : "u okviru plana"}.
                                 {(det.qrSkartM || det.qrSkartKg) ? <> &nbsp;·&nbsp; prijavljeni škart (QR): {fmt(det.qrSkartKg, 1)} kg / {fmt(det.qrSkartM)} m.</> : <> &nbsp;·&nbsp; QR škart nije prijavljen.</>}
