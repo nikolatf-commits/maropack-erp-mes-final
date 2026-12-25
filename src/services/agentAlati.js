@@ -449,13 +449,14 @@ export const ALATI = {
             kupac: { type: "string", description: "Za NOV templejt: kupac." },
             svrha: { type: "string", description: "Za NOV templejt: svrha (za sta se koristi)." },
             idealna_sirina: { type: "number", description: "Za NOV templejt: idealna sirina materijala (mm)." },
-            slojevi: { type: "array", items: { type: "object" }, description: "Za NOV templejt: [{vrsta, debljina, oznaka}]." },
+            slojevi: { type: "array", items: { type: "object" }, description: "Jednostavno (za osnovu): [{vrsta, debljina, oznaka, sirina, gm2, stampa, lak}]. stampa/lak su true/false po sloju." },
+            template: { type: "object", description: "PUN DETALJAN templejt kao objekat (za sve detalje). Struktura: { type, naziv, kupac, svrha, idealnaSirinaMaterijala, formatnaSirina, porucenaKolicina, <tip>: { layers:[{vrsta,pod_vrsta,oznaka,debljina,sirina,gm2,stampa,lak}], stampa:{strana,brojBoja,boje:[{naziv,pokrivenost,aniloks}]}, kasiranje:{brojKasiranja,tipLepka,nanosLepka}, perforacija:{tip}, rezanje:{sirinaMaterijala,sirinaTrake,brojTraka} } }. Ako nisi siguran u tačna polja, PRVO pozovi detalji_templejta na sličan postojeći proizvod i preslikaj njegov oblik." },
         },
         async izvrsi(a = {}) {
             const p = await sve("proizvodi");
             let prod = null;
             if (T(a.proizvod_id)) prod = p.find((x) => String(x.id) === String(a.proizvod_id)) || null;
-            if (!prod && T(a.naziv)) {
+            if (!prod && !a.template && T(a.naziv)) {
                 const f = p.filter((x) => {
                     const t = templejtIz(x);
                     const sastav = t.slojevi.map((l) => [l.vrsta, l.oznaka, l.debljina].filter(Boolean).join(" ")).join(" ");
@@ -483,21 +484,122 @@ export const ALATI = {
                 };
             }
             // NOV templejt (od nule)
-            const tip = String(a.tip || "folija").toLowerCase();
+            const tip = String((a.template && a.template.type) || a.tip || "folija").toLowerCase();
             if (!["folija", "kesa", "tabak", "polucrevo", "spulna"].includes(tip)) return { greska: "Nepoznat tip. Dozvoljeno: folija, kesa, tabak, polucrevo, spulna." };
-            const slojevi = Array.isArray(a.slojevi) ? a.slojevi.map((l) => ({
-                vrsta: T(l.vrsta), pod_vrsta: T(l.pod_vrsta),
-                oznaka_materijala: T(l.oznaka || l.oznaka_materijala), oznaka: T(l.oznaka || l.oznaka_materijala),
-                debljina: (l.debljina != null ? String(l.debljina) : ""),
-            })).filter((l) => l.vrsta) : [];
-            const templateObj = {
-                type: tip, naziv: T(a.naziv), kupac: T(a.kupac), svrha: T(a.svrha),
-                idealnaSirinaMaterijala: (a.idealna_sirina != null ? String(a.idealna_sirina) : ""),
-                [tip]: { layers: slojevi },
-            };
+            let templateObj;
+            if (a.template && typeof a.template === "object") {
+                // PUN DETALJAN TEMPLEJT: AI je sklopio ceo objekat (slojevi, štampa+boje, kaширanje,
+                // perforacija, rezanje, dimenzije…) u strukturi aplikacije — prosleđujemo ga kako jeste.
+                templateObj = { ...a.template, type: tip };
+                if (a.naziv && !templateObj.naziv) templateObj.naziv = T(a.naziv);
+                if (a.kupac && !templateObj.kupac) templateObj.kupac = T(a.kupac);
+                if (a.svrha && !templateObj.svrha) templateObj.svrha = T(a.svrha);
+                if (a.idealna_sirina != null && !templateObj.idealnaSirinaMaterijala) templateObj.idealnaSirinaMaterijala = String(a.idealna_sirina);
+            } else {
+                // Jednostavno: samo slojevi (+ štampa/lak po sloju) iz prostih polja.
+                const slojevi = Array.isArray(a.slojevi) ? a.slojevi.map((l) => ({
+                    vrsta: T(l.vrsta), pod_vrsta: T(l.pod_vrsta),
+                    oznaka_materijala: T(l.oznaka || l.oznaka_materijala), oznaka: T(l.oznaka || l.oznaka_materijala),
+                    debljina: (l.debljina != null ? String(l.debljina) : ""),
+                    sirina: (l.sirina != null ? String(l.sirina) : ""),
+                    gm2: (l.gm2 != null ? String(l.gm2) : ""),
+                    stampa: !!(l.stampa || l.st), lak: !!(l.lak || l.lakira),
+                })).filter((l) => l.vrsta) : [];
+                templateObj = {
+                    type: tip, naziv: T(a.naziv), kupac: T(a.kupac), svrha: T(a.svrha),
+                    idealnaSirinaMaterijala: (a.idealna_sirina != null ? String(a.idealna_sirina) : ""),
+                    [tip]: { layers: slojevi },
+                };
+            }
             return {
                 otvori_ekran: { page: "template_engine", pending_template: { template: templateObj } },
                 poruka: "Otvaram NOV templejt (" + tip + ") popunjen — proveri, dopuni i klikni Sacuvaj.",
+            };
+        },
+    },
+
+    otvori_kalkulaciju: {
+        cita: true,
+        opis: "OTVARA ekran KALKULATORA (folija/kesa/tabak/polucrevo/spulna) POPUNJEN, da korisnik gleda, izracuna i sacuva. NE cuva nista sam. Koristi kad korisnik kaze 'popuni/otvori/izracunaj kalkulaciju za ...'. Dva nacina: (1) POSTOJECI proizvod - prosledi proizvod_id ILI naziv (ime/kupac/svrha) pa otvara kalkulaciju sa materijalima i dimenzijama iz njegovog templejta; (2) NOVA - prosledi tip (folija/kesa/tabak/polucrevo/spulna) i opciono naziv, kupac, kolicina, idealna_sirina i slojevi [{vrsta,debljina,oznaka}]. Ako naziv nadje VISE proizvoda, vrati listu i pitaj koji. Posle otvaranja reci korisniku da proveri i izracuna/sacuva.",
+        ulaz: {
+            proizvod_id: { type: "string", description: "ID postojeceg proizvoda (preskace pretragu)." },
+            naziv: { type: "string", description: "Deo naziva/kupca/svrhe za pronalazak POSTOJECEG proizvoda." },
+            tip: { type: "string", description: "Za NOVU: folija | kesa | tabak | polucrevo | spulna." },
+            kupac: { type: "string", description: "Za NOVU: kupac." },
+            kolicina: { type: "number", description: "Za NOVU: porucena kolicina (m ili kom po tipu)." },
+            idealna_sirina: { type: "number", description: "Za NOVU: idealna sirina materijala (mm)." },
+            slojevi: { type: "array", items: { type: "object" }, description: "Jednostavno: [{vrsta, debljina, oznaka, sirina, gm2, stampa, lak}]." },
+            template: { type: "object", description: "PUN DETALJAN templejt za kalkulaciju (isti oblik kao u otvori_templejt: { type, naziv, kupac, idealnaSirinaMaterijala, porucenaKolicina, <tip>:{ layers:[...], stampa:{...}, kasiranje:{...}, perforacija:{...}, rezanje:{...} } }). Ako nisi siguran u polja, pozovi detalji_templejta na sličan proizvod i preslikaj oblik." },
+        },
+        async izvrsi(a = {}) {
+            const tipMap = { folija: "kalk_folija", kesa: "kalk_kesa", tabak: "kalk_tabak", polucrevo: "kalk_polucrevo", spulna: "kalk_spulna" };
+            const p = await sve("proizvodi");
+            let prod = null;
+            if (T(a.proizvod_id)) prod = p.find((x) => String(x.id) === String(a.proizvod_id)) || null;
+            if (!prod && !a.template && T(a.naziv)) {
+                const f = p.filter((x) => {
+                    const t = templejtIz(x);
+                    const sastav = t.slojevi.map((l) => [l.vrsta, l.oznaka, l.debljina].filter(Boolean).join(" ")).join(" ");
+                    return sadrziSveReci([x.naziv || x.name || "", x.kupac || "", t.svrha || "", sastav].join(" "), a.naziv);
+                });
+                if (f.length === 1) prod = f[0];
+                else if (f.length > 1) return {
+                    vise_rezultata: f.slice(0, 10).map((x) => { const t = templejtIz(x); return { id: x.id, naziv: t.naziv, kupac: t.kupac, svrha: t.svrha }; }),
+                    poruka: "Nadjeno vise proizvoda - pitaj korisnika koji, pa pozovi ponovo sa proizvod_id.",
+                };
+            }
+            if (prod) {
+                const t = templejtIz(prod);
+                const tip = t.tip;
+                const page = tipMap[tip];
+                if (!page) return { greska: "Tip proizvoda nije podrzan u kalkulatoru: " + tip };
+                const tpl = t.sirovo || {};
+                return {
+                    otvori_ekran: {
+                        page,
+                        pending_calc: {
+                            tip, template: tpl, kalkulator_prefill: tpl,
+                            product_master_id: prod.product_master_id || (tpl && tpl.product_master_id) || null,
+                            template_id: prod.template_id || null, product_template_id: prod.id,
+                            template_version: prod.template_version || null,
+                        },
+                    },
+                    poruka: "Otvaram kalkulaciju (" + tip + ") za " + (t.naziv || "") + " - proveri, izracunaj i sacuvaj.",
+                    proizvod: { id: prod.id, naziv: t.naziv },
+                };
+            }
+            // NOVA kalkulacija (od nule)
+            const tip = String((a.template && a.template.type) || a.tip || "folija").toLowerCase();
+            const page = tipMap[tip];
+            if (!page) return { greska: "Nepoznat tip. Dozvoljeno: folija, kesa, tabak, polucrevo, spulna." };
+            const kol = (a.kolicina != null ? String(a.kolicina) : "");
+            let tpl;
+            if (a.template && typeof a.template === "object") {
+                // PUN DETALJAN templejt za kalkulaciju — prosleđujemo ga kako jeste.
+                tpl = { ...a.template, type: tip };
+                if (a.naziv && !tpl.naziv) tpl.naziv = T(a.naziv);
+                if (a.kupac && !tpl.kupac) tpl.kupac = T(a.kupac);
+                if (kol && !tpl.porucenaKolicina) tpl.porucenaKolicina = kol;
+                if (a.idealna_sirina != null && !tpl.idealnaSirinaMaterijala) tpl.idealnaSirinaMaterijala = String(a.idealna_sirina);
+            } else {
+                const slojevi = Array.isArray(a.slojevi) ? a.slojevi.map((l) => ({
+                    vrsta: T(l.vrsta), pod_vrsta: T(l.pod_vrsta),
+                    oznaka_materijala: T(l.oznaka || l.oznaka_materijala), oznaka: T(l.oznaka || l.oznaka_materijala),
+                    debljina: (l.debljina != null ? String(l.debljina) : ""),
+                    sirina: (l.sirina != null ? String(l.sirina) : ""),
+                    gm2: (l.gm2 != null ? String(l.gm2) : ""),
+                    stampa: !!(l.stampa || l.st), lak: !!(l.lak || l.lakira),
+                })).filter((l) => l.vrsta) : [];
+                tpl = {
+                    type: tip, naziv: T(a.naziv), kupac: T(a.kupac),
+                    idealnaSirinaMaterijala: (a.idealna_sirina != null ? String(a.idealna_sirina) : ""),
+                    porucenaKolicina: kol,
+                    [tip]: { layers: slojevi, porucenaKolicina: kol },
+                };
+            }
+            return {
+                otvori_ekran: { page, pending_calc: { tip, template: tpl, kalkulator_prefill: tpl } },
+                poruka: "Otvaram NOVU kalkulaciju (" + tip + ") popunjenu - proveri, dopuni i izracunaj.",
             };
         },
     },
@@ -511,7 +613,9 @@ export const ALATI = {
             if (error) throw new Error(error.message);
             if (!data) return { greska: "Proizvod nije nađen." };
             const t = templejtIz(data);
-            return { id: data.id, naziv: t.naziv, tip: t.tip, kupac: t.kupac, svrha: t.svrha, idealna_sirina: t.idealna_sirina, slojevi: t.slojevi, stampa: t.stampa, kasiranje: t.kasiranje };
+            // PUN oblik templejta (da AI može da preslika strukturu kad pravi nov), BEZ base64 slika.
+            const _strip = (v) => typeof v === "string" ? (v.length > 300 && /^data:/i.test(v) ? "" : v) : Array.isArray(v) ? v.map(_strip) : (v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, _strip(x)])) : v);
+            return { id: data.id, naziv: t.naziv, tip: t.tip, kupac: t.kupac, svrha: t.svrha, idealna_sirina: t.idealna_sirina, slojevi: t.slojevi, stampa: t.stampa, kasiranje: t.kasiranje, struktura: _strip(t.sirovo) };
         },
     },
 

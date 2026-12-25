@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Pomoćnik — moderan prozor (preview)</title>
+<style>
+  :root{
+    --ink:#0f172a; --muted:#64748b; --faint:#94a3b8; --line:#e8edf3;
+    --teal:#0d9488; --teal-d:#0f766e; --green:#16a34a; --blue:#2563eb;
+    --amber:#f59e0b; --amber-bg:#fffbeb; --amber-line:#fde68a;
+    --r:18px; --shadow:0 24px 60px rgba(15,23,42,.18); --shadow-sm:0 2px 10px rgba(15,23,42,.06);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Arial,sans-serif;
+    background:
+      radial-gradient(1100px 500px at 80% -10%, #d9f2ec 0%, transparent 60%),
+      radial-gradient(900px 500px at 0% 110%, #e3eefb 0%, transparent 55%),
+      #eef2f6;
+    color:var(--ink); display:flex; align-items:center; justify-content:center; padding:26px; gap:26px; flex-wrap:wrap}
+  .cap{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#0b1220;color:#cbd5e1;font-size:12px;padding:7px 14px;border-radius:999px;font-weight:700;z-index:20}
+
+  /* ───────── AI PROZOR ───────── */
+  .ai{width:430px;max-width:94vw;height:760px;max-height:88vh;background:#fff;border-radius:var(--r);overflow:hidden;
+    display:flex;flex-direction:column;box-shadow:var(--shadow);border:1px solid rgba(15,23,42,.06)}
+
+  .head{position:relative;padding:16px 16px 15px;color:#fff;
+    background:linear-gradient(135deg,#0b3b36 0%,#0d9488 55%,#16a34a 120%);overflow:hidden}
+  .head::after{content:"";position:absolute;right:-40px;top:-40px;width:160px;height:160px;border-radius:50%;background:rgba(255,255,255,.08)}
+  .head .row{display:flex;align-items:center;gap:11px;position:relative;z-index:1}
+  .av{width:40px;height:40px;border-radius:13px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-size:20px;backdrop-filter:blur(6px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
+  .head h2{margin:0;font-size:17px;font-weight:900;letter-spacing:.2px}
+  .head .sub{font-size:11.5px;color:#d1fae5;margin-top:2px}
+  .ctl{margin-left:auto;display:flex;gap:7px}
+  .ctl button{width:34px;height:34px;border:none;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;cursor:pointer;font-size:14px;transition:.15s}
+  .ctl button:hover{background:rgba(255,255,255,.3)}
+  .ctl button.on{background:#fff;color:var(--teal-d)}
+  .ctx{display:flex;align-items:center;gap:8px;margin-top:12px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.2);border-radius:11px;padding:8px 11px;font-size:12px;font-weight:700;position:relative;z-index:1}
+  .dot{width:8px;height:8px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.3)}
+  .ctx .m{color:#d1fae5;font-weight:600}
+
+  .thread{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:14px;
+    background:linear-gradient(180deg,#f8fafc,#eef2f6)}
+  .lbl{font-size:11px;color:var(--faint);font-weight:800;text-transform:uppercase;letter-spacing:.08em}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:12.5px;font-weight:700;color:#334155;cursor:pointer;box-shadow:var(--shadow-sm);transition:.15s}
+  .chip:hover{border-color:var(--teal);color:var(--teal-d);transform:translateY(-1px)}
+
+  .msg{max-width:88%;display:flex;gap:9px}
+  .bubble{padding:11px 14px;border-radius:15px;font-size:13.5px;line-height:1.5;box-shadow:var(--shadow-sm)}
+  .me{align-self:flex-end}
+  .me .bubble{background:linear-gradient(135deg,var(--teal),var(--teal-d));color:#fff;border-bottom-right-radius:5px}
+  .ai-msg .ava{width:30px;height:30px;border-radius:9px;flex:0 0 30px;background:linear-gradient(135deg,var(--teal),var(--green));display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px}
+  .ai-msg .bubble{background:#fff;border:1px solid var(--line);border-bottom-left-radius:5px}
+
+  .result{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-sm);overflow:hidden}
+  .result .rh{padding:9px 13px;border-bottom:1px solid var(--line);font-size:11.5px;font-weight:800;color:var(--muted);background:#f8fafc;display:flex;align-items:center;gap:7px}
+  .rowr{display:flex;align-items:center;gap:10px;padding:11px 13px;border-bottom:1px solid #f1f5f9;cursor:pointer}
+  .rowr:last-child{border-bottom:none}.rowr:hover{background:#f0fdfa}
+  .rowr .tag{font-size:10px;font-weight:800;color:#0f766e;background:#ccfbf1;border-radius:6px;padding:3px 7px}
+  .rowr .t{font-weight:800;font-size:13px}.rowr .d{font-size:11.5px;color:var(--muted)}
+  .rowr .go{margin-left:auto;color:var(--teal);font-weight:900}
+
+  .plan{background:var(--amber-bg);border:1.5px solid var(--amber-line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow-sm)}
+  .plan .ph{display:flex;align-items:center;gap:9px;padding:12px 13px;border-bottom:1px solid var(--amber-line)}
+  .plan .ph b{font-size:13px;color:#92400e}
+  .plan .badge{margin-left:auto;font-size:10px;font-weight:800;color:#92400e;background:#fef3c7;border:1px solid var(--amber-line);border-radius:999px;padding:3px 9px}
+  .step{display:flex;gap:10px;padding:8px 13px;font-size:13px;align-items:flex-start}
+  .step .n{width:20px;height:20px;border-radius:50%;background:#fff;border:1.5px solid var(--amber-line);color:#b45309;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;flex:0 0 20px;margin-top:1px}
+  .step .sd{color:#78716c;font-size:11.5px}
+  .plan .act{display:flex;gap:9px;padding:12px 13px;border-top:1px solid var(--amber-line);background:#fffdf5}
+  .btn{flex:1;border:none;border-radius:12px;padding:12px;font-size:13.5px;font-weight:900;cursor:pointer}
+  .btn.ok{background:linear-gradient(135deg,var(--green),#15803d);color:#fff;box-shadow:0 8px 18px rgba(22,163,74,.3)}
+  .btn.no{background:#fff;border:1px solid var(--line);color:#475569;flex:0 0 100px}
+
+  .working{display:flex;align-items:center;gap:10px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:10px 13px;font-size:12.5px;color:#1d4ed8;font-weight:700}
+  .spin{width:16px;height:16px;border:2.5px solid #bfdbfe;border-top-color:#2563eb;border-radius:50%;animation:sp 1s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .bar{flex:1;height:6px;background:#dbeafe;border-radius:999px;overflow:hidden}.bar i{display:block;height:100%;width:60%;background:#2563eb}
+
+  /* UNOS */
+  .dock{border-top:1px solid var(--line);background:#fff;padding:12px}
+  .inpwrap{border:1.5px solid var(--line);border-radius:16px;padding:8px 8px 8px 14px;display:flex;align-items:flex-end;gap:8px;background:#fff;transition:.15s}
+  .inpwrap:focus-within{border-color:var(--teal);box-shadow:0 0 0 4px rgba(13,148,136,.12)}
+  .inpwrap textarea{flex:1;border:none;outline:none;resize:none;font:inherit;font-size:13.5px;line-height:1.45;max-height:90px;padding:6px 0;background:transparent;color:var(--ink)}
+  .ib{height:38px;min-width:38px;border-radius:11px;border:none;cursor:pointer;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px}
+  .ib.g{background:#f1f5f9;color:#334155}
+  .ib.mic{background:#fef2f2;color:#dc2626}
+  .ib.send{background:linear-gradient(135deg,var(--teal),var(--green));color:#fff;box-shadow:0 6px 16px rgba(13,148,136,.3)}
+  .meta{display:flex;align-items:center;gap:10px;margin-top:9px;padding:0 3px}
+  .seg{display:flex;gap:3px;background:#f1f5f9;border-radius:9px;padding:3px}
+  .seg button{border:none;background:transparent;font-size:11.5px;font-weight:800;color:#64748b;padding:5px 10px;border-radius:7px;cursor:pointer}
+  .seg button.on{background:#fff;color:var(--teal-d);box-shadow:var(--shadow-sm)}
+  .note{margin-left:auto;font-size:11px;color:var(--faint);font-weight:600}
+
+  .side{max-width:300px;font-size:13.5px;color:#334155;line-height:1.6}
+  .side h3{margin:0 0 8px;font-size:15px}
+  .side li{margin:4px 0}
+</style>
+</head>
+<body>
+  <div class="cap">Preview — moderan AI prozor (desktop)</div>
+
+  <div class="ai">
+    <div class="head">
+      <div class="row">
+        <div class="av">✨</div>
+        <div>
+          <h2>AI Pomoćnik</h2>
+          <div class="sub">Reci šta treba — uradiću, uz tvoju potvrdu.</div>
+        </div>
+        <div class="ctl">
+          <button class="on" title="Čitaj naglas">🔊</button>
+          <button title="Proširi">⤢</button>
+          <button title="Zatvori">✕</button>
+        </div>
+      </div>
+      <div class="ctx"><span class="dot"></span>Vidim ekran: <span class="m">Magacin rolni i materijala</span></div>
+    </div>
+
+    <div class="thread">
+      <div class="lbl">Predlozi</div>
+      <div class="chips">
+        <div class="chip">Šta mi je najstarije na stanju?</div>
+        <div class="chip">Popuni kalkulaciju za duplex za suplemente</div>
+        <div class="chip">Nađi folije za suplemente + sastav</div>
+        <div class="chip">Rezerviši PET 12 za nalog 0119</div>
+      </div>
+
+      <div class="msg me"><div class="bubble">Rezerviši najstariju PET 12 za nalog MP-2026-0119.</div></div>
+
+      <div class="msg ai-msg">
+        <div class="ava">✨</div>
+        <div style="display:flex;flex-direction:column;gap:9px;min-width:0">
+          <div class="bubble">Našao sam 2 rolne PET 12. Najstarija je od 03.11. — klikni za detalje:</div>
+          <div class="result">
+            <div class="rh">🏷️ PET · 12 µm — na stanju (2)</div>
+            <div class="rowr"><span class="tag">najstarija</span><div><div class="t">ROLNA-2026-174303462</div><div class="d">590 mm · 22.000 m · Magacin A · 03.11.</div></div><span class="go">›</span></div>
+            <div class="rowr"><div style="width:0"></div><div><div class="t">ROLNA-2026-175761017</div><div class="d">590 mm · 22.000 m · Magacin A · 09.11.</div></div><span class="go">›</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="working"><span class="spin"></span><span>Pripremam rezervaciju…</span><span class="bar"><i></i></span></div>
+
+      <div class="plan">
+        <div class="ph">⚠️ <b>Čeka tvoju potvrdu</b><span class="badge">menja podatke</span></div>
+        <div class="step"><span class="n">1</span><div><b>Rezerviši</b> ROLNA-2026-174303462 (PET 12, 22.000 m)<div class="sd">za nalog MP-2026-0119 · GRAFIČAR d.d.</div></div></div>
+        <div class="step"><span class="n">2</span><div><b>Ažuriraj stanje</b> magacina<div class="sd">slobodno → rezervisano</div></div></div>
+        <div class="act">
+          <button class="btn ok">✓ Potvrdi i izvrši</button>
+          <button class="btn no">Otkaži</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="dock">
+      <div class="inpwrap">
+        <textarea rows="1" placeholder="Pitaj ili reci šta da uradim…"></textarea>
+        <button class="ib g" title="Dodaj PDF / sliku">＋</button>
+        <button class="ib mic" title="Govori">🎤</button>
+        <button class="ib send" title="Pošalji">➤</button>
+      </div>
+      <div class="meta">
+        <div class="seg"><button class="on">Brzo</button><button>Pametno</button></div>
+        <span class="note">Izmene uvek na potvrdu · ⌘↵ šalje</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="side">
+    <h3>Šta je novo u izgledu</h3>
+    <ul>
+      <li>Čisto zaglavlje sa gradijentom brenda + „Vidim ekran" čip</li>
+      <li>Poruke kao baloni, AI sa avatarom</li>
+      <li><b>Klikabilni rezultati</b> (rolne/proizvodi na tap)</li>
+      <li><b>Kartica potvrde</b> sa jasnim koracima (Potvrdi/Otkaži)</li>
+      <li>Indikator „radim…" dok traje lanac</li>
+      <li>Moderan unos: ＋ (PDF/slika), 🎤 Govori, ➤ Pošalji, 🔊 čitaj naglas, prekidač Brzo/Pametno</li>
+    </ul>
+    <p style="color:#64748b;font-size:12.5px">Boje i raspored su predlog — lako menjam (tamna tema, drugačiji akcenat, veći/širi prozor).</p>
+  </div>
+
+</body>
+</html>

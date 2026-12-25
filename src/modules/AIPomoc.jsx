@@ -13,8 +13,12 @@ import { supabase } from "../supabase.js";
 //  Sve što menja bazu i ovde traži potvrdu, isto kao u Command Center-u.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const INK = "#0f172a", MUT = "#64748b", LINE = "#e2e8f0", PLAVA = "#1d4ed8";
-const btn = { border: 0, borderRadius: 10, padding: "9px 13px", fontWeight: 700, cursor: "pointer", fontSize: 13, fontFamily: "inherit" };
+const INK = "#0f172a", MUT = "#64748b", LINE = "#e8edf3", PLAVA = "#0d9488";
+// MODERAN IZGLED — brend teal→green
+const TEAL = "#0d9488", TEAL_D = "#0f766e", GREEN = "#16a34a";
+const GRAD = "linear-gradient(135deg,#0b3b36 0%,#0d9488 55%,#16a34a 120%)";
+const GRAD_BTN = "linear-gradient(135deg,#0d9488,#16a34a)";
+const btn = { border: 0, borderRadius: 11, padding: "9px 13px", fontWeight: 800, cursor: "pointer", fontSize: 13, fontFamily: "inherit" };
 
 function opisKonteksta(ekran, k) {
     if (!k) return "Korisnik je na ekranu: " + ekran + ".";
@@ -432,11 +436,12 @@ export default function AIPomoc({ ekran = "Aplikacija", kontekst = null, naslov 
             <button onClick={() => setOtvoren(true)} title={naslov}
                 style={{
                     position: "fixed", right: 22, bottom: 22, zIndex: 9998,
-                    background: "linear-gradient(135deg,#020617,#1d4ed8)", color: "#fff",
-                    border: 0, borderRadius: 999, padding: "10px 16px", fontWeight: 800, fontSize: 13,
-                    cursor: "pointer", boxShadow: "0 10px 28px rgba(29,78,216,.35)", fontFamily: "inherit",
+                    background: GRAD_BTN, color: "#fff",
+                    border: 0, borderRadius: 999, padding: "11px 17px", fontWeight: 800, fontSize: 13,
+                    cursor: "pointer", boxShadow: "0 12px 30px rgba(13,148,136,.4)", fontFamily: "inherit",
+                    display: "flex", alignItems: "center", gap: 8,
                 }}>
-                {naslov}
+                <span style={{ fontSize: 15 }}>✨</span> {naslov}
             </button>
         );
     }
@@ -447,17 +452,24 @@ export default function AIPomoc({ ekran = "Aplikacija", kontekst = null, naslov 
             background: "#fff", borderLeft: "1px solid " + LINE, boxShadow: "-12px 0 32px rgba(15,23,42,.12)",
             display: "flex", flexDirection: "column", fontFamily: "inherit",
         }}>
-            <div style={{ background: "linear-gradient(135deg,#020617,#1d4ed8)", color: "#fff", padding: "14px 16px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <div>
-                    <div style={{ fontWeight: 800, fontSize: 15 }}>AI pomoć</div>
-                    <div style={{ fontSize: 11.5, color: "#dbeafe" }}>{ekran}{sazetakKonteksta() ? " · vidim: " + sazetakKonteksta() : ""}</div>
+            <div style={{ background: GRAD, color: "#fff", padding: "15px 16px 14px", position: "relative", overflow: "hidden" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
+                    <div style={{ width: 40, height: 40, borderRadius: 13, background: "rgba(255,255,255,.18)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, boxShadow: "inset 0 0 0 1px rgba(255,255,255,.25)" }}>✨</div>
+                    <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 900, fontSize: 16.5, letterSpacing: .2 }}>AI Pomoćnik</div>
+                        <div style={{ fontSize: 11.5, color: "#d1fae5" }}>Reci šta treba — uradiću, uz tvoju potvrdu.</div>
+                    </div>
+                    <div style={{ marginLeft: "auto", display: "flex", gap: 7 }}>
+                        <button onClick={() => setCitajNaglas(!citajNaglas)} title={citajNaglas ? "Isključi čitanje naglas" : "Čitaj odgovore naglas"}
+                            style={{ ...btn, background: citajNaglas ? "#fff" : "rgba(255,255,255,.16)", color: citajNaglas ? TEAL_D : "#fff", padding: "8px 11px", borderRadius: 10 }}>🔊</button>
+                        <button onClick={() => setSiri(!siri)} title={siri ? "Suzi" : "Proširi"}
+                            style={{ ...btn, background: "rgba(255,255,255,.16)", color: "#fff", padding: "8px 11px", borderRadius: 10 }}>{siri ? "⤡" : "⤢"}</button>
+                        <button onClick={() => setOtvoren(false)} title="Zatvori" style={{ ...btn, background: "rgba(255,255,255,.16)", color: "#fff", padding: "8px 12px", borderRadius: 10 }}>✕</button>
+                    </div>
                 </div>
-                <div style={{ display: "flex", gap: 7 }}>
-                    <button onClick={() => setCitajNaglas(!citajNaglas)} title={citajNaglas ? "Isključi čitanje naglas" : "Čitaj odgovore naglas"}
-                        style={{ ...btn, background: citajNaglas ? "#16a34a" : "rgba(255,255,255,.15)", color: "#fff", padding: "7px 11px" }}>🔊</button>
-                    <button onClick={() => setSiri(!siri)} title={siri ? "Suzi" : "Proširi"}
-                        style={{ ...btn, background: "rgba(255,255,255,.15)", color: "#fff", padding: "7px 11px" }}>{siri ? "‹ ›" : "› ‹"}</button>
-                    <button onClick={() => setOtvoren(false)} style={{ ...btn, background: "rgba(255,255,255,.15)", color: "#fff", padding: "7px 12px" }}>Zatvori</button>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, background: "rgba(255,255,255,.14)", border: "1px solid rgba(255,255,255,.2)", borderRadius: 11, padding: "8px 11px", fontSize: 12, fontWeight: 700 }}>
+                    <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#4ade80", boxShadow: "0 0 0 3px rgba(74,222,128,.3)" }} />
+                    <span>Vidim ekran: <span style={{ color: "#d1fae5", fontWeight: 600 }}>{ekran}{sazetakKonteksta() ? " · " + sazetakKonteksta() : ""}</span></span>
                 </div>
             </div>
 
@@ -475,7 +487,7 @@ export default function AIPomoc({ ekran = "Aplikacija", kontekst = null, naslov 
                                     : ["Da li mi ova struktura odgovara za masnu hranu?", "Koliko materijala treba za 20.000 m?", "Imam li sve slojeve na stanju?", "Sačuvaj ovaj templejt"]
                             ).map((x) => (
                                 <button key={x} onClick={() => posalji(x)} disabled={busy}
-                                    style={{ textAlign: "left", background: "#fff", border: "1px solid " + LINE, borderRadius: 9, padding: "9px 11px", fontSize: 12.5, color: "#334155", cursor: "pointer", fontFamily: "inherit" }}>
+                                    style={{ textAlign: "left", background: "#fff", border: "1px solid " + LINE, borderRadius: 12, padding: "10px 12px", fontSize: 12.5, fontWeight: 700, color: "#334155", cursor: "pointer", fontFamily: "inherit", boxShadow: "0 2px 8px rgba(15,23,42,.05)" }}>
                                     {x}
                                 </button>
                             ))}
@@ -483,12 +495,15 @@ export default function AIPomoc({ ekran = "Aplikacija", kontekst = null, naslov 
                     </div>
                 )}
                 {poruke.map((p, i) => (
-                    <div key={i} style={{ display: "flex", justifyContent: p.od === "ja" ? "flex-end" : "flex-start", marginBottom: 11 }}>
+                    <div key={i} style={{ display: "flex", gap: 9, alignItems: "flex-start", justifyContent: p.od === "ja" ? "flex-end" : "flex-start", marginBottom: 12 }}>
+                        {p.od !== "ja" && <div style={{ width: 30, height: 30, borderRadius: 9, flex: "0 0 30px", background: GRAD_BTN, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", fontSize: 15, marginTop: 1 }}>✨</div>}
                         <div style={{
-                            maxWidth: p.od === "ja" ? "85%" : "95%", padding: "10px 13px", borderRadius: 12,
+                            maxWidth: p.od === "ja" ? "85%" : "90%", padding: "11px 14px",
+                            borderRadius: p.od === "ja" ? "15px 15px 5px 15px" : "15px 15px 15px 5px",
                             fontSize: 13.5, lineHeight: 1.6, whiteSpace: p.od === "ja" ? "pre-wrap" : "normal", wordBreak: "break-word",
-                            background: p.od === "ja" ? PLAVA : "#fff", color: p.od === "ja" ? "#fff" : INK,
+                            background: p.od === "ja" ? GRAD_BTN : "#fff", color: p.od === "ja" ? "#fff" : INK,
                             border: p.od === "ja" ? "none" : "1px solid " + LINE,
+                            boxShadow: "0 2px 10px rgba(15,23,42,.06)",
                         }}>
                             {p.od === "ja" ? p.tekst : <MozdaSazeto tekst={p.tekst} />}
                             {p.od !== "ja" && (
@@ -557,23 +572,22 @@ export default function AIPomoc({ ekran = "Aplikacija", kontekst = null, naslov 
                         ))}
                     </div>
                 )}
-                <div style={{ display: "flex", gap: 8 }}>
+                <div style={{ border: "1.5px solid " + LINE, borderRadius: 16, padding: "8px 8px 8px 14px", display: "flex", alignItems: "flex-end", gap: 8, background: "#fff" }}>
                     <textarea value={unos} onChange={(e) => setUnos(e.target.value)}
                         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); posalji(); } }}
-                        rows={2} placeholder="Pitaj u vezi sa ovim ekranom…"
-                        style={{ flex: 1, border: "1px solid #cbd5e1", borderRadius: 10, padding: 10, fontSize: 13.5, resize: "vertical", fontFamily: "inherit" }} />
-                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                        <button onClick={() => posalji()} disabled={busy || !unos.trim()}
-                            style={{ ...btn, background: PLAVA, color: "#fff", opacity: busy || !unos.trim() ? .5 : 1 }}>Pošalji</button>
-                        <button onClick={toggleMic} title={slusa ? "Zaustavi diktiranje" : "Govori (diktiraj pitanje)"}
-                            style={{ ...btn, background: slusa ? "#ef4444" : "#f1f5f9", color: slusa ? "#fff" : "#334155", border: "1px solid " + LINE, textAlign: "center", fontSize: 12, padding: "7px 9px" }}>{slusa ? "⏹ Slušam…" : "🎤 Govori"}</button>
-                        <label style={{ ...btn, background: "#f1f5f9", color: "#334155", border: "1px solid " + LINE, textAlign: "center", fontSize: 11.5, padding: "7px 9px" }}>
-                            Dodaj PDF
-                            <input type="file" multiple accept=".pdf,.csv,.txt,image/*" style={{ display: "none" }}
-                                onChange={(e) => { dodajFajlove(e.target.files); e.target.value = ""; }} />
-                        </label>
-                    </div>
+                        rows={1} placeholder="Pitaj ili reci šta da uradim…"
+                        style={{ flex: 1, border: "none", outline: "none", resize: "none", fontSize: 13.5, lineHeight: 1.45, maxHeight: 92, overflowY: "auto", padding: "6px 0", background: "transparent", color: INK, fontFamily: "inherit" }} />
+                    <label title="Dodaj PDF / sliku" style={{ height: 38, minWidth: 38, flex: "0 0 38px", borderRadius: 11, cursor: "pointer", fontSize: 17, display: "flex", alignItems: "center", justifyContent: "center", background: "#f1f5f9", color: "#334155" }}>
+                        ＋
+                        <input type="file" multiple accept=".pdf,.csv,.txt,image/*" style={{ display: "none" }}
+                            onChange={(e) => { dodajFajlove(e.target.files); e.target.value = ""; }} />
+                    </label>
+                    <button onClick={toggleMic} title={slusa ? "Zaustavi diktiranje" : "Govori (diktiraj pitanje)"}
+                        style={{ height: 38, minWidth: 38, flex: "0 0 38px", borderRadius: 11, border: "none", cursor: "pointer", fontSize: 15, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "inherit", background: slusa ? "#ef4444" : "#fef2f2", color: slusa ? "#fff" : "#dc2626" }}>{slusa ? "⏹" : "🎤"}</button>
+                    <button onClick={() => posalji()} disabled={busy || !unos.trim()} title="Pošalji"
+                        style={{ height: 38, minWidth: 38, flex: "0 0 38px", borderRadius: 11, border: "none", cursor: "pointer", fontSize: 15, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "inherit", background: GRAD_BTN, color: "#fff", opacity: busy || !unos.trim() ? .5 : 1 }}>➤</button>
                 </div>
+                <div style={{ marginTop: 8, fontSize: 11, color: "#94a3b8", fontWeight: 600, textAlign: "center" }}>{slusa ? "🎤 Slušam… govori pa zastani" : "Izmene uvek tražim na potvrdu · Enter šalje"}</div>
             </div>
         </div>
     );
