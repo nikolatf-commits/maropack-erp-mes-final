@@ -1389,6 +1389,7 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
         }
     }
 
+    const lastReloadRef = React.useRef(0);   // kad je poslednji PUN reload — za throttle (da ne učitava sve iznova pri svakom povratku)
     async function reload() {
         const mats = ensureMaterials().map(normalizeMaterial);
         safeWrite(LS_MATERIJALI, mats);
@@ -1440,6 +1441,7 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
             setHistory(safeRead(LS_HISTORY, []));
         }
         if (!selectedMatId && mats[0]) setSelectedMatId(mats[0].id);
+        lastReloadRef.current = Date.now();
     }
     useEffect(() => { reload(); loadMaterialDropdowns(); loadMaterialMaster(); }, []);
     useEffect(() => { reload(); }, [db?.rolne?.length]);
@@ -1514,8 +1516,14 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
         // spora/neodaziva → „Failed to fetch" i zaglavljivanje. Rafal sažimamo u jedno
         // osvežavanje ~1.2s posle poslednje promene.
         let debTimer = null;
-        const safeReload = () => {
+        // THROTTLE: pun reload (SVE rolne + istorija) je skup upit. Pozadinski okidači
+        // (povratak u fokus, realtime reconnect, online) ga traže često, a svežinu ionako
+        // drži inkrementalni realtime. Zato pun reload radimo NAJVIŠE jednom u 15s — tako
+        // nema zastajkivanja pri prelasku između ekrana i baza se ne zagušuje.
+        const RELOAD_THROTTLE_MS = 15000;
+        const safeReload = (force) => {
             if (cancelled) return;
+            if (!force && (Date.now() - (lastReloadRef.current || 0) < RELOAD_THROTTLE_MS)) return;
             if (debTimer) clearTimeout(debTimer);
             debTimer = setTimeout(() => { debTimer = null; try { reloadRef.current?.(); } catch (e) { /* noop */ } }, 1200);
         };
@@ -1539,7 +1547,7 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
         };
 
         const onVisible = () => { if (document.visibilityState === "visible") safeReload(); };
-        const onOnline = () => { safeReload(); subscribe(); };
+        const onOnline = () => { safeReload(true); subscribe(); };   // posle prekida mreže UVEK povuci sveže (hvata propušteno)
 
         subscribe();
         document.addEventListener("visibilitychange", onVisible);
