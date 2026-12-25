@@ -254,7 +254,10 @@ export async function fetchCoreData(opts = {}) {
     // PROIZVODI (Product Master): lista u App-u koristi samo laka polja + `res` (cena/1000m).
     // Ceo (ogroman) templejt se ne vuče na startu — dovlači se po `id` tek kad otvoriš proizvod.
     // Ovo je bio NAJTEŽI upit (SELECT * do 1000 proizvoda sa punim templejtom → ~26s).
-    const PROIZVODI_LIGHT = "id, naziv, tip, kupac, sku, template_id, template_version, product_master_id, created_at, sir, status, materijali_struktura, mats, res";
+    // VAŽNO: NE vučemo `res` (ceo templejt sa base64 slikama) za 1000 proizvoda — to je pravilo
+    // „canceling statement due to statement timeout" i ~20s učitavanja. Pun templejt se dovlači po ID-u
+    // tek kad otvoriš proizvod. (Cena-badge koja je čitala res.k1 se jednostavno ne prikaže u listi.)
+    const PROIZVODI_LIGHT = "id, naziv, tip, kupac, sku, template_id, template_version, product_master_id, created_at, sir, status, materijali_struktura, mats";
     // STARA tabela `masine` se više NE koristi (park mašina je u `masine_app`, čita ga erpMesCore).
     // Njen rezultat (db.masine) se nigde ne čita, pa je ne učitavamo (bio je ~7s suvišnog tereta).
     const [proizvodi, ponude, naloziRaw, glavniRaw, operativniRaw, magacinRaw, masine, radnici, sesije, qc] = await Promise.all([
