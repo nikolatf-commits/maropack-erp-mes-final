@@ -20,6 +20,11 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     mounted.current = true;
 
+    // SIGURNOSNI TAJMER: aplikacija NIKAD ne sme da visi na „Učitavanje…". Ako se početna
+    // provera sesije ne završi za 8s (spor Supabase, pokvaren token, bilo šta) — pusti UI
+    // (prikaže se prijava ako nema korisnika, ili sadržaj ako sesija stigne naknadno).
+    const safetyTimer = setTimeout(() => { if (mounted.current) setLoading(false); }, 8000);
+
     // ── 1) POČETNA PROVERA SESIJE (sa ponovnim pokušajima) ──────────────────
     // Ranije: supabase.auth.getSession().then(...) BEZ .catch — ako getSession
     // padne (mreža/Supabase spor), nije bilo oporavka, a UI bi ostao da visi ili
@@ -32,11 +37,21 @@ export function AuthProvider({ children }) {
         if (error) throw error;
         applySession(data && data.session ? data.session : null);
       } catch (err) {
+        // NEVAŽEĆA/ISTEKLA SESIJA (npr. „Invalid Refresh Token") NIJE mrežni problem — nema smisla
+        // ponavljati, a ni visiti na „Učitavanje…". Očisti pokvareni token i prikaži ekran za prijavu.
+        const poruka = String((err && (err.message || err.error_description)) || err || '').toLowerCase();
+        const sesijaPokvarena = poruka.includes('refresh token') || poruka.includes('refresh_token')
+          || poruka.includes('invalid jwt') || poruka.includes('not found') || (err && (err.status === 400 || err.status === 401));
+        if (sesijaPokvarena) {
+          try { await supabase.auth.signOut(); } catch (e) { /* očisti i ako mreža padne */ }
+          if (mounted.current) hardClear();   // user=null, loading=false → prikaži prijavu
+          return;
+        }
         if (attempt < SESSION_RETRY.length) {
           setTimeout(() => { if (mounted.current) initSession(attempt + 1); }, SESSION_RETRY[attempt]);
         } else {
           console.error('getSession nije uspeo posle više pokušaja:', (err && err.message) || err);
-          if (mounted.current) setLoading(false);
+          if (mounted.current) hardClear();   // ne visi na „Učitavanje…" — pusti na prijavu
         }
       }
     })();
@@ -77,6 +92,7 @@ export function AuthProvider({ children }) {
 
     return () => {
       mounted.current = false;
+      clearTimeout(safetyTimer);
       if (subscription && subscription.unsubscribe) subscription.unsubscribe();
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', osveziSesiju);
       if (typeof window !== 'undefined') {

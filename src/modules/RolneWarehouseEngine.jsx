@@ -1425,8 +1425,11 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
         if (!loadedFromSupabase) safeWrite(LS_ROLNE, sourceRolls);
         try {
             if (!supabase?.__notConfigured) {
-                // SVA istorija (bez limita) — paginacija kroz celu tabelu da povuče sve do sada.
-                const hist = await fetchAllRows(supabase, HISTORY_TABLE, (q) => q.order("created_at", { ascending: false }));
+                // BRZINA: samo POSLEDNJIH 1500 događaja (ne cela tabela koja raste svakim skeniranjem).
+                // Ranije se paginirala CELA istorija svaki reload → sve sporije vremenom. Ekran prikazuje
+                // skorašnju istoriju; stariji audit je ionako u bazi.
+                const { data: _histData } = await supabase.from(HISTORY_TABLE).select("*").order("created_at", { ascending: false }).limit(1500);
+                const hist = _histData || [];
                 const imeMap = await loadOperateriMap();
                 operateriMapRef.current = imeMap || {};   // keš za inkrementalni realtime (nova istorija)
                 setHistory((Array.isArray(hist) ? hist : []).map((h) => mapIstorijaRow(h, imeMap)));
