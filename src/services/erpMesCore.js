@@ -273,7 +273,9 @@ export function canMachineRun(machine, order) {
     if (!machine || !order) return { ok: false, reason: 'Nedostaje mašina ili nalog' };
     if (machine.status !== 'aktivna') return { ok: false, reason: 'Mašina nije aktivna' };
     const dozvoljene = MASINA_OPERACIJE[machine.type] || [machine.type];
-    if (!dozvoljene.includes(order.type)) return { ok: false, reason: `Nalog je za ${order.type}, mašina radi ${dozvoljene.join('/')}` };
+    // Mašina sa „lak" u Mogućnostima radi i lakiranje (npr. Maropack Karint — štampa + lak), bez obzira na osnovni tip.
+    const umeLak = /lak/.test((Array.isArray(machine.capabilities) ? machine.capabilities : []).join(' ').toLowerCase());
+    if (!dozvoljene.includes(order.type) && !(order.type === 'lakiranje' && umeLak)) return { ok: false, reason: `Nalog je za ${order.type}, mašina radi ${dozvoljene.join('/')}` };
     if (Number(order.width) > Number(machine.maxWidth || 0)) return { ok: false, reason: 'Širina naloga prelazi max širinu mašine' };
     if (Number(order.width) < Number(machine.minWidth || 0)) return { ok: false, reason: 'Širina naloga je ispod min širine mašine' };
     return { ok: true, reason: 'Kompatibilno' };

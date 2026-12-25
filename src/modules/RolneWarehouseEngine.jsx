@@ -2005,6 +2005,12 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
         return popisCountedRows.filter((x) => !rolnaUOpsegu({ lokacija: x.ocekivana_lokacija || x.popisana_lokacija }, popisScope));
     }, [popisCountedRows, popisScope]);
 
+    // SKENIRANO ALI NIJE NA STANJU: rolne koje su skenirane na popisu, a u sistemu NISU na stanju
+    // (fizički postoje, ali su ranije skinute/obrisane). Ide u poseban list u Excelu.
+    const popisVanStanja = useMemo(() => {
+        return popisCountedRows.filter((x) => x && x.na_stanju === false);
+    }, [popisCountedRows]);
+
     const popisGotovo = popisExpectedRolls.length > 0 && popisMissingRolls.length === 0;
     const popisProcenat = popisExpectedRolls.length > 0 ? Math.round((popisCountedRolls.length / popisExpectedRolls.length) * 100) : 0;
 
@@ -3511,6 +3517,7 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
                 if (found) {
                     setPopisRoll(found);
                     setPopisForm({ duzina: found.duzina, kg: found.kg, lokacija: found.lokacija || "" });
+                    if (!isRollVisibleOnStock(found)) msg?.(`⚠️ Rolna ${found.qr} NIJE na stanju (status: ${displayStatus(found.status)}). Fizički je imaš — prebroj je, ući će u Excel kao „skenirano, nije na stanju".`, "err");
                     // BRZINA: istorija skena „u pozadini" (ne čekamo upis).
                     logHistory({ qr: found.qr || qr, event: "QR SKEN TELEFON / POPIS", opis: `Telefon sken za popis · lokacija ${found.lokacija || "—"} · stanje ${displayStatus(found.status)}`, stanje: found.status });
                     msg?.(`Skenirana rolna za popis: ${qr}`);
@@ -3543,6 +3550,7 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
         if (!found) { setPopisRoll(null); msg?.(`Rolna nije pronađena u magacinu: ${qr}`, "err"); return; }
         setPopisRoll(found);
         setPopisForm({ duzina: found.duzina, kg: found.kg, lokacija: found.lokacija || "" });
+        if (!isRollVisibleOnStock(found)) msg?.(`⚠️ Rolna ${found.qr} NIJE na stanju (status: ${displayStatus(found.status)}). Ako je fizički imaš, prebroj je — ući će u Excel kao „skenirano, nije na stanju".`, "err");
         await logHistory({ qr: found.qr || qr, event: "QR SKEN / POPIS", opis: `Pronađena rolna za popis · lokacija ${found.lokacija || "—"} · stanje ${displayStatus(found.status)}`, stanje: found.status });
     }
     async function confirmInventoryCount() {
@@ -3579,6 +3587,9 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
                 ocekivana_lokacija: popisRoll.lokacija || "",
                 vreme: now(),
                 session_id: popisSessionId,
+                // SKENIRANO ALI NIJE NA STANJU: rolnu fizički imaš, a u sistemu je skinuta (obrisana/iskorišćena…).
+                na_stanju: isRollVisibleOnStock(popisRoll),
+                status_pre: displayStatus(popisRoll.status),
             };
 
             // BRZINA: upis istorije ide „u pozadini" (ne čekamo ga) da potvrda bude trenutna.
@@ -3745,6 +3756,10 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
             dodajList("Nedostaje", kol, popisMissingRolls.map((r) => ({ qr: r.qr, vrsta: r.vrsta, oznaka: rollOznaka(r), sirina: r.sirina, m: Math.round(number(r.duzina)), kg: Math.round(number(r.kg) * 100) / 100, lok: r.lokacija || "" })));
             dodajList("Visak-pogresna lok", [...kol.slice(0, 4), { h: "Očekivana lok.", k: "ocek", w: 20 }, { h: "Popisana lok.", k: "pop", w: 20 }], popisExtraRows.map((r) => ({ qr: r.qr, vrsta: r.vrsta, oznaka: r.oznaka_materijala, sirina: r.sirina, ocek: r.ocekivana_lokacija || "", pop: r.popisana_lokacija || "" })));
             dodajList("Popisano", kol, popisCountedRolls.map((r) => ({ qr: r.qr, vrsta: r.vrsta, oznaka: rollOznaka(r), sirina: r.sirina, m: Math.round(number(r.duzina)), kg: Math.round(number(r.kg) * 100) / 100, lok: r.lokacija || "" })));
+            // SKENIRANO ALI NIJE NA STANJU — rolne koje fizički imaš, a u sistemu su skinute/obrisane.
+            dodajList("Skenirano-NIJE na stanju",
+                [...kol.slice(0, 6), { h: "Status u sistemu", k: "st", w: 20 }, { h: "Popisana lok.", k: "lok", w: 20 }],
+                popisVanStanja.map((r) => ({ qr: r.qr, vrsta: r.vrsta, oznaka: r.oznaka_materijala, sirina: r.sirina, m: Math.round(number(r.duzina)), kg: Math.round(number(r.kg) * 100) / 100, st: r.status_pre || "nije na stanju", lok: r.popisana_lokacija || "" })));
             const buf = await wb.xlsx.writeBuffer();
             const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
             const url = URL.createObjectURL(blob);
@@ -5090,6 +5105,7 @@ function PopisPregledTab(props) {
 
             {popisRoll && <div style={{ marginTop: 12, padding: 12, background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 12 }}>
                 <div style={{ fontWeight: 950, marginBottom: 6 }}>{popisRoll.qr}</div>
+                {!isRollVisibleOnStock(popisRoll) && <div style={{ background: "#fef2f2", border: "1.5px solid #fecaca", color: "#b91c1c", borderRadius: 10, padding: "8px 10px", fontSize: 12.5, fontWeight: 800, marginBottom: 8 }}>⚠️ Ova rolna NIJE na stanju (skinuta/obrisana). Fizički je imaš — prebroj je; ući će u Excel kao „skenirano, nije na stanju".</div>}
                 <div style={{ fontSize: 12.5, color: "#475569", marginBottom: 10 }}>{popisRoll.vrsta} · {popisRoll.komercijalnaOznaka || rollOznaka(popisRoll)} · {popisRoll.sirina} mm · knjiž. {fmt(popisRoll.duzina, 0)} m</div>
                 {/* BRZA POTVRDA: jedan tap, knjižena količina — najbrže čekiranje */}
                 <button onClick={confirmInventoryCount} style={{ ...btn, background: "#059669", color: "#fff", width: "100%", padding: 16, fontSize: 17, fontWeight: 950, marginBottom: 10 }}>✓ Prebroj — {fmt(brzaM, 0)} m</button>
@@ -5168,6 +5184,7 @@ function PopisTab({ card, input, btn, lbl, popisQr, setPopisQr, findPopisRoll, p
         <div style={card}>
             {!popisRoll ? <div style={{ color: "#64748b" }}>Nema izabrane rolne za popis.</div> : <>
                 <div style={{ fontWeight: 950, marginBottom: 10 }}>{popisRoll.qr}</div>
+                {!isRollVisibleOnStock(popisRoll) && <div style={{ background: "#fef2f2", border: "1.5px solid #fecaca", color: "#b91c1c", borderRadius: 10, padding: "8px 10px", fontSize: 12.5, fontWeight: 800, marginBottom: 10 }}>⚠️ Ova rolna NIJE na stanju (skinuta/obrisana). Fizički je imaš — prebroj je; ući će u Excel kao „skenirano, nije na stanju".</div>}
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10, marginBottom: 14 }}>{[["Materijal", `${popisRoll.vrsta} · ${popisRoll.komercijalnaOznaka || rollOznaka(popisRoll)}`], ["Širina", `${popisRoll.sirina} mm`], ["Knjig. m", fmt(popisRoll.duzina, 0)], ["Knjig. kg", fmt(popisRoll.kg, 2)]].map(([a, b]) => <div key={a} style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 12, padding: 12 }}><div style={{ fontSize: 11, color: "#64748b", fontWeight: 900 }}>{a}</div><div style={{ fontWeight: 950 }}>{b}</div></div>)}</div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
                     <label><span style={lbl}>Stvarno metara</span><input style={input} type="number" value={popisForm.duzina} onChange={(e) => { const m = e.target.value; setPopisForm({ ...popisForm, duzina: m, kg: Number(m) > 0 ? estimateKgForMeters(popisRoll, Number(m)) : "" }); }} /></label>

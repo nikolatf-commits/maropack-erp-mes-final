@@ -41,7 +41,7 @@ const TIP_REDOSLED = ['stampa', 'lakiranje', 'kasiranje', 'formatiranje', 'rezan
 const STAMPA_MASINE = [
     { id: 'stampa-milinkovic', code: 'ST-01', name: 'Milinković', group: 'Štamparija', type: 'stampa', status: 'aktivna', minWidth: 200, maxWidth: 1300, maxDiameter: 800, core: 76, speed: 150, setupMin: 45, capabilities: ['flekso štampa', 'do 8 boja'], note: '' },
     { id: 'stampa-topolastika', code: 'ST-02', name: 'Topolastika', group: 'Štamparija', type: 'stampa', status: 'aktivna', minWidth: 200, maxWidth: 1300, maxDiameter: 800, core: 76, speed: 120, setupMin: 45, capabilities: ['flekso štampa'], note: '' },
-    { id: 'stampa-maropack-karint', code: 'ST-03', name: 'Maropack Karint', group: 'Štamparija', type: 'stampa', status: 'aktivna', minWidth: 200, maxWidth: 1300, maxDiameter: 800, core: 76, speed: 150, setupMin: 45, capabilities: ['flekso štampa', 'do 8 boja'], note: '' },
+    { id: 'stampa-maropack-karint', code: 'ST-03', name: 'Maropack Karint', group: 'Štamparija', type: 'stampa', status: 'aktivna', minWidth: 200, maxWidth: 1300, maxDiameter: 800, core: 76, speed: 150, setupMin: 45, capabilities: ['flekso štampa', 'do 8 boja', 'lakiranje'], note: 'Radi i štampu i lakiranje' },
 ];
 // v55: mašine za TABAK (sečenje na tabake) i POLUCREVO (pravljenje creva).
 // Dodaju se u park ako ih nema (isto kao štamparije), i posle „Reset mašina".
@@ -61,6 +61,18 @@ function ensureStampa(list) {
     const fali = DOP_MASINE.filter(sm => !arr.some(m => m.id === sm.id || String(m.name || '').trim().toLowerCase() === sm.name.toLowerCase()));
     return fali.length ? [...fali, ...arr] : list;
 }
+// Maropack Karint radi i ŠTAMPU i LAKIRANJE: osiguraj da (i već sačuvana) mašina ima „lakiranje"
+// u Mogućnostima, da lakirni nalozi mogu na nju. Ne dira ostale mašine i ne briše postojeće mogućnosti.
+function ensureLakKarint(list) {
+    return (Array.isArray(list) ? list : []).map(m => {
+        const jeKarint = String(m && m.id || '').toLowerCase().includes('maropack-karint')
+            || String(m && m.name || '').trim().toLowerCase() === 'maropack karint';
+        if (!jeKarint) return m;
+        const caps = Array.isArray(m.capabilities) ? m.capabilities.slice() : [];
+        if (!/lak/.test(caps.join(' ').toLowerCase())) caps.push('lakiranje');
+        return { ...m, capabilities: caps };
+    });
+}
 
 // v55: provera da li nalog sme na mašinu. Za tabak/polucrevo (koje erpMesCore ne poznaje)
 // sudimo lokalno po tipu; za ostale operacije i dalje važi canMachineRun iz erpMesCore.
@@ -70,6 +82,11 @@ function masinaUmePerforaciju(m) {
     if (!m || m.type !== 'rezanje') return false;
     const caps = (Array.isArray(m.capabilities) ? m.capabilities : []).join(' ').toLowerCase();
     return /perfor|\bperf\b/.test(caps);
+}
+// Mašina radi LAKIRANJE ako joj „Mogućnosti" sadrže „lak" (npr. Maropack Karint — i štampa i lakiranje).
+function masinaUmeLak(m) {
+    const caps = (Array.isArray(m && m.capabilities) ? m.capabilities : []).join(' ').toLowerCase();
+    return /lak/.test(caps);
 }
 function jeKompatibilna(machine, order, opts = {}) {
     if (!machine || !order) return { ok: false, reason: '—' };
@@ -90,6 +107,19 @@ function jeKompatibilna(machine, order, opts = {}) {
     // tako označen (dok nije, ne filtriramo, da se postojeći plan ne polomi).
     if (order.opTip === 'rezanje' && order.perforacija && opts.anyPerfRezac && !masinaUmePerforaciju(machine)) {
         return { ok: false, reason: 'Nalog ima perforaciju — ovaj rezač je ne radi' };
+    }
+    // LAKIRANJE: ide na mašinu koja u „Mogućnosti" ima „lakiranje" (Maropack Karint radi i štampu i lak),
+    // bez obzira na njen osnovni tip. Poštuje se status i radna širina kao i za ostale operacije.
+    if (order.opTip === 'lakiranje') {
+        if (!masinaUmeLak(machine)) return { ok: false, reason: 'Mašina ne radi lakiranje (dodaj „lakiranje" u Mogućnosti kartice)' };
+        if (machine.status && machine.status !== 'aktivna') return { ok: false, reason: 'Mašina je zaustavljena' };
+        const w = Number(order.width);
+        if (Number.isFinite(w) && w > 0) {
+            const minW = Number(machine.minWidth), maxW = Number(machine.maxWidth);
+            if (Number.isFinite(maxW) && maxW > 0 && w > maxW) return { ok: false, reason: `Širina ${w} mm > max ${maxW} mm` };
+            if (Number.isFinite(minW) && minW > 0 && w < minW) return { ok: false, reason: `Širina ${w} mm < min ${minW} mm` };
+        }
+        return { ok: true };
     }
     try { return canMachineRun(machine, order) || { ok: true }; } catch (e) { return { ok: true }; }
 }
@@ -527,7 +557,7 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
     useEffect(() => {
         (async () => {
             const ucitane = await loadMachines();
-            const sve = primeniSmene(ensureStampa(ucitane));
+            const sve = primeniSmene(ensureLakKarint(ensureStampa(ucitane)));
             if (JSON.stringify(sve) !== JSON.stringify(ucitane)) await saveMachines(sve);   // štamparije + smene upisane trajno
             setMachines(sve);
             setPlan(await loadProductionPlan()); setTrace(getTraceLog());
@@ -645,7 +675,7 @@ export default function MachineSchedulerPRO({ db = {}, msg }) {
         const next = machines.map(x => x.id === m.id ? { ...m, maxWidth: Number(m.maxWidth), minWidth: Number(m.minWidth), maxDiameter: Number(m.maxDiameter), speed: Number(m.speed), setupMin: Number(m.setupMin) } : x);
         setMachines(next); await saveMachines(next); await logTrace('machine_updated', { machineId: m.id, machine: m.name }); setEditing(null); setTrace(getTraceLog()); msg?.('✅ Mašina sačuvana');
     };
-    const resetMachines = async () => { const next = primeniSmene(ensureStampa(DEFAULT_MACHINES)); setMachines(next); await saveMachines(next); msg?.('✅ Vraćen standardni park + 3 štamparije + smene'); };
+    const resetMachines = async () => { const next = primeniSmene(ensureLakKarint(ensureStampa(DEFAULT_MACHINES))); setMachines(next); await saveMachines(next); msg?.('✅ Vraćen standardni park + 3 štamparije + smene'); };
 
     // v55: očisti ceo plan (skloni sve naloge sa mašina) — da AI može da rasporedi ispočetka.
     const ocistiPlan = async () => {
