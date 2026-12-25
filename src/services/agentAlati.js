@@ -604,6 +604,24 @@ export const ALATI = {
         },
     },
 
+    otvori_magacin: {
+        cita: true,
+        opis: "OTVARA ekran MAGACINA (rolne) na trazenom tabu i/ili sa pretragom. Koristi kad korisnik kaze 'otvori magacin', 'nadji [materijal] u magacinu', 'otvori popis', 'materijal za naloge', 'povrat'... NE menja podatke — samo otvori ekran spreman (rezervacija/popis se rade svojim alatima/na ekranu).",
+        ulaz: {
+            tab: { type: "string", description: "stanje (lista rolni) | popis | pregled_popisa | materijal | povrat | unos | istorija. Prazno = stanje." },
+            pretraga: { type: "string", description: "Tekst za pretragu liste rolni (broj rolne, materijal, sirina, lokacija), npr. 'PET 12' ili 'B-01'." },
+        },
+        async izvrsi(a = {}) {
+            const map = { stanje: "rolne", rolne: "rolne", popis: "popis", pregled_popisa: "pregled_popisa", "pregled popisa": "pregled_popisa", materijal: "materijal_naloge", "materijal za naloge": "materijal_naloge", materijal_naloge: "materijal_naloge", povrat: "povrat", unos: "unos", istorija: "istorija" };
+            const tab = map[String(a.tab || "").toLowerCase().trim()] || "rolne";
+            const pretraga = T(a.pretraga);
+            return {
+                otvori_ekran: { page: "rolne_engine", pending_magacin: { tab, pretraga } },
+                poruka: "Otvaram magacin" + (tab !== "rolne" ? " (" + tab + ")" : "") + (pretraga ? " — pretraga: " + pretraga : "") + ".",
+            };
+        },
+    },
+
     detalji_templejta: {
         cita: true,
         opis: "Ceo templejt jednog proizvoda: slojevi (vrsta, pod vrsta, oznaka, debljina), idealna širina, parametri štampe i kaširanja.",

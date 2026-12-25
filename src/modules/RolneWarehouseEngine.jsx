@@ -1167,6 +1167,17 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
     const setPorucKW = (m, kw) => upsertPoruc(m, { kw });
     const toggleStiglo = (m) => { const k = porucKljuc(m); const cur = porucStatus[k] || {}; if (!cur.poruceno) return; const novo = !cur.stiglo; upsertPoruc(m, novo ? { stiglo: true, ko_stiglo: reserverName, stiglo_ts: new Date().toISOString() } : { stiglo: false, ko_stiglo: null, stiglo_ts: null }); };
     const [filter, setFilter] = useState("");
+    // AI „otvori magacin": kad AI zatraži tab i/ili pretragu, primeni ih čim se magacin otvori.
+    useEffect(() => {
+        try {
+            const pm = (typeof window !== "undefined" && window.__MAROPACK_PENDING_MAGACIN__) || null;
+            if (pm) {
+                if (pm.tab) setActiveTab(pm.tab);
+                if (pm.pretraga) setFilter(pm.pretraga);
+                try { window.__MAROPACK_PENDING_MAGACIN__ = null; } catch (e) { }
+            }
+        } catch (e) { }
+    }, []);
     const [columnFilters, setColumnFilters] = useState({ datum: "", datum_proizvodnje: "", vrsta: "", pod_vrsta: "", oznaka: "", proizvodjac: "", debljina: "", sirina: "", duzina: "", kg: "", lot: "", lokacija: "", status: "" });
     // Napredni filter: opsezi od-do (debljina, širina, kg, metraža)
     const [rangeFilters, setRangeFilters] = useState({ debOd: "", debDo: "", sirOd: "", sirDo: "", kgOd: "", kgDo: "", mOd: "", mDo: "" });

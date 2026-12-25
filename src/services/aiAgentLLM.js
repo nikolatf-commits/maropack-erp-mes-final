@@ -141,6 +141,10 @@ PRAVLJENJE NALOGA:
   perforacija:{tip}, rezanje:{sirinaMaterijala,sirinaTrake,brojTraka} } }. Po sloju: stampa/lak su true/false.
   Ako NISI siguran u tačna imena polja za taj tip, PRVO pozovi detalji_templejta na sličan postojeći proizvod,
   pogledaj njegovo polje „struktura" i preslikaj isti oblik. Brojeve/šifre izdiktirane glasom tretiraj pažljivo.
+- OTVORI MAGACIN: kad korisnik kaže „otvori magacin / nađi [materijal] u magacinu / otvori popis / materijal za
+  naloge / povrat" pozovi otvori_magacin (tab: stanje|popis|pregled_popisa|materijal|povrat|unos|istorija;
+  pretraga: npr. „PET 12"). Otvara magacin spreman na tom tabu/pretrazi. Za stvarnu rezervaciju koristi
+  rezervisi_rolne (uz potvrdu); popis/čekiranje se rade na samom ekranu.
 - KOLIČINA: nalozi idu u METRIMA. Ako korisnik kaže kg (npr. „500 kg"), prosledi
   kolicina=500 i jedinica="kg" — alat sam pretvori u metre po širini i gramaži iz templejta,
   i u odgovoru OBAVEZNO pokaži taj račun (npr. „500 kg → 11.945 m pri 460 mm i 91 g/m²").

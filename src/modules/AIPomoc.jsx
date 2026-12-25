@@ -272,6 +272,7 @@ export default function AIPomoc({ ekran = "Aplikacija", kontekst = null, naslov 
     const [greska, setGreska] = useState("");
     const [slusa, setSlusa] = useState(false);
     const recRef = useRef(null);
+    const rucnoStopRef = useRef(false);   // da auto-restart diktiranja zna da li si ti ručno stao
     const dno = useRef(null);
 
     useEffect(() => { if (otvoren) dno.current?.scrollIntoView({ behavior: "smooth" }); }, [poruke, plan, busy, otvoren]);
@@ -307,10 +308,12 @@ export default function AIPomoc({ ekran = "Aplikacija", kontekst = null, naslov 
     function toggleMic() {
         const SR = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
         if (!SR) { setGreska("Govor nije podržan u ovom browseru — koristi Chrome."); return; }
-        if (slusa) { try { recRef.current && recRef.current.stop(); } catch (e) { } setSlusa(false); return; }
+        if (slusa) { rucnoStopRef.current = true; try { recRef.current && recRef.current.stop(); } catch (e) { } setSlusa(false); return; }
         try {
             const rec = new SR();
-            rec.lang = "sr-RS"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+            // continuous = ne prekida posle jedne rečenice (duži diktat ne ispada); maxAlternatives veći = bolji izbor.
+            rec.lang = "sr-RS"; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 3;
+            rucnoStopRef.current = false;
             let bazno = (_chatStore.state.unos || "");
             if (bazno && !/\s$/.test(bazno)) bazno += " ";
             let fin = "";
@@ -322,8 +325,15 @@ export default function AIPomoc({ ekran = "Aplikacija", kontekst = null, naslov 
                 }
                 setUnos((bazno + fin + interim).replace(/\s+/g, " ").replace(/^\s+/, ""));
             };
-            rec.onerror = () => setSlusa(false);
-            rec.onend = () => setSlusa(false);
+            rec.onerror = (e) => {
+                const err = e && e.error;
+                if (err === "no-speech" || err === "aborted") return;   // tranzijentno — pusti auto-restart
+                if (err === "not-allowed" || err === "service-not-allowed") { rucnoStopRef.current = true; setGreska("Mikrofon je blokiran — dozvoli pristup mikrofonu za ovaj sajt (katanac pored adrese)."); }
+                else if (err === "language-not-supported" || err === "network") { rucnoStopRef.current = true; setGreska("Prepoznavanje srpskog je trenutno zakazalo (čest slučaj u Brave) — probaj u Chrome-u ili dozvoli Google servise u Brave."); }
+                setSlusa(false);
+            };
+            // Kad engine stane zbog tišine, a ti nisi ručno prekinuo — nastavi da slušaš (duži diktat bez prekida).
+            rec.onend = () => { if (!rucnoStopRef.current) { try { rec.start(); return; } catch (e) { } } setSlusa(false); };
             recRef.current = rec;
             rec.start(); setSlusa(true); setGreska("");
         } catch (e) { setSlusa(false); setGreska("Ne mogu da pokrenem mikrofon."); }
@@ -398,6 +408,7 @@ export default function AIPomoc({ ekran = "Aplikacija", kontekst = null, naslov 
             if (r.navigacija && r.navigacija.page) {
                 try { if (r.navigacija.pending_template) window.__MAROPACK_PENDING_TEMPLATE__ = r.navigacija.pending_template; } catch (e) { }
                 try { if (r.navigacija.pending_calc) window.__MAROPACK_PENDING_CALC__ = r.navigacija.pending_calc; } catch (e) { }
+                try { if (r.navigacija.pending_magacin) window.__MAROPACK_PENDING_MAGACIN__ = r.navigacija.pending_magacin; } catch (e) { }
                 try { if (typeof naviguj === "function") naviguj(r.navigacija.page); } catch (e) { }
             }
             // Logovanje korišćenja AI-ja (ko / kada / šta pita / na kom ekranu).
