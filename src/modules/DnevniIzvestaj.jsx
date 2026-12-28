@@ -4,7 +4,8 @@ import React, { useMemo, useState } from 'react';
 function n(v) { const x = Number(String(v == null ? 0 : v).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(x) ? x : 0; }
 function T(v) { return String(v == null ? '' : v).trim(); }
 function zavr(s) { return /^zavr/i.test(T(s)); }
-function uToku(s) { const t = T(s).toLowerCase(); return /(u ?toku|u_?toku|u ?rad|izrada|proizvodnj)/.test(t) && !/zavr/.test(t); }
+// „u radu" = operacija je započeta a nije završena: status radi / zastoj (pauza-smena) / „u toku"
+function uToku(s) { const t = T(s).toLowerCase().trim(); if (/zavr/.test(t)) return false; return /(\bradi\b|zastoj|u ?toku|u_?toku|izrada|proizvodnj)/.test(t); }
 
 function parseD(v) {
     if (!v) return null;

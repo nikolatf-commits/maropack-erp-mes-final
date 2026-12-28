@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<title>Templejt — A4 tehnički list (preview)</title>
+<style>
+  :root{ --ink:#0f172a; --mut:#64748b; --line:#e2e8f0; --teal:#0d9488; --blue:#1d4ed8; --amber:#b45309; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:#f1f5f9; font-family:"Segoe UI",system-ui,-apple-system,sans-serif; color:var(--ink); }
+  .bar{ position:sticky; top:0; background:#0f172a; color:#fff; padding:10px 16px; display:flex; gap:12px; align-items:center; font-size:13px; }
+  .bar b{ font-size:14px; }
+  .bar button{ margin-left:auto; background:var(--teal); color:#fff; border:none; border-radius:8px; padding:8px 16px; font-weight:800; font-size:13px; cursor:pointer; }
+  .wrap{ max-width:820px; margin:18px auto; padding:0 12px; }
+
+  /* A4 list */
+  .sheet{ background:#fff; width:210mm; min-height:297mm; margin:0 auto 22px; padding:14mm 14mm 12mm; box-shadow:0 2px 10px rgba(0,0,0,.08); }
+  .head{ display:flex; align-items:flex-start; gap:12px; border-bottom:3px solid var(--teal); padding-bottom:10px; }
+  .logo{ width:46px; height:46px; border-radius:11px; background:linear-gradient(135deg,#0d9488,#059669); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:17px; letter-spacing:.5px; }
+  .brand{ font-weight:900; font-size:17px; line-height:1; }
+  .brand small{ display:block; font-weight:700; font-size:11px; color:var(--mut); margin-top:3px; letter-spacing:.5px; text-transform:uppercase; }
+  .meta{ margin-left:auto; text-align:right; font-size:11px; color:var(--mut); line-height:1.6; }
+  .meta b{ color:var(--ink); }
+
+  .title{ margin:12px 0 2px; font-size:20px; font-weight:900; }
+  .sub{ font-size:13px; color:var(--mut); margin-bottom:12px; }
+  .badge{ display:inline-block; background:#ccfbf1; color:#0f766e; border-radius:999px; padding:2px 10px; font-size:11px; font-weight:800; vertical-align:middle; margin-left:6px; }
+
+  .sech{ font-size:12px; font-weight:900; letter-spacing:.4px; text-transform:uppercase; color:var(--teal); margin:16px 0 7px; border-bottom:1px solid var(--line); padding-bottom:4px; }
+  .grid{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:7px 18px; }
+  .kv{ font-size:12.5px; }
+  .kv .k{ color:var(--mut); font-size:10.5px; text-transform:uppercase; letter-spacing:.3px; }
+  .kv .v{ font-weight:700; }
+
+  table{ width:100%; border-collapse:collapse; font-size:12px; }
+  th{ text-align:left; background:#f8fafc; color:var(--mut); font-size:10px; text-transform:uppercase; letter-spacing:.3px; padding:6px 8px; border-bottom:1px solid var(--line); }
+  td{ padding:6px 8px; border-bottom:1px solid #f1f5f9; }
+  td.r,th.r{ text-align:right; }
+
+  .boje{ display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+  .chip{ font-size:11.5px; font-weight:700; border:1px solid var(--line); border-radius:7px; padding:3px 9px; display:flex; align-items:center; gap:6px; }
+  .dot{ width:11px; height:11px; border-radius:3px; border:1px solid rgba(0,0,0,.15); }
+
+  .note{ font-size:12px; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:9px 11px; color:#78350f; margin-top:6px; }
+  .foot{ margin-top:22px; display:flex; gap:24px; }
+  .sign{ flex:1; border-top:1px solid #94a3b8; padding-top:5px; font-size:11px; color:var(--mut); text-align:center; }
+
+  @media print{
+    body{ background:#fff; }
+    .bar{ display:none; }
+    .wrap{ margin:0; padding:0; max-width:none; }
+    .sheet{ box-shadow:none; margin:0; page-break-after:always; }
+    @page{ size:A4; margin:0; }
+  }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <b>Preview — A4 tehnički list templejta</b>
+    <span style="color:#94a3b8">(dve strane: folija + kesa)</span>
+    <button onclick="window.print()">🖨️ Štampaj / Sačuvaj PDF</button>
+  </div>
+
+  <div class="wrap">
+
+    <!-- ============ FOLIJA ============ -->
+    <div class="sheet">
+      <div class="head">
+        <div class="logo">MP</div>
+        <div>
+          <div class="brand">MAROPACK<small>Tehnički list — templejt</small></div>
+        </div>
+        <div class="meta">
+          Šifra: <b>PROD-0125</b><br>
+          Templejt v: <b>3</b><br>
+          Datum štampe: <b>28.12.2026.</b>
+        </div>
+      </div>
+
+      <div class="title">Antifog folija 36my 130mm <span class="badge">FOLIJA</span></div>
+      <div class="sub">Kupac: <b>MM Neupack GmbH</b> · Svrha: pakovanje svežeg mesa (antifog)</div>
+
+      <div class="sech">Osnovni podaci</div>
+      <div class="grid">
+        <div class="kv"><div class="k">Dimenzija (š)</div><div class="v">130 mm</div></div>
+        <div class="kv"><div class="k">Idealna širina materijala</div><div class="v">130 mm</div></div>
+        <div class="kv"><div class="k">Formatna širina</div><div class="v">260 mm (2 trake)</div></div>
+        <div class="kv"><div class="k">Prodajna jedinica</div><div class="v">kg</div></div>
+        <div class="kv"><div class="k">Škart</div><div class="v">5 %</div></div>
+        <div class="kv"><div class="k">Ukupno (laminat)</div><div class="v">48,4 g/m²</div></div>
+      </div>
+
+      <div class="sech">Slojevi / struktura (laminat)</div>
+      <table>
+        <thead><tr><th>#</th><th>Vrsta · oznaka</th><th>Pod-vrsta</th><th>Proizvođač</th><th class="r">Debljina (µ)</th><th class="r">g/m²</th><th class="r">Širina (mm)</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td><b>PET</b> · BOPET transparent</td><td>—</td><td>—</td><td class="r">12</td><td class="r">16,8</td><td class="r">130</td></tr>
+          <tr><td>2</td><td><b>PE</b> · Antifog</td><td>LDPE</td><td>—</td><td class="r">36</td><td class="r">31,6</td><td class="r">130</td></tr>
+        </tbody>
+      </table>
+
+      <div class="sech">Štampa</div>
+      <div class="grid">
+        <div class="kv"><div class="k">Broj boja</div><div class="v">6</div></div>
+        <div class="kv"><div class="k">Mašina</div><div class="v">Flexo 8</div></div>
+        <div class="kv"><div class="k">Strana štampe</div><div class="v">Spolja</div></div>
+      </div>
+      <div class="boje">
+        <span class="chip"><span class="dot" style="background:#0ea5e9"></span>Cyan · 55%</span>
+        <span class="chip"><span class="dot" style="background:#ec4899"></span>Magenta · 40%</span>
+        <span class="chip"><span class="dot" style="background:#eab308"></span>Yellow · 35%</span>
+        <span class="chip"><span class="dot" style="background:#111827"></span>Black · 70%</span>
+        <span class="chip"><span class="dot" style="background:#16a34a"></span>Pantone 355 · 25%</span>
+        <span class="chip"><span class="dot" style="background:#fff"></span>Bela podloga · 100%</span>
+      </div>
+
+      <div class="sech">Rezanje / dorada</div>
+      <div class="grid">
+        <div class="kv"><div class="k">Širina trake</div><div class="v">130 mm</div></div>
+        <div class="kv"><div class="k">Broj traka</div><div class="v">2</div></div>
+        <div class="kv"><div class="k">Prečnik hilzne</div><div class="v">76 mm</div></div>
+        <div class="kv"><div class="k">Dužina rolne</div><div class="v">2.000 m</div></div>
+        <div class="kv"><div class="k">Smer odmotavanja</div><div class="v">Na glavu</div></div>
+        <div class="kv"><div class="k">Pakovanje</div><div class="v">Rolne na paleti</div></div>
+      </div>
+
+      <div class="sech">KPDF / perforacija</div>
+      <div class="grid">
+        <div class="kv"><div class="k">Tip</div><div class="v">KPDF</div></div>
+        <div class="kv"><div class="k">Odnos</div><div class="v">30/60</div></div>
+        <div class="kv"><div class="k">Smer</div><div class="v">Poprečno</div></div>
+      </div>
+
+      <div class="sech">Napomena</div>
+      <div class="note">Antifog sloj iznutra. Pažnja na smer odmotavanja — štampa spolja.</div>
+
+      <div class="foot">
+        <div class="sign">Pripremio</div>
+        <div class="sign">Datum</div>
+        <div class="sign">Potpis / overa</div>
+      </div>
+    </div>
+
+    <!-- ============ KESA ============ -->
+    <div class="sheet">
+      <div class="head">
+        <div class="logo">MP</div>
+        <div><div class="brand">MAROPACK<small>Tehnički list — templejt</small></div></div>
+        <div class="meta">
+          Šifra: <b>PROD-0097</b><br>
+          Templejt v: <b>2</b><br>
+          Datum štampe: <b>28.12.2026.</b>
+        </div>
+      </div>
+
+      <div class="title">Bodenfaltenbeutel — kesa sa faltom na dnu <span class="badge" style="background:#fde68a;color:#92400e">KESA</span></div>
+      <div class="sub">Kupac: <b>Pacplast</b> · Dimenzije: 130×300 +30 +30</div>
+
+      <div class="sech">Osnovni podaci</div>
+      <div class="grid">
+        <div class="kv"><div class="k">Tip kese</div><div class="v">Bodenfalt (falta na dnu)</div></div>
+        <div class="kv"><div class="k">Širina</div><div class="v">130 mm</div></div>
+        <div class="kv"><div class="k">Dužina</div><div class="v">300 mm</div></div>
+        <div class="kv"><div class="k">Klapna</div><div class="v">30 mm</div></div>
+        <div class="kv"><div class="k">Falta</div><div class="v">30 mm</div></div>
+        <div class="kv"><div class="k">Ban</div><div class="v">1</div></div>
+        <div class="kv"><div class="k">Širina materijala</div><div class="v">320 mm</div></div>
+        <div class="kv"><div class="k">Količina</div><div class="v">10.000 kom</div></div>
+        <div class="kv"><div class="k">Škart</div><div class="v">10 %</div></div>
+      </div>
+
+      <div class="sech">Slojevi / struktura (laminat)</div>
+      <table>
+        <thead><tr><th>#</th><th>Vrsta · oznaka</th><th class="r">Debljina (µ)</th><th class="r">g/m²</th><th class="r">Širina (mm)</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td><b>OPP</b> · transparent</td><td class="r">15</td><td class="r">27,3</td><td class="r">320</td></tr>
+          <tr><td>2</td><td><b>OPP</b> · metalizirani</td><td class="r">20</td><td class="r">18,2</td><td class="r">320</td></tr>
+        </tbody>
+      </table>
+
+      <div class="sech">Štampa</div>
+      <div class="grid">
+        <div class="kv"><div class="k">Broj boja</div><div class="v">4</div></div>
+        <div class="kv"><div class="k">Mašina</div><div class="v">Flexo 6</div></div>
+        <div class="kv"><div class="k">Strana štampe</div><div class="v">Reverz (iznutra)</div></div>
+      </div>
+      <div class="boje">
+        <span class="chip"><span class="dot" style="background:#0ea5e9"></span>Cyan · 50%</span>
+        <span class="chip"><span class="dot" style="background:#ec4899"></span>Magenta · 45%</span>
+        <span class="chip"><span class="dot" style="background:#eab308"></span>Yellow · 40%</span>
+        <span class="chip"><span class="dot" style="background:#111827"></span>Black · 60%</span>
+      </div>
+
+      <div class="sech">Izrada / dorada</div>
+      <div class="grid">
+        <div class="kv"><div class="k">Formiranje pre kese</div><div class="v">Da (rezač)</div></div>
+        <div class="kv"><div class="k">Perforacija pre kese</div><div class="v">Ne</div></div>
+        <div class="kv"><div class="k">Takt</div><div class="v">50</div></div>
+        <div class="kv"><div class="k">Pakovanje</div><div class="v">U bunt ide 200 kom</div></div>
+        <div class="kv"><div class="k">Tolerancija</div><div class="v">±10%</div></div>
+      </div>
+
+      <div class="sech">Napomena</div>
+      <div class="note">Falta na dnu 30 mm — proveriti alat pre starta. Bunt 200 kom, pa u kutiju.</div>
+
+      <div class="foot">
+        <div class="sign">Pripremio</div>
+        <div class="sign">Datum</div>
+        <div class="sign">Potpis / overa</div>
+      </div>
+    </div>
+
+  </div>
+</body>
+</html>

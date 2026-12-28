@@ -210,10 +210,24 @@ export function tabakSkicaSVG(opts) {
     const perf = opts.perforacija && typeof opts.perforacija === "object" ? opts.perforacija : null;
     const maxWidth = num(opts.maxWidth) || 640;
 
-    const X0 = 60, X1 = 660, topY = 64;
-    const sx = (X1 - X0) / WM;
+    const X0 = 60, topY = 64;
+    const AVAIL_W = 600, AVAIL_H = 430;
+    // JEDNA razmera (mm→px) za OBE ose → crtež je u PRAVOJ razmeri:
+    // širina i dužina tabaka su proporcionalne stvarnim dimenzijama (W × L),
+    // a širina tabaka je proporcionalna širini matične rolne (WM).
+    let sx = AVAIL_W / WM;
+    let rowH = L * sx;                      // visina jednog tabaka = dužina × razmera
+    let nRows = Math.floor(AVAIL_H / rowH);
+    if (nRows < 1) {                        // jedan tabak viši od okvira → smanji razmeru da stane (obe ose ostaju u razmeri)
+        sx = Math.min(AVAIL_W / WM, AVAIL_H / L);
+        rowH = L * sx;
+        nRows = 1;
+    }
+    nRows = Math.min(6, Math.max(1, nRows));
+    const drawW = WM * sx;
+    const X1 = X0 + drawW;
     const colW = W * sx, otW = otpad * sx;
-    const rowH = 104, nRows = 3, botY = topY + nRows * rowH;
+    const botY = topY + nRows * rowH;
 
     const rot = ((Math.round(num(dz.rotacija)) % 360) + 360) % 360;
     const mir = num(dz.zrcalo, 1) === -1 ? -1 : 1;
@@ -256,7 +270,7 @@ export function tabakSkicaSVG(opts) {
     s += dimH(X0, X1, topY - 16, WM + " mm (matična)", "#0e7490");
     if (colW > 24) s += dimH(X0, X0 + colW, topY - 36, W + " mm", "#0891b2");
     s += dimV(X0 - 2, topY, topY + rowH, L + "");
-    return `<svg viewBox="0 0 720 ${botY + 40}" width="100%" style="max-width:${maxWidth}px;display:block;margin:0 auto;background:#fff">${s}</svg>`;
+    return `<svg viewBox="0 0 ${Math.round(X1 + 60)} ${Math.round(botY + 40)}" width="100%" style="max-width:${maxWidth}px;display:block;margin:0 auto;background:#fff">${s}</svg>`;
 }
 
 // React wrapper za templejt — isti crtež kao na nalogu.

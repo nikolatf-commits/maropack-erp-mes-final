@@ -6,6 +6,7 @@ import { supabase } from "./supabase.js";
 import spulnaTechnicalDrawing from "./assets/spulna_technical_drawing.png";
 import CrtezKese, { KesaPrednja, kesaToConfig, TIPOVI } from "./CrtezKese.jsx";
 import { KESA_OPCIJE, FOOD_TEXT, POS_LBL, toCrtezKesa, KESA_GRUPE, KESA_TIP_PRESET } from "./kesaOpcije.js";
+import { stampajTemplejtA4 } from "./utils/stampaTemplejt.js";
 import { KUTIJE, KUTIJA_LBL, proveriKutiju, predloziKutiju, kutijaPoKljucu, poPaletiZa } from "./kutije.js";
 import { useLang } from "./LanguageProvider.jsx";
 import { predloziFormatiranje } from "./modules/formatiranjeEngine.js";
@@ -4006,6 +4007,7 @@ function ProductTemplateEngineV20({ db, setDb, msg, setPage, kreiraoIme, dopunaN
                 <button onClick={generisiNalogeMaterijal} title="Kreira master + operativne naloge, dobija broj, pa otvara izbor rolni"
                     style={{ background: "#059669", color: "#fff", border: "none", borderRadius: 10, padding: "10px 16px", fontWeight: 900, cursor: "pointer" }}>⚡ Kreiraj naloge</button>
                 <button onClick={() => saveTemplate(form.db_id ? "update" : "new")} style={{ background: GREEN, color: "#fff", border: "none", borderRadius: 10, padding: "10px 16px", fontWeight: 900, cursor: "pointer" }}>💾 {form.db_id ? "Sačuvaj izmene" : "Sačuvaj templejt"}</button>
+                <button onClick={() => stampajTemplejtA4(form)} title="Odštampaj tehnički list templejta na A4 (folija, kesa, špulna, tabak, polucrevo)" style={{ background: "#0f766e", color: "#fff", border: "none", borderRadius: 10, padding: "10px 16px", fontWeight: 900, cursor: "pointer" }}>🖨️ Štampaj A4</button>
                 {form.db_id ? <button onClick={() => saveTemplate("new")} style={{ background: "#7c3aed", color: "#fff", border: "none", borderRadius: 10, padding: "10px 16px", fontWeight: 900, cursor: "pointer" }}>➕ Sačuvaj kao novi</button> : null}
                 <button onClick={createOfferDraft} style={{ background: BLUE, color: "#fff", border: "none", borderRadius: 10, padding: "10px 16px", fontWeight: 900, cursor: "pointer" }}>📄 {t("tmpl.ponuda_iz_template")}</button>
                 <button onClick={aiPrompt} style={{ background: "#7c3aed", color: "#fff", border: "none", borderRadius: 10, padding: "10px 16px", fontWeight: 900, cursor: "pointer" }}>🤖 {t("tmpl.ai_workflow")}</button>

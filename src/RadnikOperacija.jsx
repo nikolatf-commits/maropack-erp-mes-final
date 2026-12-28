@@ -105,6 +105,7 @@ export default function RadnikOperacija({ opid }) {
     const [zameniMasinu, setZameniMasinu] = useState(false); // radnik može da zameni mašinu iz plana drugom
     const [showRazlog, setShowRazlog] = useState(false);
     const [showFinish, setShowFinish] = useState(false);
+    const [finMode, setFinMode] = useState("kraj"); // "kraj" = završi operaciju | "smena" = kraj smene (nastavlja sledeća)
     const [fin, setFin] = useState({ uradjeno: "", skart: "", jed: "m", napomena: "" });
 
     const meta = useMemo(() => opMeta(op), [op]);
@@ -306,15 +307,47 @@ export default function RadnikOperacija({ opid }) {
             }]);
         } catch (e) { /* tabela rad_sesije možda još ne postoji — ne ruši operaterski ekran */ }
     }
-    async function zatvoriRadSesiju() {
+    // Zatvara tekuću (otvorenu) radnu sesiju. Ako se prosledi `ucinak`
+    // ({uradjeno, skart, jed}) — upiše se KOLIKO je baš taj radnik uradio u toj smeni,
+    // tako da se učinak vodi po osobi, a ukupno za operaciju je zbir svih smena.
+    async function zatvoriRadSesiju(ucinak) {
         try {
             const { data } = await supabase.from("rad_sesije").select("id, start_ts")
                 .eq("opid", opid).is("stop_ts", null).order("id", { ascending: false }).limit(1);
             if (data && data[0]) {
                 const min = Math.max(1, Math.round(secBetween(data[0].start_ts, null) / 60));
-                await supabase.from("rad_sesije").update({ stop_ts: new Date().toISOString(), trajanje_min: min }).eq("id", data[0].id);
+                const patch = { stop_ts: new Date().toISOString(), trajanje_min: min };
+                if (ucinak) {
+                    patch.uradjeno = Number(ucinak.uradjeno || 0);
+                    patch.skart = Number(ucinak.skart || 0);
+                    patch.skart_jed = ucinak.jed === "kg" ? "kg" : "m";
+                }
+                let r = await supabase.from("rad_sesije").update(patch).eq("id", data[0].id);
+                // Ako kolone učinka još ne postoje u bazi — bar upiši vreme (ne ruši završetak).
+                if (r && r.error && ucinak && /(uradjeno|skart)/.test(String(r.error.message || ""))) {
+                    await supabase.from("rad_sesije").update({ stop_ts: patch.stop_ts, trajanje_min: min }).eq("id", data[0].id);
+                }
             }
         } catch (e) { }
+    }
+
+    // Zbir učinka svih smena/segmenata za ovu operaciju (ukupno urađeno + otpad po jedinici).
+    async function sumirajUcinak(fallback) {
+        try {
+            const { data, error } = await supabase.from("rad_sesije").select("uradjeno, skart, skart_jed").eq("opid", opid);
+            if (error) throw error;
+            let u = 0, sM = 0, sKg = 0;
+            (data || []).forEach((s) => {
+                u += Number(s.uradjeno || 0);
+                if ((s.skart_jed || "m") === "kg") sKg += Number(s.skart || 0);
+                else sM += Number(s.skart || 0);
+            });
+            return { uradjeno: u, skartM: sM, skartKg: sKg };
+        } catch (e) {
+            // tabela/kolone još ne postoje — koristi samo trenutni unos
+            const f = fallback || {};
+            return { uradjeno: Number(f.uradjeno || 0), skartM: f.jed === "m" ? Number(f.skart || 0) : 0, skartKg: f.jed === "kg" ? Number(f.skart || 0) : 0 };
+        }
     }
 
     async function otvoriZastoj(kategorija, razlog) {
@@ -342,6 +375,7 @@ export default function RadnikOperacija({ opid }) {
         // upiše na operaciju i otvara se nova radna sesija na to ime — da se rad druge
         // smene ispravno pripiše njoj, a ne prvom radniku.
         const imeNastavlja = (String(radnik || "").trim()) || op?.radnik || "";
+        if (imeNastavlja) zapamtiRadnika(imeNastavlja);
         const promena = { status: "radi", pauza_ts: null };
         if (imeNastavlja) promena.radnik = imeNastavlja;
         const { error } = await supabase.from("operativni_nalozi")
@@ -351,39 +385,60 @@ export default function RadnikOperacija({ opid }) {
         setBusy(false); reload();
     }
 
-    // Završetak smene: nalog se radi više smena. Tajmer STANE (kao pauza), ali operacija
-    // NIJE gotova — sledeća smena "Nastavi rad" i vreme se nastavlja realno, bez brojanja
-    // sati dok niko ne radi.
-    async function zavrsiSmenu() {
-        setBusy(true); setErr("");
-        await zatvoriRadSesiju();   // zatvori radnu sesiju ove smene
-        const sada = new Date().toISOString();
-        // upiši zastoj tipa "Kraj smene" (isti mehanizam i ISTE kolone kao pauza:
-        // opid + start_ts + kategorija), da ga lista zastoja (filtrira po opid) vidi i
-        // da ga sledeća smena na „Nastavi" zatvori sa trajanje_min, i da ga dashboard broji.
-        await supabase.from("nalog_zastoji").insert([{
-            opid, glavni_nalog_id: op?.glavni_nalog_id || null, broj_naloga: op?.broj_naloga || null,
-            masina: op?.masina || masina, radnik: radnik || op?.radnik || null,
-            kategorija: "smena", razlog: "Kraj smene", start_ts: sada,
-        }]);
-        const { error } = await supabase.from("operativni_nalozi")
-            .update({ status: "pauza", pauza_ts: sada, stop_ts: sada }).eq("id", opid);
-        if (error) setErr("Završetak smene nije uspeo: " + error.message);
-        setBusy(false); reload();
-    }
+    // „Završi smenu" i „Završi operaciju" sada OBE otvaraju isti ekran za unos učinka
+    // (koliko je baš taj radnik uradio + njegov otpad). Razlika je samo u režimu.
+    function zavrsiSmenu() { setFinMode("smena"); setErr(""); setFin((p) => ({ ...p, uradjeno: "", skart: "", napomena: "" })); setShowFinish(true); }
 
-    async function zavrsi() {
-        setBusy(true);
-        await zatvoriRadSesiju();   // zatvori poslednju radnu sesiju pre završetka
+    // Potvrda: upiše MOJ učinak na tekuću radnu sesiju, sabere sve smene u UKUPNO za
+    // operaciju, pa — zavisno od režima — ili zatvori smenu (nastavlja sledeća) ili
+    // završi celu operaciju.
+    async function potvrdiZavrsetak() {
+        setBusy(true); setErr("");
+        const mode = finMode;
+        const jed = (fin.jed === "kg") ? "kg" : "m";
+        const ucinakMoj = { uradjeno: Number(fin.uradjeno || 0), skart: Number(fin.skart || 0), jed };
+
+        // zatvori aktivni zastoj (ako ga ima) pre upisa
         if (aktivanZastoj) {
             const min = Math.max(1, Math.round(secBetween(aktivanZastoj.start_ts, null) / 60));
             await supabase.from("nalog_zastoji")
                 .update({ stop_ts: new Date().toISOString(), trajanje_min: min }).eq("id", aktivanZastoj.id);
         }
-        const jed = (fin.jed === "kg") ? "kg" : "m";   // radnik bira: m (podrazumevano) ili kg
+        // zatvori tekuću radnu sesiju i upiši MOJ deo (vodi se po radniku)
+        await zatvoriRadSesiju(ucinakMoj);
+
+        // UKUPNO za operaciju = zbir svih smena
+        const uk = await sumirajUcinak(ucinakMoj);
+        const ukupnoUradjeno = uk.uradjeno;
+        const ukupnoSkartM = uk.skartM;
+        const ukupnoSkartKg = uk.skartKg;
+        // škart na operaciji: ako je sve u metrima → m; ako postoji kg → prikaži kg zbir
+        const skartJedOp = (ukupnoSkartKg > 0 && ukupnoSkartM === 0) ? "kg" : "m";
+        const skartOp = skartJedOp === "kg" ? ukupnoSkartKg : ukupnoSkartM;
+
+        // ── REŽIM: KRAJ SMENE — operacija NIJE gotova, nastavlja je sledeća smena ──
+        if (mode === "smena") {
+            const sada = new Date().toISOString();
+            await supabase.from("nalog_zastoji").insert([{
+                opid, glavni_nalog_id: op?.glavni_nalog_id || null, broj_naloga: op?.broj_naloga || null,
+                masina: op?.masina || masina, radnik: radnik || op?.radnik || null,
+                kategorija: "smena", razlog: "Kraj smene", start_ts: sada,
+            }]);
+            // status "zastoj" (ne "pauza") da sledeća smena vidi ekran i može da NASTAVI
+            let { error } = await supabase.from("operativni_nalozi")
+                .update({ status: "zastoj", pauza_ts: sada, stop_ts: sada, uradjeno: ukupnoUradjeno, skart: skartOp, skart_jed: skartJedOp }).eq("id", opid);
+            if (error && /skart_jed/.test(String(error.message || ""))) {
+                ({ error } = await supabase.from("operativni_nalozi").update({ status: "zastoj", pauza_ts: sada, stop_ts: sada, uradjeno: ukupnoUradjeno, skart: skartOp }).eq("id", opid));
+            }
+            if (error) setErr("Završetak smene nije uspeo: " + error.message);
+            setBusy(false); setShowFinish(false); setFin((p) => ({ ...p, uradjeno: "", skart: "", napomena: "" })); reload();
+            return;
+        }
+
+        // ── REŽIM: KRAJ OPERACIJE ──
         const patch = {
             status: "zavrseno", stop_ts: new Date().toISOString(), pauza_ts: null,
-            uradjeno: Number(fin.uradjeno || 0), skart: Number(fin.skart || 0), skart_jed: jed, napomena: fin.napomena || "",
+            uradjeno: ukupnoUradjeno, skart: skartOp, skart_jed: skartJedOp, napomena: fin.napomena || "",
         };
         let { error } = await supabase.from("operativni_nalozi").update(patch).eq("id", opid);
         // Ako baza još nema kolonu skart_jed — skini je i probaj ponovo (ne blokira završetak).
@@ -413,8 +468,8 @@ export default function RadnikOperacija({ opid }) {
                             .eq("id", r.id);
                     }
                 }
-                // otpad_m se raspoređuje samo kad je škart unet u METRIMA (kg ne znači dužinu rolne)
-                const skartM = (jed === "m") ? Number(fin.skart || 0) : 0;
+                // otpad_m se raspoređuje po UKUPNOM škartu u metrima (zbir svih smena)
+                const skartM = ukupnoSkartM;
                 if (skartM > 0 && lista.length) {
                     const uk = lista.reduce((s, r) => s + (Number(r.alocirano_m) || 0), 0);
                     for (const r of lista) {
@@ -426,7 +481,7 @@ export default function RadnikOperacija({ opid }) {
                 }
             } catch (e) { /* tiho — može se upisati i naknadno */ }
         }
-        setBusy(false); setShowFinish(false); reload();
+        setBusy(false); setShowFinish(false); setFin((p) => ({ ...p, uradjeno: "", skart: "", napomena: "" })); reload();
     }
 
     // ---- STILOVI ------------------------------------------------------
@@ -476,10 +531,13 @@ export default function RadnikOperacija({ opid }) {
             {/* ---------- EKRAN: ZAVRŠETAK ---------- */}
             {showFinish && !showRazlog && (
                 <div>
-                    <div style={{ fontSize: 15, fontWeight: 800, color: "#fff", marginBottom: 4 }}>✓ Završetak operacije</div>
-                    <label style={lbl}>Urađeno (m)</label>
+                    <div style={{ fontSize: 15, fontWeight: 800, color: "#fff", marginBottom: 4 }}>{finMode === "smena" ? "🌙 Kraj smene" : "✓ Završetak operacije"}</div>
+                    <div style={{ background: "#0ea5e922", border: "1px solid #0ea5e9", borderRadius: 10, padding: 10, fontSize: 12, color: "#bae6fd", margin: "6px 0 2px", lineHeight: 1.45 }}>
+                        Upiši koliko si <b style={{ color: "#fff" }}>TI</b> uradio{finMode === "smena" ? " u ovoj smeni" : ""} i svoj otpad. Sistem sabira sve smene u ukupno za operaciju.
+                    </div>
+                    <label style={lbl}>Moj učinak — urađeno (m)</label>
                     <input style={inp} inputMode="numeric" value={fin.uradjeno} onChange={(e) => setFin((p) => ({ ...p, uradjeno: e.target.value }))} placeholder="npr. 50000" />
-                    <label style={lbl}>Škart ({fin.jed === "m" ? "metara" : "kg"})</label>
+                    <label style={lbl}>Moj otpad / škart ({fin.jed === "m" ? "metara" : "kg"})</label>
                     <div style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
                         <input style={{ ...inp, flex: 1, marginBottom: 0 }} inputMode="numeric" value={fin.skart} onChange={(e) => setFin((p) => ({ ...p, skart: e.target.value }))} placeholder="0" />
                         <div style={{ display: "flex", gap: 4 }}>
@@ -496,7 +554,7 @@ export default function RadnikOperacija({ opid }) {
                     <div style={{ background: "#1d4ed822", border: "1px solid #1d4ed8", borderRadius: 10, padding: 11, fontSize: 12, color: "#bfdbfe", margin: "14px 0 2px" }}>
                         ⏱ <b style={{ color: "#fff" }}>Rad: {fmtMin(radMin)}</b> · Zastoji: <b style={{ color: "#fff" }}>{fmtMin(zastojiMin)}</b>{zastoji.length ? ` (${zastoji.length} zastoja)` : ""}
                     </div>
-                    <button disabled={busy} onClick={zavrsi} style={btn("#1d4ed8")}>✓ POTVRDI ZAVRŠETAK</button>
+                    <button disabled={busy} onClick={potvrdiZavrsetak} style={btn(finMode === "smena" ? "#7c3aed" : "#1d4ed8")}>{finMode === "smena" ? "🌙 POTVRDI KRAJ SMENE" : "✓ POTVRDI ZAVRŠETAK"}</button>
                     <button onClick={() => setShowFinish(false)} style={btn("#1e293b")}>← Nazad</button>
                 </div>
             )}
@@ -592,10 +650,17 @@ export default function RadnikOperacija({ opid }) {
                 <div>
                     {op.status === "zastoj" ? (
                         <div style={{ background: "rgba(220,38,38,.14)", border: "1px solid rgba(220,38,38,.5)", color: "#f87171", fontWeight: 700, fontSize: 13, borderRadius: 10, padding: 10, textAlign: "center", marginBottom: 14 }}>
-                            ⏸ ZASTOJ · {aktivanZastoj?.razlog || "—"}
+                            ⏸ {aktivanZastoj?.kategorija === "smena" ? "KRAJ SMENE" : "ZASTOJ"} · {aktivanZastoj?.razlog || "—"}
                         </div>
                     ) : (
                         <div style={{ background: "rgba(34,197,94,.14)", border: "1px solid rgba(34,197,94,.45)", color: "#4ade80", fontWeight: 700, fontSize: 13, borderRadius: 10, padding: 10, textAlign: "center", marginBottom: 14 }}>● U TOKU</div>
+                    )}
+                    {op.status === "zastoj" && (
+                        <div style={{ marginBottom: 6 }}>
+                            <label style={lbl}>Ko nastavlja (ime i prezime)</label>
+                            <input style={inp} value={radnik} onChange={(e) => setRadnik(e.target.value)} onBlur={(e) => zapamtiRadnika(e.target.value)} placeholder="Ime i prezime" autoComplete="name" />
+                            <div style={{ fontSize: 10.5, color: "#64748b", margin: "6px 2px 0" }}>Ako preuzima druga smena — upiši svoje ime pre „Nastavi", da se rad pripiše tebi.</div>
+                        </div>
                     )}
                     <div style={{ textAlign: "center", fontSize: 11, color: "#94a3b8", letterSpacing: 2, fontWeight: 600 }}>PROTEKLO</div>
                     <div style={{ textAlign: "center", fontSize: 42, fontWeight: 800, color: "#fff", fontVariantNumeric: "tabular-nums", margin: "4px 0 6px" }}>{fmtHMS(proteklo)}</div>
@@ -606,7 +671,7 @@ export default function RadnikOperacija({ opid }) {
                     ) : (
                         <button disabled={busy} onClick={() => setShowRazlog(true)} style={btn("#f59e0b", "#3b2a00")}>⏸ PAUZA / ZASTOJ</button>
                     )}
-                    <button disabled={busy} onClick={() => setShowFinish(true)} style={btn("#2563eb")}>✓ ZAVRŠI OPERACIJU</button>
+                    <button disabled={busy} onClick={() => { setFinMode("kraj"); setErr(""); setFin((p) => ({ ...p, uradjeno: "", skart: "", napomena: "" })); setShowFinish(true); }} style={btn("#2563eb")}>✓ ZAVRŠI OPERACIJU</button>
                     {!aktivanZastoj && (
                         <button disabled={busy} onClick={zavrsiSmenu} style={btn("#7c3aed")}>🌙 ZAVRŠI SMENU (nastavlja se sledeća)</button>
                     )}
