@@ -110,6 +110,25 @@ function stampaSekcija(st) {
     return grid + chips + nap;
 }
 
+// ── Tok proizvodnje: koristi upisane faze, a ako ih nema — izvede redosled iz templejta ──
+function izvediFaze(form, tip, d) {
+    const faze = ["Materijal"];
+    const st = d.stampa || {};
+    const imaStampu = !!st.stampaSe || (Array.isArray(st.boje) && st.boje.length > 0) || (N(st.brojBoja) || 0) > 0;
+    const layers = (d.layers || []).filter((l) => l && (l.vrsta || l.material || l.oznaka));
+    const lak = d.lakiranje || {};
+    const imaLak = !!(lak.tip || lak.pokrivenost || lak.nanos || lak.masina);
+    if (imaStampu) faze.push("Štampa");
+    if (layers.length > 1) faze.push("Kaширanje");
+    if (imaLak) faze.push("Lakiranje");
+    if (tip === "folija") { if (d.kpdf && d.kpdf.enabled) faze.push("Perforacija"); if (form.formatnaSirina) faze.push("Formiranje"); faze.push("Rezanje"); }
+    else if (tip === "kesa") { if (d.formiranjePreKese) faze.push("Formiranje"); if (d.perforacijaPreKese) faze.push("Perforacija"); faze.push("Izrada kese"); }
+    else if (tip === "spulna") { faze.push("Rezanje"); faze.push("Izrada špulne"); }
+    else if (tip === "tabak") { faze.push("Rezanje na tabake"); }
+    else if (tip === "polucrevo") { if (d.perforacija) faze.push("Perforacija"); faze.push("Rezanje"); faze.push("Izrada polucreva"); }
+    return faze;
+}
+
 // ── jedan A4 list ──
 function listHtml(form) {
     const tip = form.type || "folija";
@@ -120,19 +139,31 @@ function listHtml(form) {
     const danas = new Date().toLocaleDateString("sr-RS");
 
     // Osnovni (top-level) podaci
-    const osnovni = kvGrid([
-        ["Dimenzija širina (mm)", form.dimenzijaSirina], ["Dimenzija dužina (mm)", form.dimenzijaDuzina],
-        ["Idealna širina materijala (mm)", form.idealnaSirinaMaterijala], ["Formatna širina (mm)", form.formatnaSirina],
+    const rolnasti = (tip === "folija" || tip === "spulna" || tip === "polucrevo"); // kontinualna traka — nema fiksnu dužinu proizvoda
+    const osnovniPairs = [["Dimenzija širina (mm)", form.dimenzijaSirina]];
+    if (!rolnasti) osnovniPairs.push(["Dimenzija dužina (mm)", form.dimenzijaDuzina]); // dužina ima smisla samo za kesu/tabak
+    osnovniPairs.push(
+        ["Idealna širina materijala (mm)", form.idealnaSirinaMaterijala],
+        ["Formatna širina (mm)", form.formatnaSirina],
         ["Poručena količina", prazno(form.porucenaKolicina) ? "" : (form.porucenaKolicina + " " + (form.jedinicaUnosa || ""))],
-        ["Rok isporuke", form.datumIsporuke], ["Nedelja isporuke", form.nedeljaIsporuke],
-        ["Škart folije (%)", form.folijaSkart],
-    ]);
+        ["Rok isporuke", form.datumIsporuke],
+        ["Nedelja isporuke", form.nedeljaIsporuke],
+    );
+    if (tip === "folija" || tip === "polucrevo") osnovniPairs.push(["Škart matične (%)", form.folijaSkart]);
+    const osnovni = kvGrid(osnovniPairs);
 
     // Specifikacija po tipu (generički, sva popunjena polja)
     const spec = kvGrid(dumpObjekat(d));
 
-    // Rezanje (folija/tabak)
-    const rez = kvGrid(dumpObjekat(d.rezanje).map((p) => p));
+    // Rezanje (folija/tabak) — samo jasna polja, bez internih/računatih (rolnaUnosPom, predlogValjkaKasiranja…)
+    const rezObj = d.rezanje || {};
+    const REZ_FIELDS = [
+        ["sirinaTrake", "Širina trake (mm)"], ["sirineTraka", "Širine traka (mm)"], ["brojTraka", "Broj traka"],
+        ["precnikRolne", "Prečnik rolne (mm)"], ["precnikHilzne", "Prečnik hilzne (mm)"], ["duzinaRolne", "Dužina rolne (m)"],
+        ["kgRolne", "Kg po rolni"], ["palete", "Broj paleta"], ["kolNaPaleti", "Na paleti"],
+        ["smerGP", "Smer G/P"], ["dorada", "Dorada"], ["nacinPakovanja", "Način pakovanja"], ["rasporedOtpada", "Raspored otpada"],
+    ];
+    const rez = kvGrid(REZ_FIELDS.map(([k, l]) => [l, rezObj[k]]));
     // KPDF (folija)
     const kpdf = (d.kpdf && d.kpdf.enabled) ? kvGrid([["Tip", d.kpdf.tip], ["Odnos", d.kpdf.odnos], ["Razmak (mm)", d.kpdf.razmak], ["Širina (mm)", d.kpdf.sirina], ["Pozicija", d.kpdf.pozicija], ["Smer", d.kpdf.smer], ["Napomena", d.kpdf.napomena]]) : "";
     // Finalna rolna (folija)
@@ -156,9 +187,12 @@ function listHtml(form) {
         ? (form.napomena ? `<div class="note">${esc(form.napomena)}</div>` : "") + (napOp ? `<div class="grid" style="margin-top:7px">${napOp}</div>` : "")
         : "";
 
-    // Faze (tok proizvodnje)
-    const faze = Array.isArray(form.faze) && form.faze.length
-        ? `<div class="boje">${form.faze.map((f) => `<span class="chip">${esc(typeof f === "string" ? f : (f.naziv || f.tip || ""))}</span>`).join("")}</div>`
+    // Faze (tok proizvodnje) — upisane ako postoje, inače izvedene iz templejta (uvek se prikazuje)
+    const fazeList = (Array.isArray(form.faze) && form.faze.length)
+        ? form.faze.map((f) => (typeof f === "string" ? f : (f.naziv || f.tip || ""))).filter(Boolean)
+        : izvediFaze(form, tip, d);
+    const faze = fazeList.length
+        ? `<div class="boje">${fazeList.map((f, i) => `<span class="chip" style="background:#f0fdfa;border-color:#99f6e4">${i + 1}. ${esc(f)}</span>`).join('<span style="align-self:center;color:#94a3b8;font-weight:900;padding:0 1px">→</span>')}</div>`
         : "";
 
     const boja = TIP_BOJA[tip] || "#0d9488";
