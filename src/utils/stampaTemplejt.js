@@ -124,7 +124,6 @@ function listHtml(form) {
         ["Dimenzija širina (mm)", form.dimenzijaSirina], ["Dimenzija dužina (mm)", form.dimenzijaDuzina],
         ["Idealna širina materijala (mm)", form.idealnaSirinaMaterijala], ["Formatna širina (mm)", form.formatnaSirina],
         ["Poručena količina", prazno(form.porucenaKolicina) ? "" : (form.porucenaKolicina + " " + (form.jedinicaUnosa || ""))],
-        ["Prodajna cena", prazno(form.prodajnaCena) ? "" : (form.prodajnaCena + " " + (form.prodajnaJedinica || "€"))],
         ["Rok isporuke", form.datumIsporuke], ["Nedelja isporuke", form.nedeljaIsporuke],
         ["Škart folije (%)", form.folijaSkart],
     ]);
