@@ -231,30 +231,30 @@ const CSS = `
   :root{ --ink:#0f172a; --mut:#64748b; --line:#e2e8f0; }
   *{ box-sizing:border-box; }
   body{ margin:0; background:#f1f5f9; font-family:"Segoe UI",system-ui,-apple-system,sans-serif; color:var(--ink); }
-  .sheet{ background:#fff; width:210mm; min-height:297mm; margin:0 auto 10mm; padding:14mm 14mm 12mm; box-shadow:0 2px 10px rgba(0,0,0,.08); }
+  .sheet{ background:#fff; width:210mm; min-height:297mm; margin:0 auto 10mm; padding:12mm 12mm 10mm; box-shadow:0 2px 10px rgba(0,0,0,.08); }
   .head{ display:flex; align-items:flex-start; gap:12px; border-bottom:3px solid #0d9488; padding-bottom:10px; }
   .logo{ width:46px; height:46px; border-radius:11px; background:linear-gradient(135deg,#0d9488,#059669); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:17px; }
   .brand{ font-weight:900; font-size:17px; line-height:1; }
   .brand small{ display:block; font-weight:700; font-size:11px; color:var(--mut); margin-top:3px; letter-spacing:.5px; text-transform:uppercase; }
   .meta{ margin-left:auto; text-align:right; font-size:11px; color:var(--mut); line-height:1.6; }
   .meta b{ color:var(--ink); }
-  .title{ margin:12px 0 2px; font-size:20px; font-weight:900; }
-  .sub{ font-size:13px; color:var(--mut); margin-bottom:6px; }
+  .title{ margin:9px 0 2px; font-size:18px; font-weight:900; line-height:1.15; }
+  .sub{ font-size:12px; color:var(--mut); margin-bottom:4px; }
   .badge{ display:inline-block; border-radius:999px; padding:2px 10px; font-size:11px; font-weight:800; color:#0f172a; vertical-align:middle; margin-left:6px; }
-  .sech{ font-size:12px; font-weight:900; letter-spacing:.4px; text-transform:uppercase; color:#0f766e; margin:15px 0 7px; border-bottom:1px solid var(--line); padding-bottom:4px; }
-  .grid{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:7px 18px; }
-  .kv{ font-size:12.5px; }
-  .kv .k{ color:var(--mut); font-size:10.5px; text-transform:uppercase; letter-spacing:.3px; }
+  .sech{ font-size:11.5px; font-weight:900; letter-spacing:.4px; text-transform:uppercase; color:#0f766e; margin:11px 0 5px; border-bottom:1px solid var(--line); padding-bottom:3px; }
+  .grid{ display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:5px 14px; }
+  .kv{ font-size:11.5px; }
+  .kv .k{ color:var(--mut); font-size:9.5px; text-transform:uppercase; letter-spacing:.2px; }
   .kv .v{ font-weight:700; }
-  table{ width:100%; border-collapse:collapse; font-size:12px; }
-  th{ text-align:left; background:#f8fafc; color:var(--mut); font-size:10px; text-transform:uppercase; letter-spacing:.3px; padding:6px 8px; border-bottom:1px solid var(--line); }
-  td{ padding:6px 8px; border-bottom:1px solid #f1f5f9; }
+  table{ width:100%; border-collapse:collapse; font-size:11px; }
+  th{ text-align:left; background:#f8fafc; color:var(--mut); font-size:9.5px; text-transform:uppercase; letter-spacing:.2px; padding:4px 7px; border-bottom:1px solid var(--line); }
+  td{ padding:4px 7px; border-bottom:1px solid #f1f5f9; }
   td.r,th.r{ text-align:right; }
   .boje{ display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
   .chip{ font-size:11.5px; font-weight:700; border:1px solid var(--line); border-radius:7px; padding:3px 9px; display:flex; align-items:center; gap:6px; }
   .dot{ width:11px; height:11px; border-radius:3px; border:1px solid rgba(0,0,0,.15); }
   .note{ font-size:12px; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:9px 11px; color:#78350f; }
-  .foot{ margin-top:22px; display:flex; gap:24px; }
+  .foot{ margin-top:16px; display:flex; gap:24px; }
   .sign{ flex:1; border-top:1px solid #94a3b8; padding-top:5px; font-size:11px; color:var(--mut); text-align:center; }
   @media print{ body{ background:#fff; } .sheet{ box-shadow:none; margin:0; } @page{ size:A4; margin:0; } }
 `;
@@ -266,7 +266,7 @@ const CSS = `
 export function stampajTemplejtA4(form) {
     try {
         if (!form || !form.type) { alert("Nema otvorenog templejta za štampu."); return; }
-        const html = `<!DOCTYPE html><html lang="sr"><head><meta charset="utf-8"><title>${esc(form.naziv || "Templejt")} — tehnički list</title><style>${CSS}</style></head><body>${listHtml(form)}<script>window.onload=function(){setTimeout(function(){try{window.print();}catch(e){}},350);};<\/script></body></html>`;
+        const html = `<!DOCTYPE html><html lang="sr"><head><meta charset="utf-8"><title>${esc(form.naziv || "Templejt")} — tehnički list</title><style>${CSS}</style></head><body>${listHtml(form)}<script>window.onload=function(){try{var sheet=document.querySelector('.sheet');var pageH=1114;sheet.style.minHeight='0';var h=sheet.scrollHeight;if(h>pageH){document.body.style.zoom=(pageH/h);}else{sheet.style.minHeight='297mm';}}catch(e){}setTimeout(function(){try{window.print();}catch(e){}},300);};<\/script></body></html>`;
         const w = window.open("", "_blank");
         if (!w) { alert("Dozvoli pop-up prozore da bi štampa radila."); return; }
         w.document.open(); w.document.write(html); w.document.close(); w.focus();
