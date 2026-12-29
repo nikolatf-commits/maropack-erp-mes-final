@@ -717,7 +717,7 @@ export default function ProductMasterPRO({ db, setDb, setPage, msg }) {
                 try { localStorage.removeItem("maropack_template_kalkulacije"); localStorage.setItem(key, JSON.stringify(strip(obj))); } catch (e) { }
             })("maropack_pending_template_calculation", nextKal);
             if (setDb && data?.[0]) setDb(prev => ({ ...prev, kalkulacije: [data[0], ...(prev?.kalkulacije || [])] }));
-            const targetPage = kal.tip === "kesa" ? "kalk_kesa" : kal.tip === "spulna" ? "kalk_spulna" : "kalk_folija";
+            const targetPage = kal.tip === "kesa" ? "kalk_kesa" : kal.tip === "spulna" ? "kalk_spulna" : kal.tip === "tabak" ? "kalk_tabak" : kal.tip === "polucrevo" ? "kalk_polucrevo" : "kalk_folija";
             msg && msg("Kalkulacija je kreirana iz sačuvanog template-a i sačuvana u bazu");
             zabeleziIstoriju(product, "Kreirana kalkulacija", data && data.id ? ("Kalkulacija #" + data.id) : "");
             setPage && setPage(targetPage);
