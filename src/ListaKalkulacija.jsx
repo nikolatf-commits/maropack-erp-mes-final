@@ -46,8 +46,10 @@ export default function ListaKalkulacija({ setPage, onOtvoriKalkulaciju, onKreir
             const sveKalkulacije = [
                 ...lokalneTemplateKalkulacije.map(k => ({ ...k, iz_template: true })),
                 ...(folije.data || []).map(k => ({ ...k, tip: 'folija' })),
-                // kalkulacije_kese sadrži kese, TABAK i POLUCREVO (tip u redu) — ne forsiraj 'kesa'.
-                ...(kese.data || []).map(k => ({ ...k, tip: k.tip || 'kesa' })),
+                // kalkulacije_kese sadrži kese, TABAK i POLUCREVO. Tabela često NEMA kolonu `tip`
+                // (pa se pri upisu izbaci), ali tabak/polucrevo čuvaju pravi tip u rezultati._tip.
+                // Zato: tip iz kolone → pa iz rezultati._tip → tek onda default 'kesa'.
+                ...(kese.data || []).map(k => ({ ...k, tip: k.tip || (k.rezultati && k.rezultati._tip) || 'kesa' })),
                 ...(spulne.data || []).map(k => ({ ...k, tip: 'spulna' }))
             ];
 
