@@ -42,11 +42,18 @@ export const TIPOVI = {
     zierfisch: { n: "Zierfischtransportbeutel (za ribice)", vrh: "otvor", klTip: "rect", dno: "zaobljeno", adh: 0, euroloch: 0, perf: "none", komore: 1 },
     spitz: { n: "Spitzbeutel (šiljasta)", vrh: "otvor", klTip: "rect", dno: "spic", adh: 0, euroloch: 0, perf: "none", komore: 1, oblik: "spic" },
     dreieck: { n: "Dreieckbeutel (trouglasta)", vrh: "otvor", klTip: "rect", dno: "trougao", adh: 0, euroloch: 0, perf: "none", komore: 1, oblik: "trougao" },
+    zip: { n: "Druckverschlussbeutel / Zip", vrh: "otvor", klTip: "rect", dno: "naht", adh: 0, euroloch: 0, perf: "none", komore: 1, zip: 1 },
+    stickpack: { n: "Stickpack", vrh: "otvor", klTip: "rect", dno: "naht", adh: 0, euroloch: 0, perf: "none", komore: 1, stick: 1 },
+    kaffeeventil: { n: "Kaffeebeutel mit Ventil", vrh: "otvor", klTip: "rect", dno: "naht", adh: 0, euroloch: 0, perf: "none", komore: 1, ventil: 1 },
+    fenster: { n: "Fensterbeutel (sa prozorom)", vrh: "otvor", klTip: "rect", dno: "naht", adh: 0, euroloch: 0, perf: "none", komore: 1, fenster: 1 },
+    brot: { n: "Brot-/Bäckerbeutel (prozor)", vrh: "otvor", klTip: "rect", dno: "ravno", adh: 0, euroloch: 0, perf: "none", komore: 1, fenster: 1 },
+    retort: { n: "Retortenbeutel (4× zavar)", vrh: "otvor", klTip: "rect", dno: "naht", adh: 0, euroloch: 0, perf: "none", komore: 1, ram: 1 },
+    wicket: { n: "Wicketbeutel (na žici)", vrh: "otvor", klTip: "rect", dno: "ravno", adh: 0, euroloch: 0, perf: "none", komore: 1, wicket: 1 },
 };
 
 export function presetTip(tip) {
     const t = TIPOVI[tip] || TIPOVI.flach;
-    return { tip, vrh: t.vrh, klTip: t.klTip, dno: t.dno, adh: !!t.adh, euroloch: !!t.euroloch, perf: t.perf, komore: t.komore, bocna: !!t.bocna, vac: !!t.vac, pregib: t.pregib || "", oblik: t.oblik || "" };
+    return { tip, vrh: t.vrh, klTip: t.klTip, dno: t.dno, adh: !!t.adh, euroloch: !!t.euroloch, perf: t.perf, komore: t.komore, bocna: !!t.bocna, vac: !!t.vac, pregib: t.pregib || "", oblik: t.oblik || "", zip: !!t.zip, ventil: !!t.ventil, fenster: !!t.fenster, stick: !!t.stick, ram: !!t.ram, wicket: !!t.wicket };
 }
 
 // Adapter: kesa objekat iz templejta/naloga -> config za CrtezKese.
@@ -101,6 +108,7 @@ export function kesaToConfig(kesa = {}) {
         vakuum: !!base.vac,
         pregib: base.pregib || "",   // „leva"/„desna" = ivica koja je PREGIB (iz polucreva), bez zavara
         oblik: base.oblik || "",     // „spic"=konusna (Spitz), „trougao"=trouglasta (Dreieck) silueta tela
+        zip: !!base.zip, ventil: !!base.ventil, fenster: !!base.fenster, stick: !!base.stick, ram: !!base.ram, wicket: !!base.wicket,
         stampaText: kesa.stampaText || "",
         stampaDizajn: kesa.stampaDizajn || null,   // uploadovana slika dizajna štampe
         legend: kesa.legend || [],
@@ -113,6 +121,7 @@ const DEFAULTS = {
     duplofan: false, anleger: false, falznut: false, bocniVar: false,
     poprecniVar: false, perfTelo: false, unakrsnaPerf: false, mikroPerf: false, poprecnaPerf: false, abreiss: false, otvorDno: false, ojacanje: false, pakovanjeTrn: false,
     bocnaFalta: false, bocnaMm: 0, vakuum: false, pregib: "", oblik: "",
+    zip: false, ventil: false, fenster: false, stick: false, ram: false, wicket: false,
     reciklaznaIzjava: false,
     positions: {},
     stampaText: "",
@@ -944,6 +953,39 @@ function buildSvgPro(c, u, lang = "sr", opts = {}) {
             let vy = ly + 8 + (Math.max(1, li.tl.length) - 1) * 14;
             for (const ln of li.lines) { g += `<text x="${q(lx + 26)}" y="${q(vy)}" font-size="10.5" fill="${SUB}" font-family="Inter,system-ui,Segoe UI,Arial,sans-serif">${esc2(ln)}</text>`; vy += 13; }
         });
+    }
+    // ── Dodatne karakteristike tipa: zip, ventil, prozor, stickpack, retort, wicket ──
+    if (oblik === "" ) {
+        if (c.zip) {
+            const zy = y0 + bh * 0.12;
+            g += `<line x1="${q(x0 + 5)}" y1="${q(zy)}" x2="${q(x1 - 5)}" y2="${q(zy)}" stroke="${BLUE}" stroke-width="1.6"/><line x1="${q(x0 + 5)}" y1="${q(zy + 4)}" x2="${q(x1 - 5)}" y2="${q(zy + 4)}" stroke="${BLUE}" stroke-width="1.6"/>`;
+            g += `<text x="${q(x1 - 2)}" y="${q(zy - 4)}" font-size="9.5" fill="${BLUE}" text-anchor="end" font-weight="800" font-family="Inter,system-ui,Segoe UI,Arial,sans-serif">ZIP</text>`;
+        }
+        if (c.ventil) {
+            const vx = cx, vy = y0 + bh * 0.22, vr = 11;
+            g += `<circle cx="${q(vx)}" cy="${q(vy)}" r="${vr}" fill="#fff" stroke="${ACC}" stroke-width="1.8"/><circle cx="${q(vx)}" cy="${q(vy)}" r="${vr - 4}" fill="none" stroke="${ACC}" stroke-width="1.1"/><circle cx="${q(vx)}" cy="${q(vy)}" r="2" fill="${ACC}"/>`;
+            g += `<text x="${q(vx + vr + 4)}" y="${q(vy + 3)}" font-size="9.5" fill="${ACC}" font-weight="800" font-family="Inter,system-ui,Segoe UI,Arial,sans-serif">ventil</text>`;
+        }
+        if (c.fenster) {
+            const wx0 = x0 + bw * 0.24, wx1 = x1 - bw * 0.24, wy0 = y0 + bh * 0.3, wy1 = y1 - bh * 0.22;
+            g += `<rect x="${q(wx0)}" y="${q(wy0)}" width="${q(wx1 - wx0)}" height="${q(wy1 - wy0)}" fill="#bae6fd" opacity=".35" stroke="${BLUE}" stroke-width="1.2" stroke-dasharray="5 3"/>`;
+            g += `<text x="${q(cx)}" y="${q((wy0 + wy1) / 2 + 3)}" font-size="10" fill="${BLUE}" text-anchor="middle" font-weight="800" font-family="Inter,system-ui,Segoe UI,Arial,sans-serif">PROZOR</text>`;
+        }
+        if (c.stick) {
+            g += `<rect x="${q(x0 + 2)}" y="${q(y0)}" width="${q(bw - 4)}" height="8" fill="url(#seal${u})"/><rect x="${q(x0 + 2)}" y="${q(y1 - 8)}" width="${q(bw - 4)}" height="8" fill="url(#seal${u})"/>`;
+            g += `<line x1="${q(cx)}" y1="${q(y0 + 10)}" x2="${q(cx)}" y2="${q(y1 - 10)}" stroke="${SUB}" stroke-width="1.4"/>`;
+            g += `<text x="${q(cx + 5)}" y="${q(y0 + bh * 0.5)}" font-size="9" fill="${SUB}" font-weight="700" transform="rotate(-90 ${q(cx + 5)} ${q(y0 + bh * 0.5)})" font-family="Inter,system-ui,Segoe UI,Arial,sans-serif">leđni šav</text>`;
+        }
+        if (c.ram) {
+            const ri = 8;
+            g += `<rect x="${q(x0 + ri)}" y="${q(y0 + ri)}" width="${q(bw - 2 * ri)}" height="${q(bh - 2 * ri)}" fill="none" stroke="${INK}" stroke-width="1" stroke-dasharray="3 2" opacity=".6"/>`;
+            g += `<text x="${q(cx)}" y="${q(y0 + 18)}" font-size="9" fill="${INK}" text-anchor="middle" font-weight="700" font-family="Inter,system-ui,Segoe UI,Arial,sans-serif">4× zavar</text>`;
+        }
+        if (c.wicket) {
+            const hy = y0 + 13;
+            g += `<circle cx="${q(cx - 16)}" cy="${q(hy)}" r="4" fill="#fff" stroke="${INK}" stroke-width="1.4"/><circle cx="${q(cx + 16)}" cy="${q(hy)}" r="4" fill="#fff" stroke="${INK}" stroke-width="1.4"/>`;
+            g += `<text x="${q(cx)}" y="${q(y0 - 5)}" font-size="9" fill="${SUB}" text-anchor="middle" font-weight="800" font-family="Inter,system-ui,Segoe UI,Arial,sans-serif">na žici (wicket)</text>`;
+        }
     }
     // ── PREGIB (iz polucreva): deblja linija na ivici koja je pregib (bez zavara) + oznaka. ──
     if (c.pregib) {
