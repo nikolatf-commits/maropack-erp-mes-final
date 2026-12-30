@@ -474,12 +474,16 @@ export function PerforacijaCrtez({ tip = "linija", odVrha = 50, odDna = 50, siri
                     + `</pattern></defs>`;
                 s += `<rect x="${xL}" y="${yT}" width="${xR - xL}" height="${yB - yT}" fill="url(#${pid})"/>`;
                 if (zone_.length > 1) s += `<text x="${(xL + xR) / 2}" y="${yT + 14}" text-anchor="middle" font-size="11" font-weight="900" fill="${c}" stroke="#fff" stroke-width="3" paint-order="stroke">Z${i + 1}</text>`;
-                // kote: od leve (do početka zone, staggered), širina zone (ispod), od vrha/od dna (bočno)
+                // kote: od leve + OD DESNE (gore, do ivica trake), širina zone (ispod), od vrha/od dna (bočno)
                 const lane = WEBY0 - 8 - (i % 3) * 14;
                 if (z.odLeve > 0) s += dimH(WEBX0, xL, lane, z.odLeve + ' mm', c);
+                const odDesneZ = Math.max(0, Wmm - z.odLeve - z.sirina);     // od desne ivice = traka − od leve − zona
+                if (odDesneZ > 0) s += dimH(xR, WEBX1, lane, Math.round(odDesneZ) + ' mm', c);
                 s += dimH(xL, xR, WEBY1 + 20 + (i % 3) * 16, 'zona ' + Math.round(z.sirina) + ' mm', c);
                 if (z.odVrha > 0) s += dimV(xL - 10, WEBY0, yT, z.odVrha + '');
                 if (z.odDna > 0) s += dimV(xL - 10, yB, WEBY1, z.odDna + '');
+                // ŠIRINA TRAKE — jednom, ispod svih zona (puna širina od ivice do ivice)
+                if (i === 0) s += dimH(WEBX0, WEBX1, WEBY1 + 20 + (Math.min(zone_.length, 3)) * 16 + 10, 'širina trake ' + Math.round(Wmm) + ' mm', '#334155');
             } else {
                 s += `<text x="${(WEBX0 + WEBX1) / 2}" y="${WEBY0 + 20 + i * 18}" text-anchor="middle" font-size="11.5" font-weight="800" fill="#b91c1c" stroke="#fff" stroke-width="3" paint-order="stroke">Z${i + 1}: zona van rolne — proveri mere</text>`;
             }
@@ -840,19 +844,26 @@ export function PerforacijaEditor({ value = {}, onChange, dizajn, nema = false, 
                     <button type="button" style={{ ..._ebtn, background: "#8b5cf6", color: "#fff", borderColor: "#8b5cf6" }} onClick={addZona}>+ Dodaj zonu</button>
                     <span style={{ fontSize: 11, color: "#94a3b8" }}>Od vrha/od dna ostavi prazno = cela visina rolne</span>
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "28px 1fr 1fr 1fr 1fr 34px", gap: 6, alignItems: "center", fontSize: 9.5, fontWeight: 800, color: "#64748b", textTransform: "uppercase", marginBottom: 4 }}>
-                    <div>#</div><div>Od leve (mm)</div><div>Širina zone (mm)</div><div>Od vrha (mm)</div><div>Od dna (mm)</div><div></div>
+                <div style={{ display: "grid", gridTemplateColumns: "28px 1fr 1fr 1fr 1fr 1fr 34px", gap: 6, alignItems: "center", fontSize: 9.5, fontWeight: 800, color: "#64748b", textTransform: "uppercase", marginBottom: 4 }}>
+                    <div>#</div><div>Od leve (mm)</div><div>Širina zone (mm)</div><div>Od desne (mm)</div><div>Od vrha (mm)</div><div>Od dna (mm)</div><div></div>
                 </div>
-                {zoneArr.map((z, i) => (
-                    <div key={i} style={{ display: "grid", gridTemplateColumns: "28px 1fr 1fr 1fr 1fr 34px", gap: 6, alignItems: "center", marginBottom: 6 }}>
+                {zoneArr.map((z, i) => {
+                    // „Od desne" se izvodi iz širine trake: traka − od leve − širina zone.
+                    // Kad korisnik upiše „od desne", širina zone se sama preračuna (traka − od leve − od desne).
+                    const trakaW = num(v.sirina);
+                    const odDesneVal = trakaW > 0 ? Math.max(0, trakaW - num(z.odLeve) - num(z.sirina)) : 0;
+                    return (
+                    <div key={i} style={{ display: "grid", gridTemplateColumns: "28px 1fr 1fr 1fr 1fr 1fr 34px", gap: 6, alignItems: "center", marginBottom: 6 }}>
                         <div style={{ fontSize: 12, fontWeight: 900, color: "#8b5cf6", textAlign: "center" }}>Z{i + 1}</div>
-                        <input style={_inp} type="number" value={z.odLeve} placeholder="npr. 20" onChange={(e) => setZona(i, { odLeve: e.target.value })} />
-                        <input style={_inp} type="number" value={z.sirina} placeholder="npr. 100" onChange={(e) => setZona(i, { sirina: e.target.value })} />
+                        <input style={_inp} type="number" value={z.odLeve} placeholder="npr. 40" onChange={(e) => setZona(i, { odLeve: e.target.value })} />
+                        <input style={_inp} type="number" value={z.sirina} placeholder="npr. 260" onChange={(e) => setZona(i, { sirina: e.target.value })} />
+                        <input style={_inp} type="number" value={trakaW > 0 ? (odDesneVal || "") : ""} placeholder={trakaW > 0 ? "npr. 40" : "unesi širinu trake"} disabled={trakaW <= 0} onChange={(e) => setZona(i, { sirina: Math.max(0, trakaW - num(z.odLeve) - num(e.target.value)) })} />
                         <input style={_inp} type="number" value={z.odVrha} placeholder="npr. 50" onChange={(e) => setZona(i, { odVrha: e.target.value })} />
                         <input style={_inp} type="number" value={z.odDna} placeholder="npr. 50" onChange={(e) => setZona(i, { odDna: e.target.value })} />
                         <button type="button" title="Obriši zonu" style={{ ..._ebtn, color: "#b91c1c", borderColor: "#fecaca", padding: "7px 0" }} onClick={() => delZona(i)}>✕</button>
                     </div>
-                ))}
+                    );
+                })}
             </div>}
 
             {/* LINIJE PERFORACIJE — svaka linija: pozicija + strana + (opcioni) razmak.

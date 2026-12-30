@@ -758,8 +758,13 @@ function perfUTraci(x, sPx, w, pcfg, topY, h, koteBaseY) {
     // MIKRO ZONA: cela traka (između leve i desne ivice) se ispuni rešetkom tačkica — NE jedna linija.
     if (String(pcfg.tip) === 'mikro_zona') {
         var sc = sPx / (w || 1);
-        var oL = num(pcfg.odLeveIvice) || 0, oR = num(pcfg.odDesneIvice) || 0;
-        var zx0 = x + Math.min(sPx, oL * sc), zx1 = x + sPx - Math.min(sPx, oR * sc);
+        // Zona iz NIZA (novi format: {odLeve, sirina}) → pravo 40/260/40; fallback na stare odLeveIvice/odDesneIvice.
+        var z0 = (Array.isArray(pcfg.zone) && pcfg.zone[0]) ? pcfg.zone[0] : null;
+        var oL = z0 ? (num(z0.odLeve) || 0) : (num(pcfg.odLeveIvice) || 0);
+        var zonaW = z0 ? (num(z0.sirina) || 0) : 0;
+        if (!zonaW) zonaW = Math.max(0, (w || 0) - oL - (num(pcfg.odDesneIvice) || 0)); // ako širina zone nije uneta
+        var oR = Math.max(0, (w || 0) - oL - zonaW);                                    // od desne ivice = traka − leva − zona
+        var zx0 = x + Math.min(sPx, oL * sc), zx1 = Math.min(x + sPx, zx0 + zonaW * sc);
         var oz = '';
         if (zx1 <= zx0 + 1) {
             oz += '<text x="' + (x + sPx / 2) + '" y="' + (topY + h / 2 + 3) + '" text-anchor="middle" font-size="7" font-weight="800" fill="#b91c1c">ivice</text>';
@@ -776,10 +781,12 @@ function perfUTraci(x, sPx, w, pcfg, topY, h, koteBaseY) {
             + '<circle cx="' + step + '" cy="' + (step * 1.5) + '" r="' + rz + '" fill="' + col + '"/></pattern></defs>';
         oz += '<rect x="' + zx0 + '" y="' + (topY + 4) + '" width="' + (zx1 - zx0) + '" height="' + (h - 8) + '" fill="' + col + '12" stroke="' + col + '" stroke-width="0.8" stroke-dasharray="3 2"/>';
         oz += '<rect x="' + zx0 + '" y="' + (topY + 4) + '" width="' + (zx1 - zx0) + '" height="' + (h - 8) + '" fill="url(#' + pid + ')"/>';
-        // Kote leve/desne ivice (samo kad ima mesta) + oznaka širine zone.
-        if (sPx >= 60) {
+        // Kote leve/desne ivice + širina zone (prikaz 40 / 260 / 40 po traci).
+        if (sPx >= 40) {
             if (oL > 0) { oz += '<line x1="' + x + '" y1="' + koteBaseY + '" x2="' + zx0 + '" y2="' + koteBaseY + '" stroke="' + col + '" stroke-width="0.9"/><text x="' + ((x + zx0) / 2) + '" y="' + (koteBaseY - 3) + '" text-anchor="middle" font-size="7.5" font-weight="800" fill="' + col + '" stroke="#fff" stroke-width="2" paint-order="stroke">' + Math.round(oL) + '</text>'; }
             if (oR > 0) { oz += '<line x1="' + zx1 + '" y1="' + koteBaseY + '" x2="' + (x + sPx) + '" y2="' + koteBaseY + '" stroke="' + col + '" stroke-width="0.9"/><text x="' + ((zx1 + x + sPx) / 2) + '" y="' + (koteBaseY - 3) + '" text-anchor="middle" font-size="7.5" font-weight="800" fill="' + col + '" stroke="#fff" stroke-width="2" paint-order="stroke">' + Math.round(oR) + '</text>'; }
+            // širina zone — kota ispod zone
+            oz += '<line x1="' + zx0 + '" y1="' + (koteBaseY + 10) + '" x2="' + zx1 + '" y2="' + (koteBaseY + 10) + '" stroke="' + col + '" stroke-width="0.9"/><text x="' + ((zx0 + zx1) / 2) + '" y="' + (koteBaseY + 20) + '" text-anchor="middle" font-size="7.5" font-weight="800" fill="' + col + '" stroke="#fff" stroke-width="2" paint-order="stroke">' + Math.round(zonaW) + '</text>';
         }
         if (sPx >= 34) oz += '<text x="' + (x + sPx / 2) + '" y="' + (topY + h - 4) + '" text-anchor="middle" font-size="7" font-weight="800" fill="' + col + '">zona</text>';
         return { svg: oz, lanes: 1 };
