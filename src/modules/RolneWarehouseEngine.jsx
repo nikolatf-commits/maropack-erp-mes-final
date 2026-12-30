@@ -2072,10 +2072,14 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
     const jePopisanaUKampanji = (r) => { if (!popisKampanja) return false; const t = Date.parse((r && (r.datum_poslednjeg_popisa || r.datum_popisa)) || ""); return !isNaN(t) && t >= popisKampanjaStartMs; };
     const popisSvePopisane = useMemo(() => popisSviNaStanju.filter(jePopisanaUKampanji), [popisSviNaStanju, popisKampanjaStartMs, popisKampanja]);
     const popisSveNepopisane = useMemo(() => popisSviNaStanju.filter((r) => !jePopisanaUKampanji(r)), [popisSviNaStanju, popisKampanjaStartMs, popisKampanja]);
-    // Napredak za prikaz: broj popisanih PRVO iz baze (COUNT, pouzdano na svim telefonima),
-    // a tek ako njega nema — iz učitane liste. Ukupno ostaje iz liste (0 ako lista nije učitana).
-    const popisPopisanoNum = (typeof popisBrojac === "number") ? popisBrojac : popisSvePopisane.length;
-    const popisUkupnoNum = popisSviNaStanju.length;
+    // Napredak za prikaz:
+    //  • kad je lista rolni UČITANA → koristi listu (interno konzistentno: popisane + nepopisane = sve,
+    //    i broji samo rolne NA STANJU — isto kao dugmad „Popisane/Nepopisane/Sve").
+    //  • kad lista NIJE učitana (prazna) → koristi COUNT iz baze kao rezervu, da telefon ne pokaže 0.
+    const popisUkupnoNum = popisSviNaStanju.length; // 0 ako lista nije učitana
+    const popisPopisanoNum = (popisUkupnoNum > 0)
+        ? popisSvePopisane.length
+        : ((typeof popisBrojac === "number") ? popisBrojac : 0);
     const popisGlobalProcenat = popisUkupnoNum > 0 ? Math.round((popisPopisanoNum / popisUkupnoNum) * 100) : 0;
     const popisFilterLista = useMemo(() => {
         const baza = popisFilter === "popisane" ? popisSvePopisane : popisFilter === "nepopisane" ? popisSveNepopisane : popisSviNaStanju;
@@ -3810,14 +3814,17 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
                 ws.getRow(1).eachCell((c) => { c.font = naslovStil.font; c.fill = naslovStil.fill; });
                 redovi.forEach((r) => ws.addRow(r));
             };
+            // Debljina rolne: folija µ, papir g/m² (čita se sa rolne — ne menja ništa u popisu)
+            const debTxt = (r) => { const d = number(r.deb ?? r.debljina ?? r.gsm); if (!d) return ""; return /papir/i.test(String(r.vrsta || "")) ? (d + " g/m²") : (d + " µ"); };
             const kol = [
                 { h: "QR / Br. rolne", k: "qr", w: 22 }, { h: "Vrsta", k: "vrsta", w: 14 },
                 { h: "Oznaka", k: "oznaka", w: 14 }, { h: "Širina (mm)", k: "sirina", w: 12 },
                 { h: "Metara", k: "m", w: 12 }, { h: "Kg", k: "kg", w: 12 }, { h: "Lokacija", k: "lok", w: 20 },
+                { h: "Debljina", k: "deb", w: 12 },
             ];
-            dodajList("Nedostaje", kol, popisMissingRolls.map((r) => ({ qr: r.qr, vrsta: r.vrsta, oznaka: rollOznaka(r), sirina: r.sirina, m: Math.round(number(r.duzina)), kg: Math.round(number(r.kg) * 100) / 100, lok: r.lokacija || "" })));
+            dodajList("Nedostaje", kol, popisMissingRolls.map((r) => ({ qr: r.qr, vrsta: r.vrsta, oznaka: rollOznaka(r), sirina: r.sirina, m: Math.round(number(r.duzina)), kg: Math.round(number(r.kg) * 100) / 100, lok: r.lokacija || "", deb: debTxt(r) })));
             dodajList("Visak-pogresna lok", [...kol.slice(0, 4), { h: "Očekivana lok.", k: "ocek", w: 20 }, { h: "Popisana lok.", k: "pop", w: 20 }], popisExtraRows.map((r) => ({ qr: r.qr, vrsta: r.vrsta, oznaka: r.oznaka_materijala, sirina: r.sirina, ocek: r.ocekivana_lokacija || "", pop: r.popisana_lokacija || "" })));
-            dodajList("Popisano", kol, popisCountedRolls.map((r) => ({ qr: r.qr, vrsta: r.vrsta, oznaka: rollOznaka(r), sirina: r.sirina, m: Math.round(number(r.duzina)), kg: Math.round(number(r.kg) * 100) / 100, lok: r.lokacija || "" })));
+            dodajList("Popisano", kol, popisCountedRolls.map((r) => ({ qr: r.qr, vrsta: r.vrsta, oznaka: rollOznaka(r), sirina: r.sirina, m: Math.round(number(r.duzina)), kg: Math.round(number(r.kg) * 100) / 100, lok: r.lokacija || "", deb: debTxt(r) })));
             // SKENIRANO ALI NIJE NA STANJU — rolne koje fizički imaš, a u sistemu su skinute/obrisane.
             dodajList("Skenirano-NIJE na stanju",
                 [...kol.slice(0, 6), { h: "Status u sistemu", k: "st", w: 20 }, { h: "Popisana lok.", k: "lok", w: 20 }],
@@ -3847,13 +3854,16 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
                 ws.getRow(1).eachCell((c) => { c.font = naslovFont; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: boja || "FF0F172A" } }; });
                 redovi.forEach((r) => ws.addRow(r));
             };
+            // Debljina rolne: folija µ, papir g/m² (čita se sa rolne — ne menja ništa u popisu)
+            const debTxt = (r) => { const d = number(r.deb ?? r.debljina ?? r.gsm); if (!d) return ""; return /papir/i.test(String(r.vrsta || "")) ? (d + " g/m²") : (d + " µ"); };
             const kol = [
                 { h: "QR / Br. rolne", k: "qr", w: 24 }, { h: "Vrsta", k: "vrsta", w: 14 },
                 { h: "Oznaka", k: "oznaka", w: 16 }, { h: "Širina (mm)", k: "sirina", w: 12 },
+                { h: "Debljina", k: "deb", w: 12 },
                 { h: "Metara", k: "m", w: 12 }, { h: "Kg", k: "kg", w: 12 }, { h: "Lokacija", k: "lok", w: 22 },
                 { h: "Datum popisa", k: "dat", w: 20 },
             ];
-            const red = (r) => ({ qr: r.qr || r.br_rolne, vrsta: r.vrsta, oznaka: rollOznaka(r), sirina: r.sirina, m: Math.round(number(r.duzina)), kg: Math.round(number(r.kg) * 100) / 100, lok: r.lokacija || "", dat: (r.datum_poslednjeg_popisa || r.datum_popisa) ? new Date(r.datum_poslednjeg_popisa || r.datum_popisa).toLocaleString("sr-RS") : "" });
+            const red = (r) => ({ qr: r.qr || r.br_rolne, vrsta: r.vrsta, oznaka: rollOznaka(r), sirina: r.sirina, deb: debTxt(r), m: Math.round(number(r.duzina)), kg: Math.round(number(r.kg) * 100) / 100, lok: r.lokacija || "", dat: (r.datum_poslednjeg_popisa || r.datum_popisa) ? new Date(r.datum_poslednjeg_popisa || r.datum_popisa).toLocaleString("sr-RS") : "" });
             // Rezime
             const sumM = popisSvePopisane.reduce((a, r) => a + (number(r.duzina) || 0), 0);
             const sumKg = popisSvePopisane.reduce((a, r) => a + (number(r.kg) || 0), 0);
