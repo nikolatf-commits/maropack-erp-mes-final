@@ -38,6 +38,8 @@ export const TIPOVI = {
     seitenfalten: { n: "Seitenfaltenbeutel", vrh: "otvor", klTip: "rect", dno: "naht", adh: 0, euroloch: 0, perf: "none", komore: 1, bocna: 1 },
     vakuum: { n: "Vakuumbeutel", vrh: "otvor", klTip: "rect", dno: "naht", adh: 0, euroloch: 0, perf: "none", komore: 1, vac: 1 },
     halbschlauch: { n: "Halbschlauchbeutel (iz polucreva)", vrh: "otvor", klTip: "rect", dno: "naht", adh: 0, euroloch: 0, perf: "none", komore: 1, pregib: "leva" },
+    serviettenbeutel: { n: "Serviettenbeutel", vrh: "klapna", klTip: "rect", dno: "naht", adh: 1, euroloch: 0, perf: "none", komore: 1 },
+    zierfisch: { n: "Zierfischtransportbeutel (za ribice)", vrh: "otvor", klTip: "rect", dno: "zaobljeno", adh: 0, euroloch: 0, perf: "none", komore: 1 },
 };
 
 export function presetTip(tip) {
@@ -256,7 +258,10 @@ function buildSvgPro(c, u, lang = "sr", opts = {}) {
     if (!_designOnly) g += `<rect width="${W}" height="770" fill="url(#grid${u})"/>`;
     if (!_designOnly) g += `<text x="${cx}" y="80" font-size="12" fill="${SUB}" text-anchor="middle" font-weight="800" letter-spacing="1.5" font-family="Inter,system-ui,Segoe UI,Arial,sans-serif">${T("crtez.prednji")}</text>`;
     g += `<ellipse cx="${cx}" cy="${q(y1 + 11)}" rx="${q(bw * 0.5)}" ry="7" fill="${INK}" opacity=".1"/>`;
-    const body = `M ${q(x0)} ${q(y0)} C ${q(x0 - bulge)} ${q(y0 + bh * .3)} ${q(x0 - bulge)} ${q(y0 + bh * .7)} ${q(x0)} ${q(y1)} L ${q(x1)} ${q(y1)} C ${q(x1 + bulge)} ${q(y0 + bh * .7)} ${q(x1 + bulge)} ${q(y0 + bh * .3)} ${q(x1)} ${q(y0)} Z`;
+    const rnd = dno === "zaobljeno" ? Math.min(bw * 0.3, bh * 0.28) : 0;
+    const body = rnd > 0
+        ? `M ${q(x0)} ${q(y0)} C ${q(x0 - bulge)} ${q(y0 + bh * .3)} ${q(x0 - bulge)} ${q(y0 + bh * .65)} ${q(x0)} ${q(y1 - rnd)} Q ${q(x0)} ${q(y1)} ${q(x0 + rnd)} ${q(y1)} L ${q(x1 - rnd)} ${q(y1)} Q ${q(x1)} ${q(y1)} ${q(x1)} ${q(y1 - rnd)} C ${q(x1 + bulge)} ${q(y0 + bh * .65)} ${q(x1 + bulge)} ${q(y0 + bh * .3)} ${q(x1)} ${q(y0)} Z`
+        : `M ${q(x0)} ${q(y0)} C ${q(x0 - bulge)} ${q(y0 + bh * .3)} ${q(x0 - bulge)} ${q(y0 + bh * .7)} ${q(x0)} ${q(y1)} L ${q(x1)} ${q(y1)} C ${q(x1 + bulge)} ${q(y0 + bh * .7)} ${q(x1 + bulge)} ${q(y0 + bh * .3)} ${q(x1)} ${q(y0)} Z`;
     g += `<path d="${body}" fill="url(#pf${u})" stroke="${INK}" stroke-width="1.8"/>`;
     g += `<line x1="${q(cx)}" y1="${q(y0 - 4)}" x2="${q(cx)}" y2="${q(y1 + 6)}" stroke="${LINE}" stroke-width=".5" stroke-dasharray="9 3 2 3"/>`;
     g += `<line x1="${q(x0 + 3.5)}" y1="${q(y0)}" x2="${q(x0 + 3.5)}" y2="${q(y1)}" stroke="${SUB}" stroke-width="1"/><line x1="${q(x1 - 3.5)}" y1="${q(y0)}" x2="${q(x1 - 3.5)}" y2="${q(y1)}" stroke="${SUB}" stroke-width="1"/>`;
@@ -269,6 +274,10 @@ function buildSvgPro(c, u, lang = "sr", opts = {}) {
     if (dno === "doypack") {
         g += `<path d="M ${q(x0 + 3)} ${q(y1 - 3)} Q ${q(cx)} ${q(y1 + 9)} ${q(x1 - 3)} ${q(y1 - 3)}" fill="none" stroke="${INK}" stroke-width="1.3"/>`;
         g += `<line x1="${q(x0 - 12)}" y1="${q(y1 + 14)}" x2="${q(x1 + 12)}" y2="${q(y1 + 14)}" stroke="${LINE}" stroke-width="1" stroke-dasharray="3 3"/>`;
+    }
+    // ZAOBLJENO DNO (Zierfisch/ribice) — zavar prati zaobljene uglove
+    if (dno === "zaobljeno") {
+        g += `<path d="M ${q(x0 + 2)} ${q(y1 - rnd)} Q ${q(x0 + 2)} ${q(y1 - 2)} ${q(x0 + rnd)} ${q(y1 - 2)} L ${q(x1 - rnd)} ${q(y1 - 2)} Q ${q(x1 - 2)} ${q(y1 - 2)} ${q(x1 - 2)} ${q(y1 - rnd)}" fill="none" stroke="${INK}" stroke-width="1.3"/>`;
     }
     // SEITENFALTEN — bočne falte (senčeni pojas + linija pregiba sa obe strane)
     if (bocna) {
