@@ -37,11 +37,12 @@ export const TIPOVI = {
     doypack: { n: "Doypack", vrh: "otvor", klTip: "rect", dno: "doypack", adh: 0, euroloch: 1, perf: "none", komore: 1 },
     seitenfalten: { n: "Seitenfaltenbeutel", vrh: "otvor", klTip: "rect", dno: "naht", adh: 0, euroloch: 0, perf: "none", komore: 1, bocna: 1 },
     vakuum: { n: "Vakuumbeutel", vrh: "otvor", klTip: "rect", dno: "naht", adh: 0, euroloch: 0, perf: "none", komore: 1, vac: 1 },
+    halbschlauch: { n: "Halbschlauchbeutel (iz polucreva)", vrh: "otvor", klTip: "rect", dno: "naht", adh: 0, euroloch: 0, perf: "none", komore: 1, pregib: "leva" },
 };
 
 export function presetTip(tip) {
     const t = TIPOVI[tip] || TIPOVI.flach;
-    return { tip, vrh: t.vrh, klTip: t.klTip, dno: t.dno, adh: !!t.adh, euroloch: !!t.euroloch, perf: t.perf, komore: t.komore, bocna: !!t.bocna, vac: !!t.vac };
+    return { tip, vrh: t.vrh, klTip: t.klTip, dno: t.dno, adh: !!t.adh, euroloch: !!t.euroloch, perf: t.perf, komore: t.komore, bocna: !!t.bocna, vac: !!t.vac, pregib: t.pregib || "" };
 }
 
 // Adapter: kesa objekat iz templejta/naloga -> config za CrtezKese.
@@ -94,6 +95,7 @@ export function kesaToConfig(kesa = {}) {
         bocnaFalta: !!base.bocna,
         bocnaMm: faltaMm,
         vakuum: !!base.vac,
+        pregib: base.pregib || "",   // „leva"/„desna" = ivica koja je PREGIB (iz polucreva), bez zavara
         stampaText: kesa.stampaText || "",
         stampaDizajn: kesa.stampaDizajn || null,   // uploadovana slika dizajna štampe
         legend: kesa.legend || [],
@@ -105,7 +107,7 @@ const DEFAULTS = {
     adh: false, euroloch: false, luft: false, stampa: false,
     duplofan: false, anleger: false, falznut: false, bocniVar: false,
     poprecniVar: false, perfTelo: false, unakrsnaPerf: false, mikroPerf: false, poprecnaPerf: false, abreiss: false, otvorDno: false, ojacanje: false, pakovanjeTrn: false,
-    bocnaFalta: false, bocnaMm: 0, vakuum: false,
+    bocnaFalta: false, bocnaMm: 0, vakuum: false, pregib: "",
     reciklaznaIzjava: false,
     positions: {},
     stampaText: "",
@@ -911,6 +913,14 @@ function buildSvgPro(c, u, lang = "sr", opts = {}) {
             let vy = ly + 8 + (Math.max(1, li.tl.length) - 1) * 14;
             for (const ln of li.lines) { g += `<text x="${q(lx + 26)}" y="${q(vy)}" font-size="10.5" fill="${SUB}" font-family="Inter,system-ui,Segoe UI,Arial,sans-serif">${esc2(ln)}</text>`; vy += 13; }
         });
+    }
+    // ── PREGIB (iz polucreva): deblja linija na ivici koja je pregib (bez zavara) + oznaka. ──
+    if (c.pregib) {
+        const px = c.pregib === "desna" ? x1 : x0;
+        const lblx = px + (c.pregib === "desna" ? 13 : -13);
+        const my = (y0 + y1) / 2;
+        g += `<line x1="${q(px)}" y1="${q(y0)}" x2="${q(px)}" y2="${q(y1)}" stroke="${TEAL}" stroke-width="4.5" stroke-linecap="round"/>`;
+        g += `<text x="${q(lblx)}" y="${q(my)}" font-size="11" fill="${TEAL}" text-anchor="middle" font-weight="900" transform="rotate(-90 ${q(lblx)} ${q(my)})" font-family="Inter,system-ui,Segoe UI,Arial,sans-serif">PREGIB</text>`;
     }
     return { inner: d + g, vbW: W, vbH: H };
 }
