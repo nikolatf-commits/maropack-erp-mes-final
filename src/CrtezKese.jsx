@@ -40,11 +40,13 @@ export const TIPOVI = {
     halbschlauch: { n: "Halbschlauchbeutel (iz polucreva)", vrh: "otvor", klTip: "rect", dno: "naht", adh: 0, euroloch: 0, perf: "none", komore: 1, pregib: "leva" },
     serviettenbeutel: { n: "Serviettenbeutel", vrh: "klapna", klTip: "rect", dno: "naht", adh: 1, euroloch: 0, perf: "none", komore: 1 },
     zierfisch: { n: "Zierfischtransportbeutel (za ribice)", vrh: "otvor", klTip: "rect", dno: "zaobljeno", adh: 0, euroloch: 0, perf: "none", komore: 1 },
+    spitz: { n: "Spitzbeutel (šiljasta)", vrh: "otvor", klTip: "rect", dno: "spic", adh: 0, euroloch: 0, perf: "none", komore: 1, oblik: "spic" },
+    dreieck: { n: "Dreieckbeutel (trouglasta)", vrh: "otvor", klTip: "rect", dno: "trougao", adh: 0, euroloch: 0, perf: "none", komore: 1, oblik: "trougao" },
 };
 
 export function presetTip(tip) {
     const t = TIPOVI[tip] || TIPOVI.flach;
-    return { tip, vrh: t.vrh, klTip: t.klTip, dno: t.dno, adh: !!t.adh, euroloch: !!t.euroloch, perf: t.perf, komore: t.komore, bocna: !!t.bocna, vac: !!t.vac, pregib: t.pregib || "" };
+    return { tip, vrh: t.vrh, klTip: t.klTip, dno: t.dno, adh: !!t.adh, euroloch: !!t.euroloch, perf: t.perf, komore: t.komore, bocna: !!t.bocna, vac: !!t.vac, pregib: t.pregib || "", oblik: t.oblik || "" };
 }
 
 // Adapter: kesa objekat iz templejta/naloga -> config za CrtezKese.
@@ -98,6 +100,7 @@ export function kesaToConfig(kesa = {}) {
         bocnaMm: faltaMm,
         vakuum: !!base.vac,
         pregib: base.pregib || "",   // „leva"/„desna" = ivica koja je PREGIB (iz polucreva), bez zavara
+        oblik: base.oblik || "",     // „spic"=konusna (Spitz), „trougao"=trouglasta (Dreieck) silueta tela
         stampaText: kesa.stampaText || "",
         stampaDizajn: kesa.stampaDizajn || null,   // uploadovana slika dizajna štampe
         legend: kesa.legend || [],
@@ -109,7 +112,7 @@ const DEFAULTS = {
     adh: false, euroloch: false, luft: false, stampa: false,
     duplofan: false, anleger: false, falznut: false, bocniVar: false,
     poprecniVar: false, perfTelo: false, unakrsnaPerf: false, mikroPerf: false, poprecnaPerf: false, abreiss: false, otvorDno: false, ojacanje: false, pakovanjeTrn: false,
-    bocnaFalta: false, bocnaMm: 0, vakuum: false, pregib: "",
+    bocnaFalta: false, bocnaMm: 0, vakuum: false, pregib: "", oblik: "",
     reciklaznaIzjava: false,
     positions: {},
     stampaText: "",
@@ -189,7 +192,7 @@ function buildSvgPro(c, u, lang = "sr", opts = {}) {
     const INK = "#0f172a", SUB = "#475569", LINE = "#9aa7b8", ACC = "#b91c1c", TEAL = "#0d9488", BLUE = "#2563eb", AMB = "#d97706";
     const num = (v) => Number(String(v ?? "").replace(",", ".")) || 0;
     const sirina = num(c.sirina) || 95, duzina = num(c.duzina) || 175, klMm = num(c.klMm) || 0, extraMm = num(c.extraMm) || 30;
-    const vrh = c.vrh, klTip = c.klTip, dno = c.dno, P = c.positions || {};
+    const vrh = c.vrh, klTip = c.klTip, dno = c.dno, P = c.positions || {}, oblik = c.oblik || "";
     const bocna = !!c.bocnaFalta, vakuum = !!c.vakuum, bocnaMm = num(c.bocnaMm);
     const legend = (c.legend || []).filter((l) => l && l.n);
     const W = 520;
@@ -259,12 +262,30 @@ function buildSvgPro(c, u, lang = "sr", opts = {}) {
     if (!_designOnly) g += `<text x="${cx}" y="80" font-size="12" fill="${SUB}" text-anchor="middle" font-weight="800" letter-spacing="1.5" font-family="Inter,system-ui,Segoe UI,Arial,sans-serif">${T("crtez.prednji")}</text>`;
     g += `<ellipse cx="${cx}" cy="${q(y1 + 11)}" rx="${q(bw * 0.5)}" ry="7" fill="${INK}" opacity=".1"/>`;
     const rnd = dno === "zaobljeno" ? Math.min(bw * 0.3, bh * 0.28) : 0;
-    const body = rnd > 0
-        ? `M ${q(x0)} ${q(y0)} C ${q(x0 - bulge)} ${q(y0 + bh * .3)} ${q(x0 - bulge)} ${q(y0 + bh * .65)} ${q(x0)} ${q(y1 - rnd)} Q ${q(x0)} ${q(y1)} ${q(x0 + rnd)} ${q(y1)} L ${q(x1 - rnd)} ${q(y1)} Q ${q(x1)} ${q(y1)} ${q(x1)} ${q(y1 - rnd)} C ${q(x1 + bulge)} ${q(y0 + bh * .65)} ${q(x1 + bulge)} ${q(y0 + bh * .3)} ${q(x1)} ${q(y0)} Z`
-        : `M ${q(x0)} ${q(y0)} C ${q(x0 - bulge)} ${q(y0 + bh * .3)} ${q(x0 - bulge)} ${q(y0 + bh * .7)} ${q(x0)} ${q(y1)} L ${q(x1)} ${q(y1)} C ${q(x1 + bulge)} ${q(y0 + bh * .7)} ${q(x1 + bulge)} ${q(y0 + bh * .3)} ${q(x1)} ${q(y0)} Z`;
+    let body;
+    if (oblik === "spic") {
+        // Spitzbeutel — konusna: širok otvor gore, vrh (šiljak) dole u sredini
+        body = `M ${q(x0)} ${q(y0)} L ${q(x1)} ${q(y0)} L ${q(cx)} ${q(y1)} Z`;
+    } else if (oblik === "trougao") {
+        // Dreieckbeutel — pravougli trougao: puna širina u dnu, prava leva ivica, hipotenuza
+        body = `M ${q(x0)} ${q(y0)} L ${q(x0)} ${q(y1)} L ${q(x1)} ${q(y1)} Z`;
+    } else if (rnd > 0) {
+        body = `M ${q(x0)} ${q(y0)} C ${q(x0 - bulge)} ${q(y0 + bh * .3)} ${q(x0 - bulge)} ${q(y0 + bh * .65)} ${q(x0)} ${q(y1 - rnd)} Q ${q(x0)} ${q(y1)} ${q(x0 + rnd)} ${q(y1)} L ${q(x1 - rnd)} ${q(y1)} Q ${q(x1)} ${q(y1)} ${q(x1)} ${q(y1 - rnd)} C ${q(x1 + bulge)} ${q(y0 + bh * .65)} ${q(x1 + bulge)} ${q(y0 + bh * .3)} ${q(x1)} ${q(y0)} Z`;
+    } else {
+        body = `M ${q(x0)} ${q(y0)} C ${q(x0 - bulge)} ${q(y0 + bh * .3)} ${q(x0 - bulge)} ${q(y0 + bh * .7)} ${q(x0)} ${q(y1)} L ${q(x1)} ${q(y1)} C ${q(x1 + bulge)} ${q(y0 + bh * .7)} ${q(x1 + bulge)} ${q(y0 + bh * .3)} ${q(x1)} ${q(y0)} Z`;
+    }
     g += `<path d="${body}" fill="url(#pf${u})" stroke="${INK}" stroke-width="1.8"/>`;
     g += `<line x1="${q(cx)}" y1="${q(y0 - 4)}" x2="${q(cx)}" y2="${q(y1 + 6)}" stroke="${LINE}" stroke-width=".5" stroke-dasharray="9 3 2 3"/>`;
-    g += `<line x1="${q(x0 + 3.5)}" y1="${q(y0)}" x2="${q(x0 + 3.5)}" y2="${q(y1)}" stroke="${SUB}" stroke-width="1"/><line x1="${q(x1 - 3.5)}" y1="${q(y0)}" x2="${q(x1 - 3.5)}" y2="${q(y1)}" stroke="${SUB}" stroke-width="1"/>`;
+    if (oblik === "spic") {
+        // zavareni kosi bokovi koji se spajaju u vrh
+        g += `<line x1="${q(x0 + 6)}" y1="${q(y0 + 3)}" x2="${q(cx - 1)}" y2="${q(y1 - 4)}" stroke="${SUB}" stroke-width="1"/><line x1="${q(x1 - 6)}" y1="${q(y0 + 3)}" x2="${q(cx + 1)}" y2="${q(y1 - 4)}" stroke="${SUB}" stroke-width="1"/>`;
+    } else if (oblik === "trougao") {
+        // zavar po levoj ivici + hipotenuzi
+        g += `<line x1="${q(x0 + 3.5)}" y1="${q(y0)}" x2="${q(x0 + 3.5)}" y2="${q(y1)}" stroke="${SUB}" stroke-width="1"/>`;
+        g += `<line x1="${q(x0 + 5)}" y1="${q(y0 + 4)}" x2="${q(x1 - 4)}" y2="${q(y1 - 4)}" stroke="${SUB}" stroke-width="1"/>`;
+    } else {
+        g += `<line x1="${q(x0 + 3.5)}" y1="${q(y0)}" x2="${q(x0 + 3.5)}" y2="${q(y1)}" stroke="${SUB}" stroke-width="1"/><line x1="${q(x1 - 3.5)}" y1="${q(y0)}" x2="${q(x1 - 3.5)}" y2="${q(y1)}" stroke="${SUB}" stroke-width="1"/>`;
+    }
     const kom = +c.komore || 1;
     for (let k = 1; k < kom; k++) { const kxx = x0 + bw * k / kom; g += `<line x1="${q(kxx)}" y1="${q(y0)}" x2="${q(kxx)}" y2="${q(y1)}" stroke="${SUB}" stroke-width="1" stroke-dasharray="6 3"/>`; }
     if (dno === "naht" || dno === "faltna" || dno === "kreuz" || dno === "doypack") g += `<line x1="${q(x0 + 2)}" y1="${q(y1 - 3)}" x2="${q(x1 - 2)}" y2="${q(y1 - 3)}" stroke="${INK}" stroke-width="1.3"/>`;
@@ -724,7 +745,8 @@ function buildSvgPro(c, u, lang = "sr", opts = {}) {
             g += `<circle cx="${q(cx)}" cy="${q(y0 + 16)}" r="4.5" fill="#fff" stroke="${INK}" stroke-width="1.6"/>`;
         }
     }
-    g += ext(x0, y1, x0, y1 + 36) + ext(x1, y1, x1, y1 + 36) + dH(x0, x1, y1 + 30, tSir);
+    if (oblik === "spic") g += ext(x0, y0, x0, y0 - 30) + ext(x1, y0, x1, y0 - 30) + dH(x0, x1, y0 - 24, tSir);
+    else g += ext(x0, y1, x0, y1 + 36) + ext(x1, y1, x1, y1 + 36) + dH(x0, x1, y1 + 30, tSir);
     g += ext(x0, y0, x0 - 42, y0) + ext(x0, y1, x0 - 42, y1) + dV(y0, y1, x0 - 36, tDuz);
     if (kl > 0) g += ext(kx0, ky, x0 - 70, ky) + ext(x0, y0, x0 - 70, y0) + dV(ky, y0, x0 - 64, tKl);
     // ── KOTE TEHNIČKIH OPCIJA ─────────────────────────────────────────────
