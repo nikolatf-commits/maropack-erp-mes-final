@@ -1287,6 +1287,9 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
     // v: ZAJEDNIČKA akcija popisa (deljena za sve koji popisuju; preživi dane i više telefona).
     // Kad je aktivna, "popisano" = datum_poslednjeg_popisa ≥ kampanja.started_at (isto za sve).
     const [popisKampanja, setPopisKampanja] = useState(null);
+    // v: POSLEDNJA kampanja (aktivna ILI zatvorena) — da izvoz „popisano/nepopisano" radi i POSLE
+    //    zatvaranja popisa (inače bi popisKampanja=null resetovao sve na „nepopisano").
+    const [popisZadnja, setPopisZadnja] = useState(null);
     // Broj popisanih u aktivnoj kampanji — DIREKTNO iz baze (COUNT), da svi telefoni vide isti,
     // tačan napredak i kad im velika lista rolni nije učitana (npr. zastareo token / spor load).
     const [popisBrojac, setPopisBrojac] = useState(null);
@@ -1303,6 +1306,12 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
                 const k = (Array.isArray(data) && data[0]) ? data[0] : null;
                 if (!alive) return;
                 setPopisKampanja(k);
+                // POSLEDNJA kampanja (bez obzira na aktivna) — referenca za izvoz i posle zatvaranja.
+                try {
+                    const { data: zd } = await supabase.from("popis_kampanja").select("*").order("started_at", { ascending: false }).limit(1);
+                    const z = (Array.isArray(zd) && zd[0]) ? zd[0] : k;
+                    if (alive) setPopisZadnja(z || k);
+                } catch (e) { if (alive && k) setPopisZadnja(k); }
                 // NE diramo per-uređaj sesiju (stari popis radi samostalno); kampanja je zasebna.
             } catch (e) { /* tabela možda ne postoji još — popis radi i bez toga (lokalno) */ }
         }
@@ -2068,10 +2077,13 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
     // v: GLOBALNO (ceo magacin, bez obzira na opseg) — za jedan filter: Popisane / Nepopisane / Sve.
     const popisSviNaStanju = useMemo(() => rolne.filter(isRollVisibleOnStock), [rolne]);
     // GLOBALNE liste (kartica „Pregled popisa") vezane su za ZAJEDNIČKU KAMPANJU (ne za per-uređaj sesiju).
-    const popisKampanjaStartMs = useMemo(() => { const t = Date.parse((popisKampanja && popisKampanja.started_at) || ""); return isNaN(t) ? 0 : t; }, [popisKampanja]);
-    const jePopisanaUKampanji = (r) => { if (!popisKampanja) return false; const t = Date.parse((r && (r.datum_poslednjeg_popisa || r.datum_popisa)) || ""); return !isNaN(t) && t >= popisKampanjaStartMs; };
-    const popisSvePopisane = useMemo(() => popisSviNaStanju.filter(jePopisanaUKampanji), [popisSviNaStanju, popisKampanjaStartMs, popisKampanja]);
-    const popisSveNepopisane = useMemo(() => popisSviNaStanju.filter((r) => !jePopisanaUKampanji(r)), [popisSviNaStanju, popisKampanjaStartMs, popisKampanja]);
+    // Referenca = AKTIVNA kampanja ako postoji, inače POSLEDNJA zatvorena — tako „popisano/nepopisano"
+    // i Excel izvoz rade i POSLE zatvaranja popisa (ne resetuju se na nulu).
+    const popisRef = popisKampanja || popisZadnja;
+    const popisKampanjaStartMs = useMemo(() => { const t = Date.parse((popisRef && popisRef.started_at) || ""); return isNaN(t) ? 0 : t; }, [popisRef]);
+    const jePopisanaUKampanji = (r) => { if (!popisRef) return false; const t = Date.parse((r && (r.datum_poslednjeg_popisa || r.datum_popisa)) || ""); return !isNaN(t) && t >= popisKampanjaStartMs; };
+    const popisSvePopisane = useMemo(() => popisSviNaStanju.filter(jePopisanaUKampanji), [popisSviNaStanju, popisKampanjaStartMs, popisRef]);
+    const popisSveNepopisane = useMemo(() => popisSviNaStanju.filter((r) => !jePopisanaUKampanji(r)), [popisSviNaStanju, popisKampanjaStartMs, popisRef]);
     // Napredak za prikaz:
     //  • kad je lista rolni UČITANA → koristi listu (interno konzistentno: popisane + nepopisane = sve,
     //    i broji samo rolne NA STANJU — isto kao dugmad „Popisane/Nepopisane/Sve").
@@ -3741,6 +3753,8 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
                 const { error } = await supabase.from("popis_kampanja").update({ aktivna: false, closed_at: new Date().toISOString() }).eq("aktivna", true);
                 if (error) throw error;
             }
+            // Zapamti zatvorenu kampanju kao referencu da izvoz „popisano/nepopisano" radi i posle zatvaranja.
+            if (popisKampanja) setPopisZadnja({ ...popisKampanja, aktivna: false, closed_at: new Date().toISOString() });
             setPopisKampanja(null);
             msg?.(fali > 0 ? `Popis zatvoren sa razlikom: fali ${fali} od ${ocek}.` : `✅ Popis zatvoren — sve ${ocek} rolni prebrojane.`, fali > 0 ? "warn" : "ok");
         } catch (e) {
@@ -3869,8 +3883,9 @@ export default function RolneWarehouseEngine({ db = {}, msg, forceMobile = false
             const sumKg = popisSvePopisane.reduce((a, r) => a + (number(r.kg) || 0), 0);
             dodajList("Rezime", [{ h: "Stavka", k: "s", w: 28 }, { h: "Vrednost", k: "v", w: 24 }], [
                 { s: "Akcija popisa", v: popisSessionId || "" },
-                { s: "Pokrenuo", v: (popisKampanja && popisKampanja.started_by) || "" },
-                { s: "Početak", v: (popisKampanja && popisKampanja.started_at) ? new Date(popisKampanja.started_at).toLocaleString("sr-RS") : "" },
+                { s: "Pokrenuo", v: (popisRef && popisRef.started_by) || "" },
+                { s: "Početak", v: (popisRef && popisRef.started_at) ? new Date(popisRef.started_at).toLocaleString("sr-RS") : "" },
+                { s: "Status", v: popisKampanja ? "U TOKU" : "ZATVOREN" },
                 { s: "Ukupno rolni na stanju", v: popisSviNaStanju.length },
                 { s: "Popisano", v: popisSvePopisane.length },
                 { s: "Nepopisano (razlika)", v: popisSveNepopisane.length },
